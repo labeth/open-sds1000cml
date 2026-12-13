@@ -353,3 +353,33 @@ func TestProvidedImagesListTheirTriggers(t *testing.T) {
 		t.Errorf("a pulse trigger runs on %v, want the qualifier image", got)
 	}
 }
+
+// A reader of about ScreenSamples a screen gets a record of a screen and a
+// half decimated to them, at least as deep as asked, and configurable; no
+// ScreenSamples, or a screen within them, keeps the whole memory's record.
+// TRLC-LINKS: REQ-SDS-010
+func TestPlanScreenSamples(t *testing.T) {
+	b, _, _ := newTestBoard()
+	whole, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 20e-3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, depth := range []int{8192, 32768} {
+		p, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 20e-3, Depth: depth, ScreenSamples: depth})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.WinSamples > depth || p.WinSamples <= depth/2 || p.AcqDecim <= whole.AcqDecim || p.Depth < depth ||
+			p.Depth > max(3*p.WinSamples/2, 8192, depth) || p.Depth >= whole.Depth {
+			t.Fatalf("%d a screen at 20ms/div: %d a screen of %d, decimation %d (the whole memory's %d of %d at %d)",
+				depth, p.WinSamples, p.Depth, p.AcqDecim, whole.WinSamples, whole.Depth, whole.AcqDecim)
+		}
+		if err := b.Acquirer().Configure(p); err != nil {
+			t.Fatalf("%d a screen: %v", depth, err)
+		}
+	}
+	fast, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 1e-6, ScreenSamples: 8192})
+	if err != nil || fast.AcqDecim != 1 {
+		t.Fatalf("1us/div, a screen of 5000 samples within 8192: %+v %v", fast, err)
+	}
+}
