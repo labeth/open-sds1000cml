@@ -17,10 +17,25 @@ jobs:
       # `VERSION ?=`, so this overrides their git-describe and keeps the stamped
       # binaries, the zip filename, and the release name all identical.
       VERSION: ${{ github.ref_name }}
+      # The open-dso-core commit this release builds on: app and ota take the
+      # core from ../../open-dso-core (their go.mod replaces), and a fixed
+      # commit keeps a tag's rebuild identical to its SHA256SUMS. Set it to the
+      # core's main before tagging.
+      DSO_CORE_REF: d438f1c2437b0232b3710f40ca3f4c8ee79dc570
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # full history + tags so `git describe` also resolves
+
+      - name: Check out open-dso-core
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-dso-core
+          ref: ${{ env.DSO_CORE_REF }}
+          path: .dso-core
+          token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
+      - name: Place open-dso-core next to the repository
+        run: mv .dso-core ../open-dso-core
 
       - uses: actions/setup-go@v5
         with:
