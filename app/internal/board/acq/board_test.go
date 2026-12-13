@@ -327,3 +327,29 @@ func (s *switcher) HasFrame() bool     { return true }
 func (s *switcher) HasStream() bool    { return true }
 func (s *switcher) HasQualify() bool   { return true }
 func (s *switcher) HasFast() bool      { return true }
+
+// The qualifier image's pulse, slope and video triggers can be chosen while
+// the general image is loaded: Provides lists each image's trigger nodes,
+// and the owner loads the qualifier image for them (Choose).
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-013
+func TestProvidedImagesListTheirTriggers(t *testing.T) {
+	b, _, _ := newDrumBoard(t)
+	if b.Trigger().Caps().Has(hal.NodePulse) {
+		t.Fatal("the general image lists a pulse node")
+	}
+	rc := hal.ReachableTrigCaps(b)
+	for _, n := range []hal.TrigNode{hal.NodeEdge, hal.NodePulse, hal.NodeSlope, hal.NodeVideo, hal.NodeZone} {
+		if !rc.Has(n) {
+			t.Errorf("no image runs %v", n)
+		}
+	}
+	pulse := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodePulse}}}
+	im, _ := b.Images()
+	ch, ok := im.(hal.ImageChooser)
+	if !ok {
+		t.Fatal("the board's images choose no image for a trigger")
+	}
+	if got := ch.Choose(pulse, false); len(got) != 1 || got[0] != "qualify" {
+		t.Errorf("a pulse trigger runs on %v, want the qualifier image", got)
+	}
+}

@@ -91,8 +91,24 @@ func (b *Board) SetImageCaps(c Caps) { b.trig.caps = c }
 
 // trigCaps is the loaded image's trigger nodes.
 // TRLC-LINKS: REQ-SDS-013
-func (b *Board) trigCaps() hal.TrigCaps {
-	c := b.trig.caps
+func (b *Board) trigCaps() hal.TrigCaps { return trigCapsOf(b.trig.caps) }
+
+// imageTrigCaps is the trigger nodes image runs: the loaded image's as its
+// registers say, another image's as built (the qualifier image's
+// qualifiers), so a trigger only that image runs can be chosen before the
+// owner loads it. Its receivers are probed after the load: a bus asked
+// for is planned then (Choose). ANY.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-013
+func (b *Board) imageTrigCaps(image string) hal.TrigCaps {
+	if image == b.imageLoaded {
+		return b.trigCaps()
+	}
+	return trigCapsOf(Caps{Qualifier: image == ImageQualify})
+}
+
+// trigCapsOf is the trigger nodes of an image with capabilities c.
+// TRLC-LINKS: REQ-SDS-013
+func trigCapsOf(c Caps) hal.TrigCaps {
 	tc := hal.TrigCaps{
 		Nodes:     map[hal.TrigNode]hal.NodeCaps{hal.NodeEdge: {Slopes: []hal.Slope{hal.Rising, hal.Falling}}},
 		MaxStages: 1,

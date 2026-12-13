@@ -199,7 +199,7 @@ func (i *imagesFacet) Provides() []hal.ImageSet {
 	var out []hal.ImageSet
 	for _, f := range imageFeatures {
 		if b.HasImage(f.image) {
-			out = append(out, hal.ImageSet{Name: imageName(f.image), Called: imageCalled(f.image), Features: []string{f.feature}, Needs: []string{"sram"}, ReloadCost: imageReload})
+			out = append(out, hal.ImageSet{Name: imageName(f.image), Called: imageCalled(f.image), Features: []string{f.feature}, Triggers: b.imageTrigCaps(f.image), Needs: []string{"sram"}, ReloadCost: imageReload})
 		}
 	}
 	return out
