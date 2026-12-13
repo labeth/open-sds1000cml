@@ -143,7 +143,9 @@ jobs:
   # synthetic engine, so every PR replays the identical campaign and any
   # finding fails the job with findings.jsonl in the test output.
   browser-test:
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04, not ubuntu-latest: the pinned Playwright has no Chromium
+    # build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     env:
       PW_VERSION: 1.58.2 # pin: cache key + reproducible lane (matches the dev machines)
     steps:
