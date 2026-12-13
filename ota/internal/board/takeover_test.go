@@ -89,11 +89,13 @@ func TestFactoryCandidatesSkipOurOrphanApp(t *testing.T) {
 	if err := os.WriteFile(b.bc.GpmcDev, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sleepBin, err := exec.LookPath("sleep")
+	// Copies of this test binary stand in for the two bus holders: a copied
+	// system tool may be a multicall binary that dispatches on its own name.
+	self, err := os.Executable()
 	if err != nil {
-		t.Skip("no sleep binary")
+		t.Fatal(err)
 	}
-	data, err := os.ReadFile(sleepBin)
+	data, err := os.ReadFile(self)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +112,8 @@ func TestFactoryCandidatesSkipOurOrphanApp(t *testing.T) {
 	}
 	// Both detach (the shell exits): not descendants of this process.
 	for _, bin := range []string{app, other} {
-		cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", bin+" 20 3<"+b.bc.GpmcDev+" >/dev/null 2>&1 &")
+		cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", bin+" -test.run='^TestHoldBusHelper$' 3<"+b.bc.GpmcDev+" >/dev/null 2>&1 &")
+		cmd.Env = append(os.Environ(), "SDS_HOLD_BUS_HELPER=1")
 		if err := cmd.Run(); err != nil {
 			t.Fatal(err)
 		}
@@ -132,4 +135,14 @@ func TestFactoryCandidatesSkipOurOrphanApp(t *testing.T) {
 	if len(cands) != 1 || filepath.Base(cands[0].Exe) != "factory_app" {
 		t.Fatalf("factoryCandidates = %+v, want only the factory_app (the slot's app is ours)", cands)
 	}
+}
+
+// TestHoldBusHelper is the bus holder the takeover tests start as a separate
+// process; run directly it does nothing.
+// TRLC-LINKS: REQ-SDS-027, REQ-SDS-028
+func TestHoldBusHelper(t *testing.T) {
+	if os.Getenv("SDS_HOLD_BUS_HELPER") != "1" {
+		t.Skip("helper process only")
+	}
+	time.Sleep(20 * time.Second)
 }
