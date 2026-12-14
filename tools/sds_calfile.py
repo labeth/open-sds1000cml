@@ -2,15 +2,18 @@
 """SDS1000CML+ calibration.dat helper (format per open-sds1000cml specs/10-calibration.md).
 
   decode  calibration.dat               -> print checksum status and the 24 Block-A records
-  ram2cal ramdump.bin out.dat           -> build a calibration.dat from a 480-byte dump of the
-                                           factory app's in-RAM cal table (2 ch x 12 x 20 B)
+  patch   orig.dat ramdump.bin out.dat  -> copy orig.dat with its Block A replaced by a 480-byte dump
+                                           of the factory app's in-RAM cal table (2 ch x 12 x 20 B)
+  ram2cal ramdump.bin out.dat           -> build a calibration.dat from that dump alone
   json2cal records.json out.dat         -> build from JSON [[ [gaindac, zero, gain], x12 ] x2]
   defaults out.dat                      -> build a file holding the firmware's compiled defaults
 
 File: u32 LE word0 checksum + 0xabc scrambled payload. Accepted iff (sum(payload bytes)+word0)==0
 mod 2^32. Descramble = reverse, NOT back half, NOT triangular indices (1,3,6,10,...).
 Block A: 24 records x 8 B at descrambled byte 0: i16 gainDAC, i16 offset-zero, f32 gain.
-Only Block A is written; the rest of the payload is zero (Block B / tail are not reconstructed).
+patch keeps everything else in orig.dat: the 0xdcba block guards, Block B and the tail region.
+ram2cal, json2cal and defaults write only Block A and leave the rest of the payload zero, without
+those guards; a firmware that checks them ignores such a file, so prefer patch on a unit's own file.
 """
 import json, struct, sys
 
@@ -46,8 +49,8 @@ def scramble(p):
 
 
 # TRLC-LINKS: REQ-SDS-016
-def build(recs):
-    p = bytearray(PAYLOAD)
+def build(recs, base=None):
+    p = bytearray(PAYLOAD) if base is None else descramble(base[4:])
     for ch in range(2):
         for vd in range(12):
             dac, zero, gain = recs[ch][vd]
@@ -97,7 +100,16 @@ if __name__ == '__main__':
     if not a:
         sys.exit(__doc__)
     cmd = a[0]
-    if cmd == 'decode':
+    if cmd == 'patch':
+        base = open(a[1], 'rb').read()
+        ok, _ = decode(base)
+        if not ok:
+            sys.exit(f'{a[1]}: checksum FAIL; patch needs an intact original')
+        recs = ram_recs(open(a[2], 'rb').read())
+        show(recs)
+        open(a[3], 'wb').write(build(recs, base))
+        print('wrote', a[3])
+    elif cmd == 'decode':
         ok, recs = decode(open(a[1], 'rb').read())
         print('checksum', 'OK' if ok else 'FAIL'); show(recs)
     else:
