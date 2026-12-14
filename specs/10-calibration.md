@@ -1,8 +1,9 @@
 # 10 — Calibration
 
 > **Implementation status:** the clean-room app loads and applies **Block A** (checksum → involutions →
-> gain/offset-zero). **Block B is specified below but deliberately not applied** — its analog role is
-> still open (a documented cut — see "deliberately deferred" in [`app/README.md`](../app/README.md)).
+> gain/offset-zero). The other sections (Block B trigger-level calibration, ADC lane offsets, digital
+> gain trims, timing tables, §3.2) are specified below but deliberately not applied (a documented cut —
+> see "deliberately deferred" in [`app/README.md`](../app/README.md)).
 
 Per-unit analog calibration: the on-flash `calibration.dat` blob, its on-disk
 envelope (checksum + scramble), its record layout, and how those records are
@@ -34,6 +35,9 @@ Calibration lives on the factory volume `firmdata0` (UBI volume `ubi2_0`, mounte
 
 - Read `calibration.dat` at boot. On any validation failure fall back to
   `calibration_bak.dat`. If both fail, keep the compiled defaults (§6) running.
+  The backup step is this app's choice: the factory app reads only
+  `calibration.dat` at boot and uses `calibration_bak.dat` only when it copies or
+  restores the file (§5).
 - `firmdata0` is mounted **read-only**. Never write the live volume during normal
   operation. To pull the file for a read-only clone:
   `mount -o ro,sync -t ubifs ubi2_0 /mnt/firmdata0` and copy it off.
@@ -51,10 +55,13 @@ is a scrambled payload.
 
 ```
 +0x000  u32 (LE)  checksum target      (two's-complement additive checksum of the payload)
-+0x004  0xabc B   scrambled payload    (2748 bytes: cal records + a trailing region)
++0x004  0xabc B   scrambled payload    (2748 bytes: guarded sections, §3.2)
 ```
 
-### 2.1 Acceptance checksum (the ONLY accept/reject gate)
+All offsets in this spec are **de-scrambled payload offsets** (file offset − 4)
+unless marked as file offsets.
+
+### 2.1 Acceptance: checksum, then a guard per section
 
 Two's-complement additive checksum over the payload byte span:
 
@@ -66,29 +73,26 @@ valid ⇔ ((~sum) + 1) == word0      (equivalently (sum + word0) == 0 mod 2^32)
 - Span: the full `0xabc` (2748) payload bytes, starting at file `+0x04`.
 - Target: word-0 of the file (per-unit data, **not** a firmware constant).
 
-**This word-0 checksum is the entire acceptance test.** A file passes iff word-0
-equals the two's-complement additive checksum over its 2748 payload bytes; on
-mismatch, reject with *"Calibration data is not compatible!"* and fall back
-(§5). There is **no** second checksum pass and **no** secondary guard test in the
-accept/reject decision — do not add one, or otherwise-valid files are rejected.
+**The checksum gates the whole file.** On mismatch, or a missing file, the
+factory app silently keeps its boot values (§5): it shows no message and does not
+try `calibration_bak.dat`. The *"Calibration data is not compatible!"* string in
+the firmware is never referenced, and *"Calibration memory lost"* is only an
+entry in the SCPI error-string table.
 
-> **Non-blocking secondary region.** The tail of the payload carries a second,
-> self-describing sub-record with its **own** additive checksum and guard word,
-> validated by a separate code path that is gated on a mode flag — it is
-> **not** part of the main accept/reject gate. Its on-disk layout is fixed:
->
-> ```
-> +0xaa8  u32  secondary-block checksum target (two's-complement additive, over the 0x14-byte block)
-> +0xaac  u32  guard word — the secondary validator rejects unless == 0x18
-> +0xab0  16 B EXT-trig / probe-DAC sub-record (copied verbatim to a runtime preset buffer)
-> ```
->
-> The block is 20 (`0x14`) bytes and self-describing: its own additive-checksum
-> target lives at `+0xaa8`, its `0x18` guard at `+0xaac`, the 16-byte sub-record
-> at `+0xab0`. Do **not** fold this secondary checksum or the `0x18` guard into
-> the main accept/reject decision (§2.1) — that over-rejects otherwise-valid
-> files. **Open:** the field meanings of the 16-byte EXT-trig / probe-DAC
-> sub-record (the length and `0x18` guard are fixed; the fields are not decoded).
+**Each section then has its own guard.** After de-scrambling, the factory app
+applies each section of §3.2 only if the guard word that follows it equals the
+present-magic `0x0000dcba` (one section instead needs the word `0x12345678`).
+A section whose guard is missing is skipped silently and its RAM keeps the boot
+values; the other sections still load. A file that holds only the Block A
+records, with every other byte zero, passes the checksum and loads **nothing**.
+Whoever writes a file for the factory app must keep every guard: change the
+records inside an existing file, then recompute word-0.
+
+This app reads only Block A and accepts on the checksum alone (§5); a unit's own
+file always carries its guards.
+
+The bandwidth-option code at the end of the payload has a second checksum and a
+`0x18` guard of its own, checked only by the bandwidth-option path (§3.2).
 
 ### 2.2 Scramble
 
@@ -160,39 +164,85 @@ proportional to V/div within a tier. Because the analog gain scales the offset b
 V/div, the offset code runs at a **fixed codes-per-volt within each tier** (≈100
 codes/V attenuated, ≈4392 codes/V sensitive), not scaled by V/div (§7.4).
 
-### 3.1 Second record block (optional / not required for a first build)
+### 3.1 Block B: trigger-level calibration
 
-The payload carries a second stride-8 block ("Block B": a range-2 / probe-×10
-GAIN-B + offset term) after the primary block ("Block A"). **It is not
-required** — a correct loader parses only Block A and copies the OFFSET-zero into
-the live-zero field unconditionally (§4.2). A Block-A-only load is complete and
-correct.
-
-Both blocks are guard-stamped: the present-magic `0x0000dcba` sits one word
-before each block's first record (the secondary tail region of §2.1 uses magic
-`0x12345678`). In the guard-anchored view of the de-scrambled payload, Block A's
-guard is at payload byte `+0x5c4` and Block B's at `+0x698`; a de-scramble whose
-reversal pass re-orients the payload lands Block A's records at payload byte 0
-instead (§3, worked offsets) — both frames describe the same record bytes and
-values, so use whichever orientation your de-scramble produces.
-
-**Block B layout** (24 records, stride 8, record base index `(ch*12+vd+0xb9)*8`):
+Block B (payload `0x5c4`–`0x683`) has the same geometry as Block A: 24 records,
+stride 8, CH1 `[vd 0..11]` then CH2. It calibrates the **trigger-level DAC**, not
+the vertical path:
 
 | Field within record | type | → RAM (§4.1) | meaning |
 |---------------------|------|--------------|---------|
-| `+0` | i16 | `+0x10` | offset / range-2 term |
-| `+2` | u16 | — | sanity word |
-| `+4` | f32 | `+0x0c` | GAIN-B coefficient (≈35–41 on a representative unit) |
+| `+0` | u16 | `+0x10` | trigger-level zero code |
+| `+2` | u16 | (`+0x12`, never) | alternate offset-zero, see below |
+| `+4` | f32 | `+0x0c` | trigger-level gain (≈35–41 on a representative unit) |
 
-**Live-zero clamp.** The full loader writes RAM `+0x12` (live-zero) from Block B's
-`+2` **only when that value exceeds `0x7e09`**; otherwise it copies `+0x08`. On a
-representative unit every Block-B `+2 ≤ 0x7e09`, so `+0x12 == +0x08` for every
-record and the simplified unconditional copy (§4.2) is exact.
+The factory app sets both trigger-level DAC lanes (§7.5) to
+`code = zero + level · gain / scale(ch, vd) + 0.5`, adding `31 · gain` in two of
+the trigger-coupling modes.
 
-**Open:** Block B's **analog role** — range-2 / probe-×10 offset vs a fine-offset
-term — is not pinned from code alone (a bench check of which path a ×10 probe
-selects would confirm it). Do not wire `+0x0c`/`+0x10` into the analog path
-without a validated role; a Block-A-only load is correct without them.
+The 16 bytes after Block B (payload `0x684`–`0x693`) calibrate the external
+trigger input the same way: f32 gain at `+0` and u16 zero at `+0xa` for EXT, f32
+gain at `+4` and u16 zero at `+0xc` for EXT/5. AC-line trigger uses a fixed code.
+
+**The `+2` word is never loaded.** The writer stores RAM `+0x12` there, and the
+loader means to load it back when it lies in `(0x7d64, 0x7e09]`, but its two
+range tests are inverted and can never both pass. So after every load
+`+0x12 == +0x08`, which is what this app does (§4.2). Real units hold values
+inside that window.
+
+### 3.2 Payload map
+
+Every section is followed by its guard word (`0x0000dcba` unless noted). A
+section is applied only when its guard is present (§2.1).
+
+| payload | size | contents | guard |
+|---|---|---|---|
+| `0x000`–`0x0bf` | 0xc0 | Block A: gain DAC, offset zero, gain per channel and V/div (§3) | `0x5c0` |
+| `0x0c0`–`0x33f` | 0x280 | ADC lane offsets: 2 ch × 8 offset positions × 10 lanes × i32, each lane minus lane 0 | `0x5c0` |
+| `0x340`–`0x5bf` | 0x280 | unused, zero | — |
+| `0x5c4`–`0x683` | 0xc0 | Block B: trigger-level calibration (§3.1) | `0x694` |
+| `0x684`–`0x693` | 0x10 | EXT and EXT/5 trigger-level calibration (§3.1) | `0x694` |
+| `0x698`–`0x6f7` | 0x60 | digital gain trim: 2 ch × 12 V/div × f32, nominal 1.0 (§4.3) | `0x6f8` |
+| `0x6fc`–`0x75b` | 0x60 | sample-pipeline delay for the 8 fastest timebases: 8 × {i32 A, i32 B, i32 C} | `0x75c` |
+| `0x760`–`0x96f` | 0x210 | horizontal position calibration: 2 tables (interleaved and normal mode) × 33 timebases × {i32 a, i32 b} | `0x970` |
+| `0x974` | 4 | word `0x12345678`, required for the next two tables | — |
+| `0x978` | 4 | snapshot of an FPGA ID register (low byte) | — |
+| `0x97c`–`0xa83` | 0x108 | horizontal delay: 2 acquisition modes × 33 timebases × i32 | `0x974` word |
+| `0xa84`–`0xa8b` | 8 | factory-mode flag: one of two 8-byte keys | — |
+| `0xa8c`–`0xa9f` | 0x14 | serial number, 18-byte string + 2 pad bytes | `0xaa0` |
+| `0xaa4` | 4 | checksum over `0xaa8`–`0xabb` | — |
+| `0xaa8` | 4 | guard `0x18` | — |
+| `0xaac`–`0xabb` | 0x10 | bandwidth-option code (16 ASCII characters) | `0xaa8` |
+
+**What the sections drive in the factory app:**
+
+- **ADC lane offsets** are written as 40 FPGA registers whenever the timebase or
+  channel set changes, from the table of the active channel. At slow timebases,
+  and when both channels are on, every register group gets the middle offset
+  row. Self Cal measures them first, at 8 offset-DAC positions.
+- **Digital gain trims** go to an FPGA gain register per channel (§4.3). Factory
+  Self Cal steps each trim by ±0.01 within 0.7–1.3; SCPI `VADJ` sets one.
+- **Pipeline delay** `C` shifts the trigger/record position conversion at the
+  fastest timebases; `A` is a per-timebase adjust limit and default; `B` has no
+  reader.
+- **Horizontal position and delay tables** are added to the horizontal position
+  correction per timebase and acquisition mode. SCPI `AHAD` and `HADJ` fill the
+  first; the second is measured automatically in factory mode when the FPGA ID
+  register changes.
+- **Serial number** feeds `*IDN?` and the serial-number query.
+- **Bandwidth-option code** is checked only on later hardware revisions. It is
+  matched against codes derived from the serial and model for 40, 70, 100 and
+  150 MHz, and sets the model's bandwidth limit. It encodes bandwidth only.
+- **Factory-mode flag** enables writing the Self Cal results and the factory
+  adjust pages back to this file. On customer units it holds the "off" key.
+
+**Persistence.** User Self Cal measures the ADC lane offsets and the offset zeros
+`+0x08`/`+0x12` (and, in factory mode, the gain DAC and digital gain trims) into
+RAM only. It writes `calibration.dat` only in factory mode, so on a customer
+unit the result is lost at reboot. Each write of a section re-reads the file,
+replaces that section, stamps its guard, re-scrambles and recomputes word-0.
+Self Cal does not store calibration in `setup/startup_set.dat`: that file holds
+front-panel state only (word-0 is its own checksum, `V1.3` at `+4`).
 
 ---
 
@@ -213,9 +263,11 @@ The unpacked records are overlaid onto the live cal table in `.data` at base
 | off | type | field | meaning |
 |-----|------|-------|---------|
 | `+0x00` | i16 | GAIN-DAC code | fine analog gain, written to the gain DAC (§7.2) |
-| `+0x04` | f32 | GAIN | per-decade gain coefficient (`codes/volt = analogVdivK/GAIN`); consumed by the volts diagnostic — **not** the render vertical-gain path (§7.1) |
+| `+0x04` | f32 | GAIN | per-decade gain coefficient (`codes/volt = analogVdivK/GAIN`); the factory app also scales the offset-DAC position by it — **not** the render vertical-gain path (§7.1) |
 | `+0x08` | i16 | OFFSET-zero code | boot default `0x27ef` = 10223 |
-| `+0x12` | i16 | live-zero code | the zero the offset-DAC formula uses (§7.4); a copy of `+0x08` |
+| `+0x0c` | f32 | trigger-level gain | from Block B (§3.1) |
+| `+0x10` | u16 | trigger-level zero | from Block B (§3.1) |
+| `+0x12` | i16 | alternate offset-zero | used instead of `+0x08` in one two-state channel setting; equal to `+0x08` after every load |
 
 ### 4.2 FILE → RAM mapping
 
@@ -230,44 +282,46 @@ The unpacked records are overlaid onto the live cal table in `.data` at base
 - `+0x12` is always a direct copy of `+0x08`. There is **no** conditional
   overlay from a second block; on a representative unit `+0x12 == +0x08` and the
   loader never reads any other value into it.
-- The RAM record fields at `+0x0c` (a Block-B gain) and `+0x10` (a Block-B
-  offset/range-2 term) are **not populated** by the load path — the second file
-  block is not loaded (§3.1). Leave them at their seeded/zero state; do not wire
-  them from the file without a validated map.
+- The RAM record fields at `+0x0c` and `+0x10` are the trigger-level
+  calibration from Block B (§3.1). The factory app loads them; this app does
+  not, and sets the trigger level by its own map (§7.5).
 
 ### 4.3 Auxiliary scale table (no-op)
 
-A parallel f32 scale table at `0x32d7ec` (indexed per channel × V/div) is **all
-`1.0`** and only participates when a per-channel mode flag is set — a no-op in the
-common path. It is the tell that per-detent vertical gain is done in HARDWARE (the
-gain DAC), not by a render divisor: the render applies a **constant** scale (§7.1),
-never the `+0x04` GAIN coefficient. A `+0.5` round bias (`0x3f000000`) is added
+A parallel f32 table at `0x32d7ec` (per channel × V/div) is rebuilt at run time
+as the file's digital gain trim (§3.2, nominal 1.0) times a per-channel factor
+kept with the front-panel settings. Its entry for the active V/div is written to
+an FPGA gain register per channel as Q8 (`trim · 256 + 0.5`, 10 bits). It is
+also a divisor in the offset and trigger-level formulas when a per-channel mode
+flag is set. These trims are small (0.95–1.05 on a representative unit); the
+per-detent vertical gain itself is done in hardware (the gain DAC), and the
+render applies a **constant** scale (§7.1), never the `+0x04` GAIN coefficient. A `+0.5` round bias (`0x3f000000`) is added
 when computing an integer DAC code from a float.
 
 ---
 
 ## 5. Load path
 
-The cal table is filled in two stages at boot:
+**Factory app.** The table at `0x32ced8` starts out holding the app's
+initialised data, which are its boot defaults (§6). At boot it reads
+`calibration.dat`; on a checksum pass it de-scrambles the payload and applies
+each section whose guard is present (§2.1, §3.2). On a checksum failure or a
+missing file it keeps the boot defaults without a message, and it never reads
+`calibration_bak.dat` at boot. The backup is written by copying a checksum-valid
+`calibration.dat`, and restored only by a factory action.
 
-1. **Seed compiled defaults** into every record (§6). This yields a working but
-   uncalibrated instrument.
-2. **Overlay the cal file:** read `calibration.dat`, validate the word-0 checksum
-   (§2.1), de-scramble (§2.2), then unpack the records and overlay each per-V/div
-   record per §4.2.
+**This app:**
 
-Boot sequence:
-
-1. Seed `0x32ced8` with the compiled defaults.
+1. Start from the compiled defaults (§6).
 2. Read `calibration.dat`; compute the word-0 checksum over its 2748 payload
    bytes (§2.1).
-3. On checksum **PASS**, de-scramble and overlay the file's records.
+3. On checksum **PASS**, de-scramble and overlay the Block A records (§4.2).
 4. On checksum **FAIL**, retry the whole step with `calibration_bak.dat`.
-5. On both **FAIL**, keep the compiled defaults and emit *"Calibration memory
+5. On both **FAIL**, keep the compiled defaults and log *"Calibration memory
    lost"*.
 
-The **only** accept/reject condition is the word-0 checksum (§2.1). Do not gate
-on any secondary checksum or guard word.
+This app does not check the section guards: it applies only Block A, and a
+unit's own file always carries them.
 
 The formulae (§7) are static firmware; only the record **values** come from the
 file.
@@ -276,7 +330,12 @@ file.
 
 ## 6. Compiled-default fallback
 
-When no valid cal file is present, seed every record with generic constants. CH0
+When no valid cal file is present, this app seeds every record with generic
+constants. They are the factory app's reset ladder, which it applies only from a
+factory key sequence or the SCPI `INIT_ADJ` command; the factory app's own boot
+defaults are its initialised data at `0x32ced8`, which differ (for example CH1
+V/div 0 there holds gain DAC 22502, gain 0.3389, zero 10223, trigger gain 37.0).
+CH0
 and CH1 share the same default ladder **shape**; CH1 carries small per-channel
 trims (below). For each of the 12 V/div records per channel:
 
@@ -543,9 +602,10 @@ V/div detent. The driven ladder has 11 detents:
 - **Per-unit data is not in the firmware.** The gain/offset/level constants exist
   only on the unit's flash. Ship the envelope, layout, and formulae; read the
   values at boot.
-- **Accept on the word-0 checksum alone.** That single two's-complement additive
-  checksum is the entire accept/reject gate (§2.1). Do not gate on any secondary
-  checksum or guard word — that over-rejects valid files.
+- **Accept on the word-0 checksum, and keep the guards when writing.** This app
+  reads Block A after the checksum passes (§2.1). A file written for the factory
+  app must keep every section guard, or the factory app skips those sections
+  silently.
 - **Never write the FPGA config port `0x2010000e`** from any cal/DAC path. The
   gain (spidev1.1), coarse-range (spidev1.0), and offset/level (CS3) writes are
   safe precisely because they never touch it.
@@ -563,19 +623,17 @@ V/div detent. The driven ladder has 11 detents:
   for the target detent. Partial writes collapse the other channel's gain or leave
   a stale coarse-range bit.
 - **Fall back on failure:** `calibration.dat` → `calibration_bak.dat` → compiled
-  defaults, in that order, per §5.
+  defaults, in that order, per §5 (the backup step is this app's own).
 
 ---
 
 ## 9. Open items
 
-- **Second file block — analog role** (§3.1): its payload location and field map
-  are pinned (Block B guard `+0x698`, stride 8, `+0` offset/range-2 → RAM `+0x10`,
-  `+4` GAIN-B → RAM `+0x0c`); its **analog role** (range-2 / probe-×10 offset vs
-  fine offset) is not. Not loaded; not required for a correct first build.
-- **Secondary tail-region field meanings** (§2.1): the layout is pinned (checksum
-  `+0xaa8`, `0x18` guard `+0xaac`, 16-byte sub-record `+0xab0`); the 16-byte
-  EXT-trig / probe-DAC field meanings are not decoded. It is **not** part of the
-  main acceptance gate.
+- **Which channel setting selects the alternate offset-zero `+0x12`** (§4.1): a
+  two-state channel setting that Self Cal toggles, probably coupling or
+  bandwidth limit. Logging the offset DAC while toggling each channel-menu item
+  would show it: the zero code jumps between ≈10.4k and ≈32k.
+- **The two trigger-coupling modes that add `31 · gain`** to the trigger-level
+  code (§3.1) are not named.
 - **Trigger-level code map off 1 V/2 V-div** (§7.5): only the 1 V/2 V-div fit is
   pinned; the per-detent map that rides the full cal ladder is not tabulated.

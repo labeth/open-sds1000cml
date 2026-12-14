@@ -79,9 +79,8 @@ func Parse(raw []byte) (*Table, error) {
 	if len(raw) != fileSize {
 		return nil, fmt.Errorf("cal: size %d, want %d", len(raw), fileSize)
 	}
-	// Acceptance is the word-0 checksum ONLY: (sum(payload) + word0) ≡ 0.
-	// The self-checksummed tail sub-record is a separate mode-gated path —
-	// folding it in rejects otherwise-valid files.
+	// Acceptance is the word-0 checksum: (sum(payload) + word0) ≡ 0. Block A's
+	// section guard is not checked; a unit's own file always carries it.
 	word0 := binary.LittleEndian.Uint32(raw[0:4])
 	if sum := byteSum(raw[4:]); sum+word0 != 0 {
 		return nil, fmt.Errorf("cal: checksum mismatch (sum=%#x word0=%#x)", sum, word0)
