@@ -578,7 +578,7 @@ config port, so CONF_DONE holds — it is the safe way to switch trigger source.
   with `src`: `0` = C1, `1` = C2, `2` = EXT.
 - **`b0`/`b1` (per channel):** bit0 = BWL (off = 1), bit1 = GND-coupling, bit2 = V/div-range-hi
   (coarse ~25× attenuator, engaged at the high detents), bit3 = DC-coupling, bit5 = enable (always 1);
-  `b1` (CH2) additionally preloads bit7 (`0xA0` base).
+  bit7 = converter-input routing (0 in `b0`, 1 in `b1` normally: `0xA0` CH2 base; spec 06 §3).
 - **Boot/live word:** `0x70ad2d` (CH1 & CH2 = DC, high V/div range, BWL off; trigger = DC / C1).
 
 Cross-ref spec 06 §9.3.

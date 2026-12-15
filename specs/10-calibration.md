@@ -455,14 +455,12 @@ detent change.
   | 2 | **V/div coarse range** | 1 = attenuated high range (vd ≥ 7) |
   | 3 | DC coupling | 1 when coupling = DC |
   | 5 | enable | **always 1** |
-  | 7 | CH2 base bit | preset only on `byte1` (CH2 base byte = `0xA0` = bit5+bit7) |
+  | 7 | converter-input routing | 0 on `byte0`, 1 on `byte1` normally (CH2 base byte `0xA0`); spec 06 §3 |
 
   Coupling is one field, not three bits: DC → bit3, AC → neither bit1 nor bit3,
   GND → bit1.
 - **byte2:** `trigCoupling` high nibble = `0x7` (DC trigger coupling); `trigSrc` =
   0 (C1), 1 (C2), 2 (EXT). A DC-coupled C1-source word has `byte2 = 0x70`.
-- **Open:** the CH2 `byte1` bit7 base-bit polarity/role is not decoded (it is set
-  as part of the `0xA0` CH2 base but its function is uncaptured).
 
 - Set bit2 for the attenuated high-V/div detents (V/div index ≥ 7, i.e.
   500 mV/div and up); clear it for the sensitive low detents (≤ 200 mV/div).

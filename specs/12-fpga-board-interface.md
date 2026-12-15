@@ -78,7 +78,8 @@ The shipping images derive from `mclk_in`:
 ## 4. ADCs
 
 Five **AD9288** dual 8-bit converters: **ten cores**, each running at **100 MS/s**. Each input
-channel has five cores, which together give **500 MS/s per channel** (1 GS/s aggregate).
+channel has five cores, which together give **500 MS/s per channel** (1 GS/s aggregate). With the
+converter-input routing of spec 06 §3 all ten cores sample one channel: 1 GS/s on that channel.
 
 ### 4.1 Encode clocks
 

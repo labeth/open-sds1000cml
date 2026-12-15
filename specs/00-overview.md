@@ -22,7 +22,7 @@ Fixed identity/interface facts:
 | Graticule | 8 vertical divisions × 10 horizontal divisions |
 | ADC | 8-bit sample codes (0–255) |
 | Deep record | 20480 samples per channel |
-| Max sample rate | 1 GSa/s nominal; 500 MSa/s realised in the fast native bands (2 ns/sample) |
+| Max sample rate | 500 MSa/s per channel (2 ns/sample); 1 GSa/s on one channel through converter-input routing (spec 06 §3), not yet used by the firmware |
 | USB-TMC | VID 0xF4EC / PID 0xEE3A |
 | LAN | VXI-11 over TCP, portmap (111) → DEVICE_CORE; maxRecvSize 0x800000; LeCroy short-form SCPI |
 | Waveform export | `WF? DAT2` = raw 8-bit codes; `WF? DESC` = 346-byte little-endian WAVEDESC (`V = code·VERTICAL_GAIN − VERTICAL_OFFSET`) |

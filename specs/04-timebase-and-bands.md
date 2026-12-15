@@ -38,10 +38,10 @@ The divisor is a 32-bit value split `lo = divisor & 0xffff`, `hi = divisor >> 16
 
 Class `0x02` exists in the FPGA but is never used and must not be programmed.
 
-**Fast-band rate is 500 MSa/s (2 ns/sample), not 1 GSa/s.** The nominal single-channel
-1 GSa/s figure is a marketing max, not the per-band record density: the captured fast-band
-record is 2 ns/sample. Do not attempt to double the fast-band capture rate; no reachable
-register produces a denser record. (The display *window* is sized at a 1 ns/sample nominal —
+**Fast-band rate is 500 MSa/s (2 ns/sample) per channel.** One channel reaches 1 GSa/s only
+through the converter-input routing of spec 06 §3, which gives the channel the other channel's
+cores as well; the firmware does not use it yet, so every captured fast-band record is 2 ns/sample.
+(The display *window* is sized at a 1 ns/sample nominal —
 see §6 — so 10 divisions occupy the full screen width at the labelled tdiv; the captured
 samples remain 2 ns apart.)
 

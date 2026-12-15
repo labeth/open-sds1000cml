@@ -74,8 +74,9 @@ const (
 )
 
 // channelByte builds a relay channel byte (spec 06 §4.2): bit0 BWL(1=off,
-// full bandwidth), bit2 coarse range, bit3 DC, bit5 always 1, bit7 CH2 address
-// bit. Coupling is software (see the coupling modes), so the relay stays DC.
+// full bandwidth), bit2 coarse range, bit3 DC, bit5 always 1, bit7 converter-input
+// routing (0 on CH1, 1 on CH2: each channel to its own cores; spec 06 §3).
+// Coupling is software (see the coupling modes), so the relay stays DC.
 // TRLC-LINKS: REQ-SDS-015
 func channelByte(idx int, ch2, bwl bool) uint8 {
 	b := uint8(0x20 | 0x01 | 0x08) // bit5 | BWL off | bit3 DC

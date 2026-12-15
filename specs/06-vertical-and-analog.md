@@ -109,7 +109,7 @@ Per-channel control byte:
 | 2 | Coarse V/div range | **1 = attenuated/high range** (500 mV/div…10 V/div), 0 = sensitive/low range (2 mV/div…200 mV/div). HW-effective (§4). |
 | 3 | DC coupling select | Selects the DC offset-cal entry, not a coupling cap — see §6 |
 | 5 | Constant enable | Always 1 |
-| 7 | CH2 channel-address bit | Set on the CH2 byte (byte1, base `0xA0` = bit7+bit5); clear on the CH1 byte (base `0x20`). It addresses the byte to the CH2 relay latch — **not** a coupling-relay polarity bit. |
+| 7 | Converter-input routing | 0 in the CH1 byte and 1 in the CH2 byte route each channel to its own converter cores. Other values route one channel to both (below). |
 
 `byte2`: `trigCoupling` high nibble = `0x7` for DC; `trigSrc` = 0 (C1) / 1 (C2) / 2 (EXT). See §6
 and `05-triggering.md` for why the trigger-source nibble is not the runtime source selector on this
@@ -119,10 +119,23 @@ Reference words (DC, BWL off, both channels attenuated range): CH1 byte = `0x2d`
 `0x70ad2d`. CH1 bytes at 2 V/div: DC=`0x2d`, AC=`0x25`, GND=`0x27`, DC+BWL-on=`0x2c`, DC+sensitive-
 range=`0x29`.
 
-CH2 byte bit 7 is the **CH2 channel-address bit**: the CH1 byte carries bit 7 = 0 (base `0x20`) and
-the CH2 byte carries bit 7 = 1 (base `0xA0` = bit7+bit5). It selects which channel's relay latch the
-byte lands in; it is **not** a coupling-relay polarity bit. (CH1 byte `0x2d` → bit7=0 vs CH2 byte
-`0xad` → bit7=1, full DC word `0x70ad2d`.)
+Bit 7 of the two channel bytes routes the conditioned channel signals to the converters:
+
+| CH1 byte bit 7 | CH2 byte bit 7 | CH1 cores sample | CH2 cores sample |
+|---|---|---|---|
+| 0 | 1 | C1 | C2 (normal: base bytes `0x20` and `0xA0`, word `0x70ad2d`) |
+| 1 | 1 | C1 | **C1** |
+| 0 | 0 | C2 | C2 (expected by symmetry; not measured) |
+
+With bit 7 set in both bytes, the CH2 cores sample C1's signal after C1's own front end, offset
+included: C2's input and C2's offset no longer reach the converters. The CH1 cores sample on the
+even nanoseconds and the CH2 cores on the odd ones (spec 12 §4.2), so the two halves together are one
+channel at **1 GS/s**. Measured in the sensitive range (V/div ≤ 200 mV) with a 325 MHz tone on C1:
+the CH2 cores sample 0.98 ns after the CH1 cores (spread 0.02 ns) at a gain ratio of 1.02, and the
+merged record shows the tone at 325 MHz with its 175 MHz image 25 dB down before any correction.
+
+In the attenuated range (V/div ≥ 500 mV) the same routing lowers the level about 25× on both channels:
+the relay pattern for one-channel routing in that range is open.
 
 ## 4. V/div gain ladder
 
