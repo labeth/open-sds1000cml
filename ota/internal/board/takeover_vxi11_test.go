@@ -531,11 +531,11 @@ func TestTakeoverRefusesWhenFactoryStopUnreachable(t *testing.T) {
 
 // TRLC-LINKS: REQ-SDS-027
 func TestTakeoverForcePartialFailureStillReassertsNetwork(t *testing.T) {
-	// Force is the dead-factory escape hatch: STOP fails AND the idle landing
-	// can't be confirmed, but the sequence continues past the point of no
-	// return — and the contract is that the post-kill network re-assert is
-	// scheduled regardless of those partial failures.
-	g := &fakeGpmc{versionOK: false, idle: false}
+	// Force is the dead-factory escape hatch: STOP fails AND the fill counter
+	// never freezes, but the sequence continues past the point of no return —
+	// and the contract is that the post-kill network re-assert is scheduled
+	// regardless of those partial failures. The FPGA is still this board's.
+	g := &fakeGpmc{versionOK: true, idle: false}
 	a, b, gpmcPath := takeoverAgent(t, g)
 	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
 		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
@@ -566,6 +566,37 @@ func TestTakeoverForcePartialFailureStillReassertsNetwork(t *testing.T) {
 	case <-reassert:
 	case <-time.After(2 * time.Second):
 		t.Error("reassertNetwork must run even when STOP/idle-confirm failed under force")
+	}
+}
+
+// Force never takes over another board: an FPGA that never reads this
+// board's version (an SDS1000DL+ with a CML+ stick) is refused, forced or not,
+// and the factory app is left alive.
+// TRLC-LINKS: REQ-SDS-027
+func TestTakeoverForceRefusesAnotherBoard(t *testing.T) {
+	g := &fakeGpmc{versionOK: false, idle: true}
+	a, b, gpmcPath := takeoverAgent(t, g)
+	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
+		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
+	})
+	swapIdleTimeout(t, 300*time.Millisecond)
+	reassert := captureReassert(t)
+	pid := spawnGpmcHolder(t, b, gpmcPath)
+
+	res := a.Takeover(agent.TakeoverOpts{Force: true})
+	if res.OK {
+		t.Fatalf("forced takeover of another board must refuse; steps: %s", res.Summary())
+	}
+	if !strings.Contains(res.Err, "not this board's") {
+		t.Errorf("err = %q, want the identity refusal", res.Err)
+	}
+	if a.TakenOver() || !fdinherit.Alive(pid) {
+		t.Error("identity refusal must leave the device untouched")
+	}
+	select {
+	case <-reassert:
+		t.Error("reassertNetwork must not run on a refused takeover")
+	default:
 	}
 }
 

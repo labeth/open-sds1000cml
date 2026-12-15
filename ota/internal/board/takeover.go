@@ -3,6 +3,7 @@
 package board
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -146,8 +147,11 @@ func (b *Board) Land(res *agent.TakeoverResult, opts agent.TakeoverOpts) bool {
 	}
 
 	// Gate 3: idle landing confirmed on the inherited fd (post-STOP reads).
+	// Force skips only the idle half: an FPGA that never reads this board's
+	// version is another board (an SDS1000DL+ shares the stick layout), and
+	// taking it over would load this board's images onto different wiring.
 	if err := b.confirmIdle(res, takeoverIdleTimeout); err != nil {
-		if !opts.Force {
+		if !opts.Force || errors.Is(err, errNotThisBoard) {
 			res.Err = "idle landing not confirmed: " + err.Error()
 			return false
 		}
@@ -155,6 +159,10 @@ func (b *Board) Land(res *agent.TakeoverResult, opts agent.TakeoverOpts) bool {
 	}
 	return true
 }
+
+// errNotThisBoard is confirmIdle's verdict when the version register never
+// read this board's value during the whole wait.
+var errNotThisBoard = errors.New("the FPGA is not this board's")
 
 // stopGate sends the factory app STOP when it holds the bus, and reports
 // whether the takeover may go on: a failed STOP stops it unless forced.
@@ -220,11 +228,13 @@ func (b *Board) factoryStop() error {
 
 // confirmIdle polls until version 0x12 reads 0x0052 AND the fill counter
 // 0x46 is frozen across 3 consecutive pairs 50 ms apart (spec 01 §6: the
-// reliable halted signal is the frozen fill counter, not a status bit).
+// reliable halted signal is the frozen fill counter, not a status bit). A
+// version that never matches wraps errNotThisBoard.
 // TRLC-LINKS: REQ-SDS-027
 func (b *Board) confirmIdle(res *agent.TakeoverResult, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	var lastErr error
+	versionSeen := false
 	for time.Now().Before(deadline) {
 		v, ok := b.gpmc.VerifyVersion()
 		if !ok {
@@ -232,6 +242,7 @@ func (b *Board) confirmIdle(res *agent.TakeoverResult, timeout time.Duration) er
 			time.Sleep(300 * time.Millisecond)
 			continue
 		}
+		versionSeen = true
 		frozen, seen, err := b.gpmc.FillFrozen(3, 50*time.Millisecond)
 		if err != nil {
 			lastErr = err
@@ -248,6 +259,9 @@ func (b *Board) confirmIdle(res *agent.TakeoverResult, timeout time.Duration) er
 		}
 		lastErr = fmt.Errorf("fill counter still advancing: %v", seen)
 		time.Sleep(300 * time.Millisecond)
+	}
+	if !versionSeen {
+		return fmt.Errorf("%w: %w", errNotThisBoard, lastErr)
 	}
 	return lastErr
 }
