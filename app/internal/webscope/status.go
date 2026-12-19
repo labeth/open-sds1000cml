@@ -10,7 +10,7 @@ import (
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/streamview"
 	"github.com/labeth/open-dso-core/uimodel/panel"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
+	"github.com/labeth/open-sds1000-board/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/buildinfo"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )

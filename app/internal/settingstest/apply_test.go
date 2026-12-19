@@ -1,6 +1,6 @@
 // ENGMODEL-OWNER-UNIT: FU-APP-SETTINGS
 
-package settings_test
+package settingstest
 
 import (
 	"math"
@@ -10,13 +10,13 @@ import (
 	"github.com/labeth/open-dso-core/instrument"
 	core "github.com/labeth/open-dso-core/settings"
 	"github.com/labeth/open-dso-core/uimodel/panel"
+	"github.com/labeth/open-sds1000-board/analog"
+	"github.com/labeth/open-sds1000-board/settings"
 	scope "github.com/labeth/open-sds1000cml/app"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	cmlpanel "github.com/labeth/open-sds1000cml/app/internal/panel"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
-	"github.com/labeth/open-sds1000cml/app/internal/settings"
 )
 
 // nullSPI satisfies analog.Transport so the real FrontEnd (with its per-tier

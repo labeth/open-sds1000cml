@@ -2885,3 +2885,18 @@ decisions:
   - Code that moves to the core changes its tags there; this model then drops the requirement or keeps the scope's
     part, and drops the unit once no file here names it.
   - Publishing the core's model and pinning it here (with engmod.lock.yml) replaces the workspace in CI.
+- id: ADR-SHARED-BOARD-LIBRARY
+  title: The board code shared with the SDS1000DL+ lives in open-sds1000-board
+  status: accepted
+  date: '2026-12-19'
+  context: The SDS1000DL+ firmware was ported from this one; its board is this board less the acquisition SRAM. The
+    front end, calibration, LCD, register interface and settings packages stayed identical in both, or the DL+'s a
+    superset, so every fix to them was made twice.
+  decision: Those packages moved to github.com/labeth/open-sds1000-board, which both scopes import; its model is
+    subsystem SUB-BRD (alias board). Each requirement whose code moved keeps its id here and links to the library's
+    capability (board::CAP-BRD-*); units whose code all moved left, and what named them names the library's unit
+    (board::FU-BRD-*), as for the core. The settings package's tests stay here (app/internal/settingstest), as they
+    wire it to this scope's engine and panel.
+  consequences:
+  - CI checks open-sds1000-board out beside the repository, and the release pins its commit (SDS1000_BOARD_REF).
+  - The links to the library's capabilities stay claimed until the owner reviews them (POAM-BOARD-LINKS).

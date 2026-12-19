@@ -25,7 +25,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/labeth/open-sds1000cml/app/internal/iface"
+	"github.com/labeth/open-sds1000-board/iface"
 )
 
 // Bus is the register surface the acquisition engine and its SRAM capture

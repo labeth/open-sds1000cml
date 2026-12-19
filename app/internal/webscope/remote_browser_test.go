@@ -18,11 +18,11 @@ import (
 	"github.com/labeth/open-dso-core/testenv"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-dso-core/webserver"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
+	"github.com/labeth/open-sds1000-board/analog"
+	"github.com/labeth/open-sds1000-board/settings"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	cmlpanel "github.com/labeth/open-sds1000cml/app/internal/panel"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
-	"github.com/labeth/open-sds1000cml/app/internal/settings"
 )
 
 // ---------------------------------------------------------------------------

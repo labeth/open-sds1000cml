@@ -5,7 +5,7 @@ package app
 import (
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/instrument"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
+	"github.com/labeth/open-sds1000-board/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 )
 

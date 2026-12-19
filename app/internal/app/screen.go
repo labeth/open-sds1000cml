@@ -8,7 +8,7 @@ import (
 
 	"github.com/labeth/open-dso-core/render"
 	"github.com/labeth/open-dso-core/scopeapp"
-	"github.com/labeth/open-sds1000cml/app/internal/lcd"
+	"github.com/labeth/open-sds1000-board/lcd"
 )
 
 // lcdScreen is the device panel as the core's display loop draws it: the

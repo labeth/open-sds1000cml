@@ -1,6 +1,6 @@
 // ENGMODEL-OWNER-UNIT: FU-APP-SETTINGS
 
-package settings_test
+package settingstest
 
 import (
 	"testing"

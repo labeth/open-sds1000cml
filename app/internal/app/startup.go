@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/labeth/open-dso-core/render"
+	"github.com/labeth/open-sds1000-board/lcd"
 	"github.com/labeth/open-sds1000cml/app/internal/fpgaload"
-	"github.com/labeth/open-sds1000cml/app/internal/lcd"
 )
 
 // loadGeneralImage loads the embedded general image before any SRAM register

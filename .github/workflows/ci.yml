@@ -20,8 +20,14 @@ jobs:
         working-directory: ${{ matrix.module }}
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -29,9 +35,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
 
       - uses: actions/setup-go@v5
         with:
@@ -78,8 +84,14 @@ jobs:
         module: [app, ota]
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -87,9 +99,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
       - uses: actions/setup-go@v5
         with:
           go-version-file: ${{ matrix.module }}/go.mod
@@ -112,8 +124,14 @@ jobs:
         working-directory: ${{ matrix.module }}
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -121,9 +139,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
       - uses: actions/setup-go@v5
         with:
           go-version-file: ${{ matrix.module }}/go.mod
@@ -150,8 +168,14 @@ jobs:
       PW_VERSION: 1.58.2 # pin: cache key + reproducible lane (matches the dev machines)
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -159,9 +183,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
 
       - uses: actions/setup-go@v5
         with:
@@ -227,8 +251,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -236,9 +266,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
       - uses: actions/setup-go@v5
         with:
           go-version-file: app/go.mod
@@ -289,8 +319,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -298,9 +334,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
       - name: Install iverilog
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends iverilog
       # build.ts prepares each image's top level for the undeclared-net check
@@ -343,6 +379,12 @@ jobs:
       ENGMODEL_VERSION: v0.10.0 # pin: the engine release the model is validated with (commit 4fb9b77)
     steps:
       - uses: actions/checkout@v4
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -350,11 +392,12 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
         run: |
           mv .dso-core ../open-dso-core
-          printf 'schemaVersion: 2\nreplacements:\n- module: github.com/labeth/open-dso-core/model@v0\n  path: ./open-dso-core/model\n' > ../engmod.work.yml
+          mv .sds1000-board ../open-sds1000-board
+          printf 'schemaVersion: 2\nreplacements:\n- module: github.com/labeth/open-dso-core/model@v0\n  path: ./open-dso-core/model\n- module: github.com/labeth/open-sds1000-board/model@v0\n  path: ./open-sds1000-board/model\n' > ../engmod.work.yml
           echo "ENGMOD_WORK=$(cd .. && pwd)/engmod.work.yml" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
@@ -379,8 +422,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # app and ota require open-dso-core from ../../open-dso-core (their go.mod
+      # app and ota require open-dso-core and open-sds1000-board from ../../ (their go.mod
       # replaces) until the core is released and pinned by tag.
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: main
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -388,9 +437,9 @@ jobs:
           ref: main
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
+      - name: Place the checkouts next to the repository
         working-directory: ${{ github.workspace }}
-        run: mv .dso-core ../open-dso-core
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
       - uses: actions/setup-go@v5
         with:
           go-version-file: app/go.mod

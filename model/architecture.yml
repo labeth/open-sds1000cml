@@ -72,13 +72,6 @@ architecture:
       still have device read side effects.'
     tags:
     - source-backed
-  - id: FU-APP-CAL
-    name: Calibration decoder
-    group: FG-APP
-    prose: 'Reads the unit calibration blob with checksum, descrambling and Block A extraction; provides compiled
-      fallback values.'
-    tags:
-    - source-backed
   - id: FU-APP-ENGINE
     name: Acquisition board support
     group: FG-APP
@@ -96,20 +89,6 @@ architecture:
     group: FG-APP
     prose: 'Checks identity/build digest and brings up the embedded default image via CS3 selector 7 before
       acquisition. Never treats the MAX V flash port as a runtime configuration interface.'
-    tags:
-    - source-backed
-  - id: FU-APP-IFACE
-    name: App Iface
-    group: FG-APP
-    prose: 'app/internal/iface: register selectors, field layouts, opcodes and word-format models of the FPGA register
-      interface, used by the bus package. Maintained by hand.'
-    tags:
-    - source-backed
-  - id: FU-APP-LCD
-    name: LCD rendering
-    group: FG-APP
-    prose: 'RGB565 framebuffer, double buffering, trace/FFT/math/spectrogram/super-resolution and menu display, and the
-      screen saver (ADR-SCREEN-SAVER): a live mini view drifting over black, then a black screen with its backlight off.'
     tags:
     - source-backed
   - id: FU-APP-PANEL
@@ -132,8 +111,8 @@ architecture:
   - id: FU-APP-SETTINGS
     name: App Settings
     group: FG-APP
-    prose: 'app/internal/settings: the persisted instrument settings, their wire format, validation on apply and the
-      deferred saver. The setup memories leave out the screen saver''s times, which belong to the instrument.'
+    prose: 'The scope''s wiring of the shared settings file (open-sds1000-board/settings, FU-BRD-SETTINGS) to its engine,
+      front end and panel, and the tests of that wiring (app/internal/settingstest).'
     tags:
     - source-backed
   - id: FU-APP-SRAMCAPTURE
@@ -560,7 +539,7 @@ architecture:
     name: Owned default fabric ABI
     protocol: GPMC CS1
     endpoint: codegen/ifacedef/default.go
-    owner: FU-APP-IFACE
+    owner: board::FU-BRD-IFACE
   - id: IF-SRAM
     name: Legacy SRAM revisions 5–11
     protocol: GPMC CS1
@@ -595,7 +574,7 @@ architecture:
     name: Framebuffer surface
     protocol: mmap and ioctl
     endpoint: /dev/fb0
-    owner: FU-APP-LCD
+    owner: board::FU-BRD-LCD
   - id: IF-KEY
     name: Inherited key interrupt
     protocol: SIGIO
@@ -673,11 +652,8 @@ architecture:
     - FU-APP-APP
     - FU-APP-BUILDINFO
     - FU-APP-BUS
-    - FU-APP-CAL
     - FU-APP-ENGINE
     - FU-APP-FPGALOAD
-    - FU-APP-IFACE
-    - FU-APP-LCD
     - FU-APP-PANEL
     - FU-APP-SCPI
     - FU-APP-SETTINGS
@@ -863,4 +839,8 @@ architecture:
     - id: SUB-CORE
       name: open-dso-core
       dependency: core
+      publication: public
+    - id: SUB-BRD
+      name: open-sds1000-board
+      dependency: board
       publication: public

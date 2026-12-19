@@ -9,8 +9,8 @@ package scopeapi
 import (
 	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/superres"
+	"github.com/labeth/open-sds1000-board/iface"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
-	"github.com/labeth/open-sds1000cml/app/internal/iface"
 )
 
 // TrigCodeMin and TrigCodeMax clamp the UI trigger-level code. Spec 05 §1.2's

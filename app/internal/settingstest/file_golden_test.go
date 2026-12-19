@@ -1,6 +1,6 @@
 // ENGMODEL-OWNER-UNIT: FU-APP-SETTINGS
 
-package settings_test
+package settingstest
 
 import (
 	"bytes"
@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	core "github.com/labeth/open-dso-core/settings"
+	"github.com/labeth/open-sds1000-board/settings"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
-	"github.com/labeth/open-sds1000cml/app/internal/settings"
 )
 
 var update = flag.Bool("update", false, "rewrite the settings file goldens")

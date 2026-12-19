@@ -22,11 +22,19 @@ jobs:
       # commit keeps a tag's rebuild identical to its SHA256SUMS. Set it to the
       # core's main before tagging.
       DSO_CORE_REF: caad2ca7db5e2a1d04ab41e1f0a7f2d26046c7be
+      # The open-sds1000-board commit, likewise (../../open-sds1000-board).
+      SDS1000_BOARD_REF: d64c5d9715946026905a882a42a1b057a62276e1
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # full history + tags so `git describe` also resolves
 
+      - name: Check out open-sds1000-board
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-sds1000-board
+          ref: ${{ env.SDS1000_BOARD_REF }}
+          path: .sds1000-board
       - name: Check out open-dso-core
         uses: actions/checkout@v4
         with:
@@ -34,8 +42,8 @@ jobs:
           ref: ${{ env.DSO_CORE_REF }}
           path: .dso-core
           token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
-      - name: Place open-dso-core next to the repository
-        run: mv .dso-core ../open-dso-core
+      - name: Place the checkouts next to the repository
+        run: mv .dso-core ../open-dso-core && mv .sds1000-board ../open-sds1000-board
 
       - uses: actions/setup-go@v5
         with:

@@ -11,13 +11,13 @@ import (
 	"github.com/labeth/open-dso-core/instrument"
 	core "github.com/labeth/open-dso-core/settings"
 	"github.com/labeth/open-dso-core/uimodel/panel"
+	"github.com/labeth/open-sds1000-board/analog"
+	"github.com/labeth/open-sds1000-board/settings"
 	scope "github.com/labeth/open-sds1000cml/app"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	cmlpanel "github.com/labeth/open-sds1000cml/app/internal/panel"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
-	"github.com/labeth/open-sds1000cml/app/internal/settings"
 )
 
 // nullSPI is the front end's SPI without hardware.
@@ -91,7 +91,7 @@ func deviceComposition(tb testing.TB) *composition {
 }
 
 // goldenSettings is the settings file's golden (the settings package's).
-const goldenSettings = "../settings/testdata/scope-settings.json.golden"
+const goldenSettings = "../settingstest/testdata/scope-settings.json.golden"
 
 // saved is r's setup as the settings file's bytes.
 // TRLC-LINKS: REQ-SDS-089

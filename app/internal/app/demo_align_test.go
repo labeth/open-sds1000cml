@@ -9,8 +9,8 @@ import (
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/scopeapp"
 	"github.com/labeth/open-dso-core/simdemo/demotest"
+	"github.com/labeth/open-sds1000-board/analog"
 	scope "github.com/labeth/open-sds1000cml/app"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
 	cmlpanel "github.com/labeth/open-sds1000cml/app/internal/panel"
 )
 

@@ -149,3 +149,94 @@ reqLinks:
   status: claimed
   rationale: The display loop that keeps SOUND's view on the repaint signature moved to the core (scopeapp); this
     scope runs it.
+- id: LNK-SDS-015-BRD
+  parent: REQ-SDS-015
+  child: board::CAP-BRD-FRONT-END
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-001); this scope runs it.
+- id: LNK-SDS-016-BRD
+  parent: REQ-SDS-016
+  child: board::CAP-BRD-CALIBRATION
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-002); this scope runs it.
+- id: LNK-SDS-021-BRD
+  parent: REQ-SDS-021
+  child: board::CAP-BRD-DISPLAY
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-003); this scope runs it.
+- id: LNK-SDS-072-BRD
+  parent: REQ-SDS-072
+  child: board::CAP-BRD-SETTINGS
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-004); this scope runs it.
+- id: LNK-SDS-089-BRD
+  parent: REQ-SDS-089
+  child: board::CAP-BRD-SETTINGS
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-005); this scope runs it.
+- id: LNK-SDS-091-BRD
+  parent: REQ-SDS-091
+  child: board::CAP-BRD-CALIBRATION
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-006); this scope runs it.
+- id: LNK-SDS-095-BRD
+  parent: REQ-SDS-095
+  child: board::CAP-BRD-FRONT-END
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-007); this scope runs it.
+- id: LNK-SDS-096-BRD
+  parent: REQ-SDS-096
+  child: board::CAP-BRD-FRONT-END
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-008); this scope runs it.
+- id: LNK-SDS-097-BRD
+  parent: REQ-SDS-097
+  child: board::CAP-BRD-FRONT-END
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-009); this scope runs it.
+- id: LNK-SDS-098-BRD
+  parent: REQ-SDS-098
+  child: board::CAP-BRD-FRONT-END
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-010); this scope runs it.
+- id: LNK-SDS-129-BRD
+  parent: REQ-SDS-129
+  child: board::CAP-BRD-REGISTERS
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-011); this scope runs it.
+- id: LNK-SDS-211-BRD
+  parent: REQ-SDS-211
+  child: board::CAP-BRD-DISPLAY
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-012); this scope runs it.
+- id: LNK-SDS-221-BRD
+  parent: REQ-SDS-221
+  child: board::CAP-BRD-DISPLAY
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-013); this scope runs it.

@@ -9,7 +9,7 @@ import (
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-dso-core/webserver"
 	"github.com/labeth/open-dso-core/webserver/webtest"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
+	"github.com/labeth/open-sds1000-board/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	cmlpanel "github.com/labeth/open-sds1000cml/app/internal/panel"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"

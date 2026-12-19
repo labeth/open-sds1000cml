@@ -497,7 +497,7 @@ behavior:
       kind: control_action
       action: Save the screen as SDSnnnn.png on the U-disk and name the file in a notice.
       sourceRef: FU-APP-PANEL
-      destinationRef: FU-APP-LCD
+      destinationRef: board::FU-BRD-LCD
       next:
       - STEP-PANEL-DONE
     - id: STEP-PANEL-BTNDEFAULTSETUP
@@ -969,7 +969,7 @@ behavior:
       next:
       - STEP-DEFAULT-S5
     - id: STEP-DEFAULT-S5
-      ref: FU-APP-LCD
+      ref: board::FU-BRD-LCD
       action: Render instrument display
       next:
       - STEP-DEFAULT-S6
@@ -1048,10 +1048,6 @@ behavior:
   - type: contains
     from: FG-APP
     to: FU-APP-ANALOG
-  - type: depends_on
-    from: FU-APP-ANALOG
-    to: CODE-APP-INTERNAL-ANALOG-FRONTEND-GO
-    description: Primary implementation or support artifact; does not imply hardware qualification.
   - type: contains
     from: FG-APP
     to: FU-APP-APP
@@ -1082,13 +1078,6 @@ behavior:
     description: Primary implementation or support artifact; does not imply hardware qualification.
   - type: contains
     from: FG-APP
-    to: FU-APP-CAL
-  - type: depends_on
-    from: FU-APP-CAL
-    to: CODE-APP-INTERNAL-CAL-CAL-GO
-    description: Primary implementation or support artifact; does not imply hardware qualification.
-  - type: contains
-    from: FG-APP
     to: FU-APP-ENGINE
   - type: depends_on
     from: FU-APP-ENGINE
@@ -1097,16 +1086,6 @@ behavior:
   - type: contains
     from: FG-APP
     to: FU-APP-FPGALOAD
-  - type: contains
-    from: FG-APP
-    to: FU-APP-IFACE
-  - type: depends_on
-    from: FU-APP-IFACE
-    to: CODE-APP-INTERNAL-IFACE-IFACE-GO
-    description: Primary implementation or support artifact; does not imply hardware qualification.
-  - type: contains
-    from: FG-APP
-    to: FU-APP-LCD
   - type: contains
     from: FG-APP
     to: FU-APP-PANEL
@@ -1124,10 +1103,6 @@ behavior:
   - type: contains
     from: FG-APP
     to: FU-APP-SETTINGS
-  - type: depends_on
-    from: FU-APP-SETTINGS
-    to: CODE-APP-INTERNAL-SETTINGS-SETTINGS-GO
-    description: Primary implementation or support artifact; does not imply hardware qualification.
   - type: contains
     from: FG-APP
     to: FU-APP-SRAMCAPTURE
@@ -1310,19 +1285,10 @@ behavior:
     from: FU-APP-BUS
     to: DEP-DEVICE
   - type: deployed_to
-    from: FU-APP-CAL
-    to: DEP-DEVICE
-  - type: deployed_to
     from: FU-APP-ENGINE
     to: DEP-DEVICE
   - type: deployed_to
     from: FU-APP-FPGALOAD
-    to: DEP-DEVICE
-  - type: deployed_to
-    from: FU-APP-IFACE
-    to: DEP-DEVICE
-  - type: deployed_to
-    from: FU-APP-LCD
     to: DEP-DEVICE
   - type: deployed_to
     from: FU-APP-PANEL
@@ -1457,9 +1423,6 @@ behavior:
     from: FU-APP-FPGALOAD
     to: IF-CONFIG
   - type: contains
-    from: FU-APP-IFACE
-    to: IF-DEFAULT
-  - type: contains
     from: FU-APP-SRAMCAPTURE
     to: IF-SRAM
   - type: contains
@@ -1474,9 +1437,6 @@ behavior:
   - type: contains
     from: FU-APP-APP
     to: IF-HEALTH
-  - type: contains
-    from: FU-APP-LCD
-    to: IF-LCD
   - type: contains
     from: FU-APP-PANEL
     to: IF-KEY
@@ -1550,9 +1510,6 @@ behavior:
     from: FU-APP-ENGINE
     to: DO-FRAME
   - type: reads
-    from: FU-APP-LCD
-    to: DO-FRAME
-  - type: reads
     from: FU-APP-WEB
     to: DO-FRAME
   - type: writes
@@ -1570,9 +1527,6 @@ behavior:
   - type: writes
     from: FU-APP-FPGALOAD
     to: DO-BITSTREAM
-  - type: reads
-    from: FU-APP-CAL
-    to: DO-CAL
   - type: transitions_to
     from: STATE-IDLE
     to: STATE-CAPTURING
@@ -1678,7 +1632,7 @@ behavior:
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-APP
-    to: FU-APP-CAL
+    to: board::FU-BRD-CAL
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-APP
@@ -1690,11 +1644,11 @@ behavior:
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-APP
-    to: FU-APP-IFACE
+    to: board::FU-BRD-IFACE
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-APP
-    to: FU-APP-LCD
+    to: board::FU-BRD-LCD
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-APP
@@ -1718,11 +1672,11 @@ behavior:
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-ANALOG
-    to: FU-APP-CAL
+    to: board::FU-BRD-CAL
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-BUS
-    to: FU-APP-IFACE
+    to: board::FU-BRD-IFACE
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-ENGINE
@@ -1730,7 +1684,7 @@ behavior:
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-ENGINE
-    to: FU-APP-IFACE
+    to: board::FU-BRD-IFACE
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-ENGINE
@@ -1742,15 +1696,7 @@ behavior:
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-FPGALOAD
-    to: FU-APP-IFACE
-    description: Resolved non-test Go import.
-  - type: depends_on
-    from: FU-APP-LCD
-    to: FU-APP-ANALOG
-    description: Resolved non-test Go import.
-  - type: depends_on
-    from: FU-APP-LCD
-    to: FU-APP-ENGINE
+    to: board::FU-BRD-IFACE
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-PANEL
@@ -1790,7 +1736,7 @@ behavior:
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-WEB
-    to: FU-APP-IFACE
+    to: board::FU-BRD-IFACE
     description: Resolved non-test Go import.
   - type: depends_on
     from: FU-APP-WEB

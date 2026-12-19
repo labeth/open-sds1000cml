@@ -333,8 +333,6 @@ requirements:
   - CAP-SDS-ANALOG-FRONT-END
   category: functional
   sourceRefs:
-  - CODE-APP-INTERNAL-ANALOG-FRONTEND-GO
-  - CODE-APP-INTERNAL-ANALOG-SPI-GO
   - core::FU-DSO-ENGINE
   - CODE-APP-INTERNAL-BOARD-ACQ-TRIGGER-HAL-TEST-GO
   appliesTo:
@@ -356,10 +354,9 @@ requirements:
   sourceRefs:
   - CODE-APP-INTERNAL-BOARD-ACQ-INTERLEAVE-CAL-TEST-GO
   - CODE-APP-INTERNAL-BOARD-ACQ-INTERLEAVE-CAL-GO
-  - CODE-APP-INTERNAL-CAL-CAL-GO
   - core::FU-DSO-ENGINE
   appliesTo:
-  - FU-APP-CAL
+  - board::FU-BRD-CAL
   - FU-APP-ENGINE
   notes: Source-derived contract; source presence is not evidence of a passing hardware qualification.
   verificationMethods:
@@ -378,7 +375,7 @@ requirements:
   - CODE-APP-README-MD
   appliesTo:
   - core::FU-DSO-DECODE
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   notes: 'Source-derived contract for ten decoder families: UART, I2C, SPI, Manchester, SENT, CAN/CAN-FD, MIL1553,
     ARINC429, USB LS/FS and FlexRay. All eleven Go implementation files are reviewed. OK is protocol-specific and
@@ -479,13 +476,9 @@ requirements:
   - CAP-SDS-FRONT-PANEL
   category: functional
   sourceRefs:
-  - CODE-APP-INTERNAL-LCD-LCD-GO
-  - CODE-APP-INTERNAL-LCD-NETADDR-GO
-  - CODE-APP-INTERNAL-LCD-NETADDR-TEST-GO
-  - CODE-APP-INTERNAL-LCD-GOLDEN-TEST-GO
   - core::FU-DSO-ENGINE
   appliesTo:
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   - FU-APP-ENGINE
   notes: Source-derived draft contract. The reviewed foundation requires a complete page-sized pixel buffer; short
@@ -1123,7 +1116,7 @@ requirements:
   - CAP-SDS-SIGNAL-ANALYSIS
   category: functional
   appliesTo:
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   verificationMethods:
   - inspection
@@ -1190,11 +1183,9 @@ requirements:
   realizes:
   - CAP-SDS-SIGNAL-ANALYSIS
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-LCD-GOLDEN-TEST-GO
   appliesTo:
   - core::FU-DSO-WEBCLIENT
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - inspection
@@ -1235,8 +1226,6 @@ requirements:
   realizes:
   - CAP-SDS-SETTINGS
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-SETTINGS-SETTINGS-GO
   appliesTo:
   - FU-APP-SETTINGS
   verificationMethods:
@@ -1387,8 +1376,6 @@ requirements:
   realizes:
   - CAP-SDS-SETTINGS
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-SETTINGS-SETTINGS-GO
   appliesTo:
   - FU-APP-SETTINGS
   verificationMethods:
@@ -1423,10 +1410,8 @@ requirements:
   realizes:
   - CAP-SDS-ANALOG-FRONT-END
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-CAL-CAL-GO
   appliesTo:
-  - FU-APP-CAL
+  - board::FU-BRD-CAL
   - FU-APP-ANALOG
   notes: Source-derived contract; source presence is not evidence of a passing hardware qualification.
   verificationMethods:
@@ -1462,8 +1447,6 @@ requirements:
   realizes:
   - CAP-SDS-ANALOG-FRONT-END
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-ANALOG-FRONTEND-GO
   appliesTo:
   - FU-APP-ANALOG
   notes: The law is code = zero - K*V with K = 4800 codes per input volt on the sensitive tier and 100 on the
@@ -1485,8 +1468,6 @@ requirements:
   realizes:
   - CAP-SDS-ANALOG-FRONT-END
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-ANALOG-FRONTEND-GO
   appliesTo:
   - FU-APP-ANALOG
   notes: DC returns the original slice; AC allocates a mean-shifted, clipped copy; ground allocates midscale samples.
@@ -1503,8 +1484,6 @@ requirements:
   realizes:
   - CAP-SDS-ANALOG-FRONT-END
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-ANALOG-FRONTEND-GO
   appliesTo:
   - FU-APP-ANALOG
   notes: SetProbe clamps finite values below one to one but accepts arbitrary larger values, despite the 1/10/100
@@ -1523,9 +1502,6 @@ requirements:
   realizes:
   - CAP-SDS-TRIGGER
   category: functional
-  sourceRefs:
-  - CODE-APP-INTERNAL-ANALOG-TRIGCAL-GO
-  - CODE-APP-INTERNAL-ANALOG-FRONTEND-GO
   appliesTo:
   - FU-APP-ANALOG
   notes: Nonzero-CPV overrides precede per-detent defaults and global Zero=31437, CPV=911. Zero CPV clears an override;
@@ -2617,7 +2593,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   verificationMethods:
   - test
   verificationCriteria: Panel state-machine tests and LCD goldens of every workspace; on the device, captures of each
@@ -2634,7 +2610,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   verificationMethods:
   - test
   verificationCriteria: A reachability test sets every setting through panel inputs alone; sheet goldens.
@@ -2668,7 +2644,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - test
@@ -2689,7 +2665,7 @@ requirements:
   - CAP-SDS-SIGNAL-ANALYSIS
   category: functional
   appliesTo:
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - test
@@ -2706,7 +2682,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - test
@@ -2722,7 +2698,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - test
@@ -2739,7 +2715,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - test
@@ -2801,7 +2777,7 @@ requirements:
   - CAP-SDS-FRONT-PANEL
   category: functional
   appliesTo:
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-PANEL
   - FU-APP-SETTINGS
   verificationMethods:
@@ -2964,7 +2940,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   - core::FU-DSO-WEBCLIENT
   verificationMethods:
@@ -3104,7 +3080,7 @@ requirements:
   - core::FU-DSO-ANALYSIS
   - core::FU-DSO-WEBCLIENT
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   verificationMethods:
   - test
@@ -3230,7 +3206,7 @@ requirements:
   - core::FU-DSO-DECODE
   - FU-APP-ENGINE
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   verificationMethods:
   - test
@@ -3348,7 +3324,7 @@ requirements:
   appliesTo:
   - core::FU-DSO-SOUND
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   verificationMethods:
   - test
@@ -3366,7 +3342,7 @@ requirements:
   appliesTo:
   - core::FU-DSO-SOUND
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   - FU-WEB-REMOTE
   verificationMethods:
@@ -3429,7 +3405,7 @@ requirements:
   appliesTo:
   - core::FU-DSO-SOUND
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   verificationMethods:
   - test
@@ -3467,7 +3443,7 @@ requirements:
   - FU-APP-SRAMCAPTURE
   - FU-APP-ENGINE
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - core::FU-DSO-WEBCLIENT
   - FU-RTL-ACQ-SRAM-TOP
   verificationMethods:
@@ -3487,7 +3463,7 @@ requirements:
   category: functional
   appliesTo:
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-SETTINGS
   verificationMethods:
   - test
@@ -3529,7 +3505,7 @@ requirements:
   appliesTo:
   - FU-APP-ENGINE
   - FU-APP-PANEL
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-WEB
   - core::FU-DSO-SOUND
   - core::FU-DSO-WEBCLIENT
@@ -3645,7 +3621,7 @@ requirements:
   - CAP-SDS-BUS-ANALYSIS
   category: functional
   appliesTo:
-  - FU-APP-LCD
+  - board::FU-BRD-LCD
   - FU-APP-PANEL
   verificationMethods:
   - test

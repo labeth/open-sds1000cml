@@ -5,7 +5,7 @@ package bus
 import (
 	"testing"
 
-	"github.com/labeth/open-sds1000cml/app/internal/iface"
+	"github.com/labeth/open-sds1000-board/iface"
 )
 
 // TRLC-LINKS: REQ-SDS-129

@@ -143,7 +143,54 @@ assurance:
     relatedControls: []
     rationale: Review each link against the core requirement that now carries the code and its tests.
     response: mitigate
+  - id: RISK-BOARD-LINKS
+    title: Requirements met by the shared board library are claimed, not reviewed
+    statement: The front end, calibration, LCD, register interface and settings code that satisfies these requirements
+      moved to open-sds1000-board, which the SDS1000CML+ and SDS1000DL+ share; this scope links them to the library's
+      capabilities as claimed links until the owner reviews them.
+    status: open
+    appliesTo:
+    - FU-APP-ANALOG
+    relatedControls: []
+    rationale: Review each link against the library requirement that now carries the code and its tests.
+    response: mitigate
   poamItems:
+  - id: POAM-BOARD-LINKS
+    riskRef: RISK-BOARD-LINKS
+    milestone: tier:product
+    status: planned
+    responsibleRole: ACT-MAINTAINER
+    artifacts:
+    - path: model/req-links.yml
+      description: 'The links of the requirements the shared board library (open-sds1000-board) now satisfies; review
+        each and set it accepted.'
+    defers:
+    - code: link.claimed_only
+      path: reqLinks[21].status
+    - code: link.claimed_only
+      path: reqLinks[22].status
+    - code: link.claimed_only
+      path: reqLinks[23].status
+    - code: link.claimed_only
+      path: reqLinks[24].status
+    - code: link.claimed_only
+      path: reqLinks[25].status
+    - code: link.claimed_only
+      path: reqLinks[26].status
+    - code: link.claimed_only
+      path: reqLinks[27].status
+    - code: link.claimed_only
+      path: reqLinks[28].status
+    - code: link.claimed_only
+      path: reqLinks[29].status
+    - code: link.claimed_only
+      path: reqLinks[30].status
+    - code: link.claimed_only
+      path: reqLinks[31].status
+    - code: link.claimed_only
+      path: reqLinks[32].status
+    - code: link.claimed_only
+      path: reqLinks[33].status
   - id: POAM-INTERLEAVE-PHASE-TAG
     riskRef: RISK-INTERLEAVE-PHASE
     milestone: tier:product

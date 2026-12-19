@@ -23,6 +23,11 @@ dependencies:
   version: v0.1.0
   publications:
   - public
+- alias: board
+  path: github.com/labeth/open-sds1000-board/model@v0
+  version: v0.1.0
+  publications:
+  - public
 lifecycle:
   tier: product
   bundles: [foundation, security]
@@ -42,11 +47,8 @@ publications:
   - FU-APP-BUILD
   - FU-APP-BUILDINFO
   - FU-APP-BUS
-  - FU-APP-CAL
   - FU-APP-ENGINE
   - FU-APP-FPGALOAD
-  - FU-APP-IFACE
-  - FU-APP-LCD
   - FU-APP-PANEL
   - FU-APP-SCPI
   - FU-APP-SETTINGS

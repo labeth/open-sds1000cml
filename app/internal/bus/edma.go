@@ -29,7 +29,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/labeth/open-sds1000cml/app/internal/iface"
+	"github.com/labeth/open-sds1000-board/iface"
 )
 
 const (

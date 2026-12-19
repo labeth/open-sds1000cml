@@ -13,7 +13,7 @@ import (
 
 	inst "github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
-	"github.com/labeth/open-sds1000cml/app/internal/analog"
+	"github.com/labeth/open-sds1000-board/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
