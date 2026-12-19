@@ -200,8 +200,6 @@ span; no fabric change is involved.
 The mode runs only when all of these hold:
 
 - one channel is on and the request is real time (no ETS, roll or stream);
-- the V/div at the BNC is in the sensitive range (≤ 200 mV/div): the attenuated range's routing is
-  not yet confirmed (spec 06 §3);
 - the trigger reads the shown channel alone (an edge, pulse, slope, runt, timeout or video trigger on
   it, or a free-running one). The fabric's trigger reads each converter path's own 500 MS/s stream,
   and both paths carry the shown channel, so a trigger on the other channel would see the wrong
@@ -227,7 +225,9 @@ fitted over L gives both. A record with no spread of flat levels gives the offse
 until a gain is measured the bench unit's 1.018 (measured at 200 mV/div) stands. A change of channel
 or range starts the measure afresh. On the bench at 100 mV/div both channels measured a ratio of
 1.001–1.005 and an offset of +0.4 codes, the same at 5 ns, 50 ns and 1 µs/div, and the merged levels
-match the two-channel record's within 2%. The frame's filter note states the corrections in use.
+match the two-channel record's within 2%. With a 3.3 V square at 0.5, 1 and 2 V/div (the attenuated
+range) the ratio was 0.99–1.00, the merged levels within 1% of the two-channel record's, and the
+cores' residual pattern at most 1.2 codes. The frame's filter note states the corrections in use.
 
 An envelope read of a mode record takes each bucket's extremes over both paths' samples, in time
 order. The channel that is off reads mid-scale.

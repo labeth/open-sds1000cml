@@ -3811,8 +3811,8 @@ requirements:
     the screen shows DONE after the run.
 - id: REQ-SDS-293
   title: One-channel 1 GS/s mode
-  text: The instrument shall sample a lone real-time channel at the full rate within 200 mV/div at the input on both
-    converter paths a nanosecond apart while the trigger reads that channel alone.
+  text: The instrument shall sample a lone real-time channel at the full rate on both converter paths a nanosecond
+    apart while the trigger reads that channel alone.
   status: implemented
   realizes:
   - CAP-SDS-ACQUISITION
@@ -3826,13 +3826,14 @@ requirements:
   verificationMethods:
   - test
   verificationCriteria: one channel at the full rate in the sensitive range with its trigger on it plans half the
-    sample interval and twice the record, four samples a word; two channels, a decimated timebase, equivalent time,
-    the attenuated range, the mode off or a trigger on the other channel do not, and a trigger moved to the other
+    sample interval and twice the record, four samples a word, in either range; two channels, a decimated timebase,
+    equivalent time, the mode off or a trigger on the other channel do not, and a trigger moved to the other
     channel after the plan configures it again at the two-channel rate; a record of the mode reads its four bytes a
     word in time order and its envelope over both paths; each path's interleave calibration applies at every
     rotation; a 325 MHz tone sampled with the CH2 converters' skew, a gain ratio and an offset reads within a code
     after the merge, the ratio and offset measured live from slow records; on the bench at 100 mV/div one channel at
-    5 ns, 50 ns and 1 us/div reads 1 ns a sample and levels within 2% of the two-channel record.
+    5 ns, 50 ns and 1 us/div reads 1 ns a sample and levels within 2% of the two-channel record, and with a 3.3 V
+    square at 0.5, 1 and 2 V/div within 1%.
   notes: The relay word routes the channel to both converter paths (spec 06 section 3) and the fabric records as
     ever; the host splits each window into the paths' halves, applies their interleave calibration, matches the other
     path's gain, offset and timing to the shown channel's own path and merges them (spec 04 section 4.1).

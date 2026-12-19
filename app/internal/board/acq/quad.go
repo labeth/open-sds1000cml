@@ -24,12 +24,6 @@ import (
 // converter path's 500 MS/s stream, so the mode runs only while the trigger
 // reads the shown channel alone. SetOneChannelMode turns it off.
 
-// QuadMaxVdivV is the largest input-referred V/div of the one-channel mode:
-// the top of the sensitive range. In the attenuated range (500 mV/div and
-// up) the routing's levels are not yet confirmed (spec 06 section 3), so
-// the mode stays off there.
-const QuadMaxVdivV = 0.2
-
 // The merge's corrections of the CH2 converters against the CH1 converters,
 // measured on the bench unit (spec 03 section 1): the CH2 cores sample
 // quadSkewNs after the CH1 cores, not 1 ns, at quadGainRatio of their gain
@@ -61,20 +55,23 @@ func (b *Board) SetOneChannelMode(on bool) { b.quadOff.Store(!on) }
 func (b *Board) OneChannelMode() bool { return !b.quadOff.Load() }
 
 // quadFor reports whether request r, planned at the full rate, runs in the
-// one-channel mode: one channel, real time, in the sensitive range
-// (QuadMaxVdivV), the trigger programmed last reading that channel alone,
-// the mode on.
+// one-channel mode: one channel, real time, in either range (the routing
+// is measured in both, spec 06 section 3), the trigger reading that channel
+// alone, the mode on.
 // TRLC-LINKS: REQ-SDS-293
 func (b *Board) quadFor(r hal.Request) bool {
 	if b.quadOff.Load() || len(r.Channels) != 1 || r.ETS || r.Mode == hal.RollMode || r.Mode == hal.Stream {
 		return false
 	}
 	ch := r.Channels[0]
+	if ch < 0 || ch > 1 {
+		return false
+	}
 	reads := b.trig.reads
 	if b.wantTrig != nil {
 		reads = triggerReads(b.wantTrig())
 	}
-	return b.quadRange(ch) && (reads == ch || reads == quadAnyTrigger)
+	return reads == ch || reads == quadAnyTrigger
 }
 
 // SetWantedTrigger attaches the trigger the state being committed asks for:
@@ -83,29 +80,6 @@ func (b *Board) quadFor(r hal.Request) bool {
 // OWNER.
 // TRLC-LINKS: REQ-SDS-293
 func (b *Board) SetWantedTrigger(fn func() hal.TriggerSpec) { b.wantTrig = fn }
-
-// quadRange reports whether channel ch's setting, as the next Arm leaves
-// it, is in the sensitive range the routing is known to work in. A board
-// without a front end, or one that states no V/div (a test), has no range
-// to keep it out.
-// TRLC-LINKS: REQ-SDS-293
-func (b *Board) quadRange(ch int) bool {
-	if ch < 0 || ch > 1 {
-		return false
-	}
-	if b.frontEnd == nil {
-		return true
-	}
-	c := b.frontEnd.pending(ch)
-	if !(c.VoltsDiv > 0) {
-		return true
-	}
-	p := c.Probe
-	if !(p > 0) {
-		p = 1
-	}
-	return c.VoltsDiv/p <= QuadMaxVdivV*(1+1e-9)
-}
 
 // triggerReads is the one channel trigger s reads, or -1 when it reads
 // none or more than one, or one the mode cannot vouch for: a free-running

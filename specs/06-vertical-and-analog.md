@@ -134,11 +134,14 @@ channel at **1 GS/s**. Measured in the sensitive range (V/div ≤ 200 mV) with a
 the CH2 cores sample 0.98 ns after the CH1 cores (spread 0.02 ns) at a gain ratio of 1.02, and the
 merged record shows the tone at 325 MHz with its 175 MHz image 25 dB down before any correction.
 
-In the attenuated range (V/div ≥ 500 mV) the same routing lowered the level about 25× on both
-channels in the first measurement. A later run with both channel bytes in the attenuated range (C1 to
-both, word `0x70adad`) mostly read normal levels, but the readings scattered too much at the bench's
-0.33 V signal to settle it: the relay pattern for one-channel routing in that range is open, and the
-open firmware's one-channel mode (spec 04 §4.1) runs in the sensitive range only.
+In the attenuated range (V/div ≥ 500 mV) the routing works with both channel bytes in that range:
+C1 to both is `0x70adad`, C2 to both `0x702d2d`. Measured with a 3.3 V square on both inputs, the
+channels at offsets 0.25 V apart, the trigger at mid-swing: at 0.5, 1 and 2 V/div every capture of
+either pattern carried the routed channel's full level on both traces, its own offset included. An
+early measurement that read the level about 25× low was taken with a 0.33 V signal and a marginal
+trigger level. At 5 V/div that square is too small to judge. A trigger on the channel whose cores
+the routing takes over reads the other channel's signal (C2 to both with a trigger on C1 never
+triggered), which is why the one-channel mode (spec 04 §4.1) needs the trigger on the shown channel.
 
 ## 4. V/div gain ladder
 

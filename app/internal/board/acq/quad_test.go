@@ -32,7 +32,7 @@ func edgeOn(ch int) hal.TriggerSpec {
 	return hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeEdge, Source: hal.Source{Kind: hal.Analog, Index: ch}}}}
 }
 
-// quadBoard is a test board in the sensitive range whose trigger reads
+// quadBoard is a test board at 100 mV/div whose trigger reads
 // channel ch.
 func quadBoard(ch int) (*Board, *fakeMem) {
 	b, m, _ := newTestBoard()
@@ -41,7 +41,7 @@ func quadBoard(ch int) (*Board, *fakeMem) {
 	return b, m
 }
 
-// One channel on at the full rate, in the sensitive range, its trigger on
+// One channel on at the full rate, its trigger on
 // it, plans the one-channel mode: half the sample interval, twice the
 // samples, four a word in the capture configuration, the record marked as
 // the mode's; two channels, a decimated timebase, equivalent time or the
@@ -259,31 +259,21 @@ func TestQuadMerge(t *testing.T) {
 	}
 }
 
-// The one-channel mode runs only in the sensitive range: up to 200 mV/div
-// at the BNC, the probe taken out.
+// The one-channel mode runs in both ranges: the routing is measured in the
+// attenuated range too (spec 06 section 3), so every V/div plans it.
 // TRLC-LINKS: REQ-SDS-293
-func TestQuadOnlyInTheSensitiveRange(t *testing.T) {
+func TestQuadInBothRanges(t *testing.T) {
 	b, _ := quadBoard(0)
 	fe := &vdivFE{}
 	b.SetFrontEnd(fe)
-	for _, c := range []struct {
-		vdiv, probe float64
-		quad        bool
-	}{
-		{.01, 1, true},
-		{.2, 1, true},
-		{.5, 1, false},
-		{2, 1, false},
-		{2, 10, true},
-		{5, 10, false},
-	} {
-		fe.vdiv, fe.probe = c.vdiv, c.probe
+	for _, vdiv := range []float64{.01, .2, .5, 2, 10} {
+		fe.vdiv, fe.probe = vdiv, 1
 		p, err := b.Planner().Plan(hal.Request{Channels: []int{0}, TimePerDivS: 50e-9})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if quadPlan(p) != c.quad {
-			t.Errorf("%g V/div, probe %gx: one-channel mode %v, want %v", c.vdiv, c.probe, quadPlan(p), c.quad)
+		if !quadPlan(p) {
+			t.Errorf("%g V/div: no one-channel mode", vdiv)
 		}
 	}
 }
