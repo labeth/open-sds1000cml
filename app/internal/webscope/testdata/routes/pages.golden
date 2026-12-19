@@ -16,9 +16,9 @@ header Cache-Control: no-cache
 header Content-Length: 1665
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "f624ccb1f2c370fd"
+header Etag: "6deb1ffd33556718"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 ab648586d566fc3b4447f389deaebfe13e8ba4589f4d5fd0ce171ce52485273e
+body: 1665 bytes, sha256 640619e7013a2fb7c978f5e077447651958190cd9363b8058af97c302868e1d7
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -120,8 +120,8 @@ body: 1665 bytes, sha256 ab648586d566fc3b4447f389deaebfe13e8ba4589f4d5fd0ce171ce
 00000620  65 38 39 32 33 39 39 62  33 30 64 35 22 3e 3c 2f  |e892399b30d5"></|
 00000630  73 63 72 69 70 74 3e 0a  3c 73 63 72 69 70 74 20  |script>.<script |
 00000640  73 72 63 3d 22 72 65 6d  6f 74 65 5f 61 70 70 2e  |src="remote_app.|
-00000650  6a 73 3f 76 3d 62 63 39  35 36 30 37 31 38 31 37  |js?v=bc956071817|
-00000660  61 30 35 34 39 22 3e 3c  2f 73 63 72 69 70 74 3e  |a0549"></script>|
+00000650  6a 73 3f 76 3d 39 31 63  65 64 36 32 61 31 32 64  |js?v=91ced62a12d|
+00000660  66 65 66 65 65 22 3e 3c  2f 73 63 72 69 70 74 3e  |fefee"></script>|
 00000670  0a 3c 2f 62 6f 64 79 3e  0a 3c 2f 68 74 6d 6c 3e  |.</body>.</html>|
 00000680  0a                                                |.|
 
