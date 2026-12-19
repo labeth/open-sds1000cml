@@ -18,7 +18,7 @@ import (
 // the fabric's bucketed reads.
 // TRLC-LINKS: REQ-SDS-010
 func recordContent(m sramcapture.Metadata) sample.ContentSet {
-	if m.SamplesPerWord == 2 && m.FractionBits == 0 {
+	if m.SamplesPerWord >= 2 && m.FractionBits == 0 {
 		return sample.ContentSetOf(sample.RawFullRate, sample.PeakPairs)
 	}
 	return sample.ContentSetOf(sample.RawDecimated, sample.PeakPairs)

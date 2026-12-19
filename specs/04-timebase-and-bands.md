@@ -188,6 +188,50 @@ std 1–2), far tighter than the jittery HW trigger-position register (`0x3a/0x3
 Software-centring only refines an already-centred edge. The HW trigger-position register is
 **not** a usable real-time anchor at these bands; software-centre (§8.5) on the captured content.
 
+### 4.1 The one-channel 1 GS/s mode
+
+With one channel on, in real time at the full rate (the SRAM record undecimated), the open firmware
+routes that channel to both converter paths (spec 06 §3: bit 7 set in both channel bytes for C1, clear
+in both for C2) and records as ever. A raw SRAM word's four bytes are then the shown channel's
+samples 1 ns apart in time order: the CH1 path's on the even nanoseconds, the CH2 path's on the odd
+ones (spec 12 §4.2). The record is twice the samples of a channel at half the interval, the same time
+span; no fabric change is involved.
+
+The mode runs only when all of these hold:
+
+- one channel is on and the request is real time (no ETS, roll or stream);
+- the V/div at the BNC is in the sensitive range (≤ 200 mV/div): the attenuated range's routing is
+  not yet confirmed (spec 06 §3);
+- the trigger reads the shown channel alone (an edge, pulse, slope, runt, timeout or video trigger on
+  it, or a free-running one). The fabric's trigger reads each converter path's own 500 MS/s stream,
+  and both paths carry the shown channel, so a trigger on the other channel would see the wrong
+  signal. The planner asks the state being committed for its trigger (the engine plans before it
+  programs the trigger); a plan configured before a trigger on the other channel falls back to the
+  two-channel rate.
+
+Each window of a mode record is merged on the host:
+
+1. the record's codes are split into the two paths' 500 MS/s halves and each is corrected by its
+   converter's interleave calibration (spec 10), as a two-channel record is; a window too short for
+   the calibration's phase match keeps its codes, so the live window of a mode record is at least
+   4096 samples (the same 1024 words as a two-channel window);
+2. the other path's half is brought to the shown channel's own path: its gain ratio and offset, then
+   its timing. The CH2 cores sample 0.976 ns after the CH1 cores, not 1 ns: the 24 ps is corrected
+   from the slope of the merged samples around (a Blackman-windowed differentiator, ±8 ns, within
+   0.1% to 350 MHz).
+
+The gain ratio and offset are measured live from the mode's own records. At a sample whose
+neighbours agree within a code the signal is flat at their level L, and the sample's difference from
+them is 2(r − 1)(L − mid) + 2d, r the CH2 path's gain over the CH1 path's and d its offset; a line
+fitted over L gives both. A record with no spread of flat levels gives the offset at the gain known;
+until a gain is measured the bench unit's 1.018 (measured at 200 mV/div) stands. A change of channel
+or range starts the measure afresh. On the bench at 100 mV/div both channels measured a ratio of
+1.001–1.005 and an offset of +0.4 codes, the same at 5 ns, 50 ns and 1 µs/div, and the merged levels
+match the two-channel record's within 2%. The frame's filter note states the corrections in use.
+
+An envelope read of a mode record takes each bucket's extremes over both paths' samples, in time
+order. The channel that is off reads mid-scale.
+
 ---
 
 ## 5. Envelope and roll bands (MIN/MAX peak-detect)

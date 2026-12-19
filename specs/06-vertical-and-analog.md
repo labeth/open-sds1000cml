@@ -125,7 +125,7 @@ Bit 7 of the two channel bytes routes the conditioned channel signals to the con
 |---|---|---|---|
 | 0 | 1 | C1 | C2 (normal: base bytes `0x20` and `0xA0`, word `0x70ad2d`) |
 | 1 | 1 | C1 | **C1** |
-| 0 | 0 | C2 | C2 (expected by symmetry; not measured) |
+| 0 | 0 | C2 | C2 (measured: C2's signal and offset on the CH1 cores) |
 
 With bit 7 set in both bytes, the CH2 cores sample C1's signal after C1's own front end, offset
 included: C2's input and C2's offset no longer reach the converters. The CH1 cores sample on the
@@ -134,8 +134,11 @@ channel at **1 GS/s**. Measured in the sensitive range (V/div ≤ 200 mV) with a
 the CH2 cores sample 0.98 ns after the CH1 cores (spread 0.02 ns) at a gain ratio of 1.02, and the
 merged record shows the tone at 325 MHz with its 175 MHz image 25 dB down before any correction.
 
-In the attenuated range (V/div ≥ 500 mV) the same routing lowers the level about 25× on both channels:
-the relay pattern for one-channel routing in that range is open.
+In the attenuated range (V/div ≥ 500 mV) the same routing lowered the level about 25× on both
+channels in the first measurement. A later run with both channel bytes in the attenuated range (C1 to
+both, word `0x70adad`) mostly read normal levels, but the readings scattered too much at the bench's
+0.33 V signal to settle it: the relay pattern for one-channel routing in that range is open, and the
+open firmware's one-channel mode (spec 04 §4.1) runs in the sensitive range only.
 
 ## 4. V/div gain ladder
 

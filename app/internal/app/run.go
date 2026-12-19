@@ -284,6 +284,10 @@ func (c *composition) attach(m *instrument.Model) {
 		}
 		return c.levels.LevelCode(st.Trigger.LevelV(), st.Trigger.Source().Index), true
 	})
+	c.acq.SetWantedTrigger(func() hal.TriggerSpec {
+		st, _ := m.Wanted()
+		return st.TriggerSpec()
+	})
 	if c.acq.HasMemory() {
 		c.acq.SetReadProgress(m.SetBusyProgress)
 		setMemoryBackstop()

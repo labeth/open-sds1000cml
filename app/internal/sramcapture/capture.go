@@ -208,6 +208,12 @@ type Metadata struct {
 	// stream's software trigger (ADR-STREAM-RING), placed on the stream's
 	// frame through the ring's time stamp; the fabric reports a stopped ring.
 	HostTrigger bool `json:"host_trigger,omitempty"`
+	// Quad: a record of the one-channel 1 GS/s mode, set by the board, not
+	// the fabric (which records both converter paths as ever): the relay
+	// word routed one channel to both paths, so a raw word's four bytes are
+	// that channel's samples 1 ns apart, the CH1 path's on the even
+	// nanoseconds (SamplesPerWord 4).
+	Quad bool `json:"quad,omitempty"`
 }
 
 // New is a capture on b once the fabric proves to be the SRAM image: its

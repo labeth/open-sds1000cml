@@ -68,6 +68,11 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 			plan.Precision = hal.PrecisionSpec{RateHz: 1 / p.SampleS, Guard: dsp.PrecisionGuard, PassbandHz: .075 / p.SampleS}
 		}
 	}
+	if p.Log == 0 && b.quadFor(r) {
+		// both converter paths on the one channel: twice the rate and the samples
+		plan.SampleS, plan.Depth, plan.WinSamples = p.SampleS/2, 2*p.Samples, 2*p.Screen
+		plan.Note = "one channel on: both converters sample it, 1 GS/s"
+	}
 	if r.Mode == hal.PeakDetect && p.Log == 0 {
 		plan.Note = "peak detect at the full rate reads the samples themselves"
 	}
@@ -115,9 +120,13 @@ func planConfig(p hal.Plan) (planPart, error) {
 	// A raw word packs two samples, a decimated one one: the divisions by
 	// the samples a word are shifts (the Cortex-A8 has no divide
 	// instruction, and the owner configures at every pass and look).
-	shift := BoolInt(log == 0)
-	pp.perWord = 1 + shift
-	pp.words = uint32((p.Depth + shift) >> shift) //nolint:gosec // G115: the plan's samples fit the SRAM
+	pp.quad = quadPlan(p)
+	if pp.quad {
+		pp.quadCh = uint8(p.Request.Channels[0]) //nolint:gosec // G115: quadPlan takes channel 0 or 1
+	}
+	shift := BoolInt(log == 0) + BoolInt(pp.quad)
+	pp.perWord, pp.shift = 1<<shift, uint8(shift)          //nolint:gosec // G115: 0..2
+	pp.words = uint32((p.Depth + pp.perWord - 1) >> shift) //nolint:gosec // G115: the plan's samples fit the SRAM
 	if pp.words == 0 || pp.words > sramcapture.Words {
 		return planPart{}, hal.Refuse("record depth", "the SRAM holds one record of its whole memory")
 	}

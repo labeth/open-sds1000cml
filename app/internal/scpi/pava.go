@@ -10,6 +10,7 @@ import (
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
 	"github.com/labeth/open-sds1000-board/analog"
+	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 )
 
 // liveFront is the front end's live probe and coupling, when it offers them:
@@ -98,12 +99,15 @@ func (h *Handler) measure(ch int) *measure.Result {
 	cpl := h.coupling(ch)
 	var r *measure.Result
 	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || f.Len() == 0 || ch >= len(f.Traces) {
+		if f == nil || f.Len() == 0 {
+			return
+		}
+		t := acq.TraceOf(f, ch)
+		if t == nil {
 			return
 		}
 		// The measurement reads the trace on the 8-bit view at its own codes
 		// a division; a wider converter's words are measured as Q8.8 there.
-		t := &f.Traces[ch]
 		sig, q := t.Codes8, t.Precision
 		if t.Format.Storage == sample.U16 {
 			sig, q = t.View8(), nil

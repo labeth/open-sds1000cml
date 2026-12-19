@@ -71,6 +71,7 @@ type Board struct {
 	roll       rollState
 	peak       peakState   // the roll stream on the stream image (roll_stream.go)
 	rollStream atomic.Bool // roll streams peak pairs on the stream image (SetRollStream)
+	quadOff    atomic.Bool // the one-channel 1 GS/s mode is off (SetOneChannelMode)
 	scan       panelScanState
 	adc        adcHealth
 	tune       Tuning // the live tuning knobs (tuning.go)
@@ -78,6 +79,7 @@ type Board struct {
 
 	beatFn    func()                        // the owner's heartbeat (SetBeat); nil: none
 	levelDAC  func() (code uint16, ok bool) // the comparator DAC's code from the controllers' level (SetLevelDAC)
+	wantTrig  func() hal.TriggerSpec        // the trigger the state being committed asks for (SetWantedTrigger)
 	dacCode   uint16                        // the comparator code staged last
 	dacStaged bool                          // dacCode was staged
 	arincAux  atomic.Uint32                 // ARINC 429's slicer codes the last bus trigger programmed
@@ -124,6 +126,7 @@ type Config struct {
 // TRLC-LINKS: REQ-SDS-001
 func New(cfg Config) *Board {
 	b := &Board{mem: cfg.Memory}
+	b.trig.reads = -1 // no trigger programmed: the one-channel mode waits for one
 	b.panel.bus, b.panel.lampLag, b.panel.writeErr = cfg.Panel, cfg.LampLag, cfg.WriteErr
 	b.tune.Defaults(DefaultArmSettle, cfg.Memory != nil, true)
 	return b

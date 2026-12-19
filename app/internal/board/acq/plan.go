@@ -132,6 +132,11 @@ func BoolInt(v bool) int {
 func LiveSRAMWindowPre(m sramcapture.Metadata, screen int, posFrac float64, extraPre int) (uint32, uint32) {
 	per := int(m.SamplesPerWord)
 	samples := max(2048, screen+512)
+	if m.Quad {
+		// the same words: each converter path's half as long as a
+		// two-channel window, as its interleave calibration needs
+		samples = max(4096, screen+1024)
+	}
 	if m.FractionBits == 8 {
 		samples = max(256, screen+128)
 	}

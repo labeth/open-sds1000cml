@@ -39,6 +39,20 @@ func (a *modelAnalog) project(ch int) {
 	}
 }
 
+// ChannelOn reports whether channel ch is on (the front end keeps it, as
+// the instrument model has it).
+// TRLC-LINKS: REQ-SDS-015, REQ-SDS-293
+func (a *modelAnalog) ChannelOn(ch int) bool { return a.Get(ch).On }
+
+// SetChannelOn switches channel ch on or off and writes it into the
+// instrument model: the engine's request then names only the channels on,
+// which the one-channel mode plans on; both are always recorded.
+// TRLC-LINKS: REQ-SDS-015, REQ-SDS-293
+func (a *modelAnalog) SetChannelOn(ch int, on bool) {
+	a.SetOn(ch, on)
+	a.project(ch)
+}
+
 // Set applies c to channel ch (hal.FrontEnd).
 // TRLC-LINKS: REQ-SDS-015
 func (a *modelAnalog) Set(ch int, c hal.Channel) (hal.Channel, error) {

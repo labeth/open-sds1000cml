@@ -1,0 +1,325 @@
+// ENGMODEL-OWNER-UNIT: FU-APP-ENGINE
+
+package acq
+
+import (
+	"math"
+	"math/rand/v2"
+	"testing"
+
+	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
+)
+
+// vdivFE is a front end at one V/div and probe on both channels.
+type vdivFE struct {
+	frontEnd
+	vdiv, probe float64
+}
+
+func (f *vdivFE) Get(int) hal.Channel {
+	return hal.Channel{On: true, VoltsDiv: f.vdiv, Probe: f.probe}
+}
+
+// quadFrame is a two-trace frame of n samples.
+func quadFrame(n int) *sample.Frame {
+	return &sample.Frame{Traces: []sample.Trace{{Codes8: make([]uint8, n), Valid: n}, {Ch: 1, Codes8: make([]uint8, n), Valid: n}}}
+}
+
+// edgeOn is an edge trigger on channel ch.
+func edgeOn(ch int) hal.TriggerSpec {
+	return hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeEdge, Source: hal.Source{Kind: hal.Analog, Index: ch}}}}
+}
+
+// quadBoard is a test board in the sensitive range whose trigger reads
+// channel ch.
+func quadBoard(ch int) (*Board, *fakeMem) {
+	b, m, _ := newTestBoard()
+	b.SetFrontEnd(&vdivFE{vdiv: .1, probe: 1})
+	b.trig.reads = ch
+	return b, m
+}
+
+// One channel on at the full rate, in the sensitive range, its trigger on
+// it, plans the one-channel mode: half the sample interval, twice the
+// samples, four a word in the capture configuration, the record marked as
+// the mode's; two channels, a decimated timebase, equivalent time or the
+// mode off plan the two-channel rate.
+// TRLC-LINKS: REQ-SDS-293
+func TestQuadPlan(t *testing.T) {
+	b, m := quadBoard(1)
+	two, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 50e-9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, err := b.Planner().Plan(hal.Request{Channels: []int{1}, TimePerDivS: 50e-9, PretrigFrac: .5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.SampleS != two.SampleS/2 || one.Depth != 2*two.Depth || one.WinSamples != 2*two.WinSamples || !quadPlan(one) || quadPlan(two) {
+		t.Fatalf("one channel at 50ns/div: %g s, %d samples (two channels: %g s, %d)", one.SampleS, one.Depth, two.SampleS, two.Depth)
+	}
+	for _, r := range []hal.Request{
+		{Channels: []int{1}, TimePerDivS: 1},
+		{Channels: []int{1}, TimePerDivS: 20e-9, ETS: true},
+	} {
+		if p, err := b.Planner().Plan(r); err != nil || quadPlan(p) {
+			t.Fatalf("%+v planned the one-channel mode: %+v %v", r, p, err)
+		}
+	}
+	b.SetOneChannelMode(false)
+	if p, _ := b.Planner().Plan(hal.Request{Channels: []int{1}, TimePerDivS: 50e-9}); quadPlan(p) || b.OneChannelMode() {
+		t.Fatal("the mode off still plans it")
+	}
+	b.SetOneChannelMode(true)
+	if err := b.Acquirer().Configure(one); err != nil {
+		t.Fatal(err)
+	}
+	if b.planned.perWord != 4 || b.planned.words != uint32(one.Depth/4) || b.planned.pre != b.planned.words/2 {
+		t.Fatalf("the one-channel configuration: %d a word, %d words, %d before the trigger", b.planned.perWord, b.planned.words, b.planned.pre)
+	}
+	if err := b.Acquirer().Arm(); err != nil {
+		t.Fatal(err)
+	}
+	if b.armedQuadCh() != 1 || len(m.armed) == 0 {
+		t.Fatalf("armed on channel %d, want 1", b.armedQuadCh())
+	}
+	rec := b.quadRecord(sramcapture.Metadata{SamplesPerWord: 2, SampleRateHz: 500e6, Length: 10})
+	if !rec.Quad || rec.SamplesPerWord != 4 || rec.SampleRateHz != 1e9 || !recordContent(rec).Has(sample.RawFullRate) {
+		t.Fatalf("the one-channel record: %+v", rec)
+	}
+	if w := Window(rec, sample.Main, 0, 10, 0); w.Span != 40 || w.Want != sample.RawFullRate {
+		t.Fatalf("its whole window: %+v", w)
+	}
+}
+
+// The mode shows only the channel the trigger reads: an edge, pulse or
+// video trigger on one channel reads it, a free-running one none, and a
+// gate, pattern, protocol, a second channel or another source leave the
+// mode off. A trigger programmed onto the other channel after a one-channel
+// plan configures that plan again at the two-channel rate; the trigger the
+// state being committed asks for decides before it is programmed.
+// TRLC-LINKS: REQ-SDS-293
+func TestQuadFollowsTheTrigger(t *testing.T) {
+	two := hal.TriggerSpec{Stages: []hal.TrigStage{edgeOn(0).Stages[0], edgeOn(1).Stages[0]}}
+	gated := edgeOn(0)
+	gated.Stages[0].Gate = &hal.Gate{}
+	ext := edgeOn(0)
+	ext.Stages[0].Source.Kind = hal.External
+	for _, c := range []struct {
+		name string
+		s    hal.TriggerSpec
+		want int
+	}{
+		{"edge C1", edgeOn(0), 0},
+		{"edge C2", edgeOn(1), 1},
+		{"pulse C2", hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodePulse, Source: hal.Source{Kind: hal.Analog, Index: 1}}}}, 1},
+		{"free run", hal.TriggerSpec{FreeRun: true}, quadAnyTrigger},
+		{"two channels", two, -1},
+		{"gated", gated, -1},
+		{"external", ext, -1},
+		{"pattern", hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodePattern}}}, -1},
+	} {
+		if got := triggerReads(c.s); got != c.want {
+			t.Errorf("%s: reads %d, want %d", c.name, got, c.want)
+		}
+	}
+	b, _ := quadBoard(0)
+	r := hal.Request{Channels: []int{0}, TimePerDivS: 50e-9}
+	one, err := b.Planner().Plan(r)
+	if err != nil || !quadPlan(one) {
+		t.Fatalf("C1 shown, trigger on C1: %+v %v", one, err)
+	}
+	if err := b.Acquirer().Configure(one); err != nil {
+		t.Fatal(err)
+	}
+	b.trig.reads = 1
+	b.keepQuadTrigger()
+	if quadPlan(b.plan) || b.planned.quad || b.plan.SampleS != 2*one.SampleS || b.planned.perWord != 2 {
+		t.Fatalf("a trigger on C2 kept the one-channel plan: %+v", b.plan)
+	}
+	if p, _ := b.Planner().Plan(r); quadPlan(p) {
+		t.Fatal("the next plan ignores the trigger on C2")
+	}
+	// the state being committed asks for its trigger before it is programmed
+	b.trig.reads = 0
+	b.SetWantedTrigger(func() hal.TriggerSpec { return edgeOn(1) })
+	if p, _ := b.Planner().Plan(r); quadPlan(p) {
+		t.Fatal("C1 planned the one-channel mode with the wanted trigger on C2")
+	}
+	if p, _ := b.Planner().Plan(hal.Request{Channels: []int{1}, TimePerDivS: 50e-9}); !quadPlan(p) {
+		t.Fatal("C2 did not plan the one-channel mode with the wanted trigger on it")
+	}
+}
+
+// A one-channel record's raw words fill the shown trace with four samples
+// each in order and the other with quadIdle; its envelope words give each
+// bucket's minimum and maximum over both paths.
+// TRLC-LINKS: REQ-SDS-293, REQ-SDS-040
+func TestQuadFrameWriter(t *testing.T) {
+	m := sramcapture.Metadata{Quad: true, SamplesPerWord: 4}
+	f := quadFrame(8)
+	w := FrameWriter{F: f, M: m, Ch: 1}
+	if _, err := w.Write([]byte{1, 2, 3, 4, 5, 6, 7, 8}); err != nil || w.N != 8 {
+		t.Fatal(err, w.N)
+	}
+	for k := range 8 {
+		if f.Codes8(1)[k] != uint8(k+1) || f.Codes8(0)[k] != quadIdle {
+			t.Fatalf("sample %d: shown %d, idle %d", k, f.Codes8(1)[k], f.Codes8(0)[k])
+		}
+	}
+	if _, err := w.Write([]byte{1, 2, 3, 4}); err == nil {
+		t.Fatal("a payload beyond the frame was taken")
+	}
+	f = quadFrame(4)
+	w = FrameWriter{F: f, M: m, Ch: 0, Envelope: true}
+	if _, err := w.Write([]byte{10, 12, 200, 190, 30, 20, 90, 95}); err != nil || w.N != 4 {
+		t.Fatal(err, w.N)
+	}
+	if got := f.Codes8(0); got[0] != 10 || got[1] != 200 || got[2] != 20 || got[3] != 95 {
+		t.Fatalf("envelope %v, want 10 200 20 95", got)
+	}
+}
+
+// quadSignal is n merged codes of a sine (amplitude a codes, f cycles a
+// nanosecond, from phase) as the two paths sample it with channel ch shown, and the
+// sine on the shown path's own grid: the CH1 converters at the even
+// nanoseconds, the CH2 converters quadSkewNs after them at ratio of their
+// gain and delta codes above their offset; noise of sd codes.
+func quadSignal(ch, n int, a, f, phase, ratio, delta, sd float64, rng *rand.Rand) (codes []uint8, truth []float64) {
+	codes, truth = make([]uint8, n), make([]float64, n)
+	gain, off := [2]float64{1, ratio}, [2]float64{0, delta} // a path's, against the CH1 path's
+	ref := 0.                                               // the shown path's first sample time
+	if ch == 1 {
+		gain, off, ref = [2]float64{1 / ratio, 1}, [2]float64{-delta, 0}, quadSkewNs-1
+	}
+	for k := range n {
+		p, at := k&1, float64(k)
+		if p == 1 {
+			at = float64(k-1) + quadSkewNs
+		}
+		truth[k] = 128 + a*math.Sin(2*math.Pi*f*(float64(k)+ref)+phase)
+		v := 128 + gain[p]*a*math.Sin(2*math.Pi*f*at+phase) + off[p] + rng.NormFloat64()*sd
+		codes[k] = uint8(max(0, min(255, math.Round(v))))
+	}
+	return codes, truth
+}
+
+// The merge brings the other path to the shown channel's: a 325 MHz tone
+// sampled with the CH2 converters' skew, a gain ratio (the bench unit's,
+// or another range's, measured live) and a 3-code offset reads
+// within a code of the tone (away from the window's ends) after the merge, the offset measured live
+// from a slow signal's records; without the merge the error is several
+// codes.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func TestQuadMerge(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 5))
+	for _, c := range []struct {
+		ch    int
+		ratio float64
+	}{{0, quadGainRatio}, {1, quadGainRatio}, {0, .97}, {1, 1.04}} {
+		ch, ratio := c.ch, c.ratio
+		b, _ := quadBoard(ch)
+		b.armedPlan = hal.Plan{Request: hal.Request{Channels: []int{ch}}, AcqDecim: 1, SampleS: 1e-9}
+		b.cond.scale = [2]float64{.1, .1}
+		for range 16 { // a slow signal, each record from its own phase: flat neighbours to measure the offset on
+			x, _ := quadSignal(ch, 8192, 40, 1e-4, 2*math.Pi*rng.Float64(), ratio, 3, .3, rng)
+			f := quadFrame(len(x))
+			copy(f.Codes8(ch), x)
+			b.conditionQuad(sample.Main, 0, f)
+		}
+		if !b.cond.quad.ready || math.Abs(b.cond.quad.delta-3) > .2 {
+			t.Fatalf("C%d: offset %+.2f (ready %v), want +3", ch+1, b.cond.quad.delta, b.cond.quad.ready)
+		}
+		if g := b.cond.quad.gain(); !b.cond.quad.ratioKnown || math.Abs(g-ratio) > .003 {
+			t.Fatalf("C%d: gain ratio %.4f (known %v), want %.4f", ch+1, g, b.cond.quad.ratioKnown, ratio)
+		}
+		x, truth := quadSignal(ch, 4096, 60, .325, 0, ratio, 3, 0, rng)
+		f := quadFrame(len(x))
+		copy(f.Codes8(ch), x)
+		b.conditionQuad(sample.Main, 0, f)
+		q := f.Precision(ch)
+		var raw, merged float64
+		// the window's first and last quadSlope samples take a shorter
+		// slope; a screen window's margin keeps them off the screen
+		for k := len(quadSlope) + 1; k+len(quadSlope)+1 < len(x); k++ {
+			raw = max(raw, math.Abs(float64(x[k])-truth[k]))
+			merged = max(merged, math.Abs(float64(q[k])/256-truth[k]))
+			if d := int(f.Codes8(ch)[k]) - int((q[k]+128)>>8); d != 0 {
+				t.Fatalf("C%d sample %d: code %d, the merged word %d rounded is not it", ch+1, k, f.Codes8(ch)[k], q[k])
+			}
+		}
+		if merged > 1 || raw < 3 {
+			t.Fatalf("C%d at a ratio of %g: largest error %.2f codes merged, %.2f raw", ch+1, ratio, merged, raw)
+		}
+		if f.Precision(1 - ch)[0] != quadIdle<<8 {
+			t.Fatalf("C%d: the idle trace's precision %d", ch+1, f.Precision(1 - ch)[0])
+		}
+	}
+}
+
+// The one-channel mode runs only in the sensitive range: up to 200 mV/div
+// at the BNC, the probe taken out.
+// TRLC-LINKS: REQ-SDS-293
+func TestQuadOnlyInTheSensitiveRange(t *testing.T) {
+	b, _ := quadBoard(0)
+	fe := &vdivFE{}
+	b.SetFrontEnd(fe)
+	for _, c := range []struct {
+		vdiv, probe float64
+		quad        bool
+	}{
+		{.01, 1, true},
+		{.2, 1, true},
+		{.5, 1, false},
+		{2, 1, false},
+		{2, 10, true},
+		{5, 10, false},
+	} {
+		fe.vdiv, fe.probe = c.vdiv, c.probe
+		p, err := b.Planner().Plan(hal.Request{Channels: []int{0}, TimePerDivS: 50e-9})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if quadPlan(p) != c.quad {
+			t.Errorf("%g V/div, probe %gx: one-channel mode %v, want %v", c.vdiv, c.probe, quadPlan(p), c.quad)
+		}
+	}
+}
+
+// Each converter path's interleave calibration applies in the one-channel
+// mode: a merged record whose even samples carry the CH1 converters' core
+// offsets and odd ones the CH2 converters' reads flat once split, corrected
+// and merged again, at any rotation; a window too short for the
+// calibration keeps its codes.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func TestQuadLanes(t *testing.T) {
+	b, _ := quadBoard(0)
+	cal := &InterleaveCalibration{Vdiv: [2]float64{2, 2}, Offset: [2][5]float64{{3, -6, -7, 5, 5}, {-2, -1, 0, 1, 2}}}
+	b.SetInterleaveCalibration(cal)
+	b.cond.scale = [2]float64{.1, .1}
+	for r := range 5 {
+		n := 8192
+		x := make([]uint8, n)
+		for k := range x {
+			base := 100 + (k/10)%50
+			x[k] = uint8(base + int(cal.Offset[k&1][(k/2+r)%5]))
+		}
+		q := make([]uint16, n)
+		if !b.quadLanes(0, x, q) {
+			t.Fatalf("rotation %d: the calibration did not apply", r)
+		}
+		for k := range q {
+			if want := uint16(100+(k/10)%50) << 8; q[k] != want {
+				t.Fatalf("rotation %d, sample %d: %d, want %d", r, k, q[k], want)
+			}
+		}
+	}
+	x := make([]uint8, 1000)
+	q := make([]uint16, len(x))
+	x[7] = 131
+	if b.quadLanes(0, x, q) || q[7] != 131<<8 {
+		t.Fatalf("a short window: calibrated, or its codes changed (%d)", q[7])
+	}
+}

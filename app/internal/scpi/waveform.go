@@ -55,9 +55,9 @@ func (h *Handler) window() wave.Window {
 // be rescaled before export (spec 11 §4 code-scale trap).
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) dat2(ch int, f *sample.Frame) []byte {
-	sig := f.Codes8(0)
-	if ch == 1 {
-		sig = f.Codes8(1)
+	var sig []uint8
+	if t := acq.TraceOf(f, ch); t != nil {
+		sig = t.Codes8
 	}
 	// A Valid>len invariant slip must not panic the VXI readout.
 	sig = sig[:max(min(f.Len(), len(sig)), 0)]

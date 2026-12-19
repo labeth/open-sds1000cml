@@ -9,6 +9,7 @@ import (
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
+	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 )
 
 // findEdges is a channel's mid-swing crossings on the 8-bit view.
@@ -89,10 +90,13 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	dt := (x[1] - x[0]) * 10 * tdiv
 	val := [2]string{meas.NoReading, meas.NoReading}
 	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || f.Len() < 2 || f.WinPoints < 2 || ch >= len(f.Traces) {
+		if f == nil || f.Len() < 2 || f.WinPoints < 2 {
 			return
 		}
-		t := &f.Traces[ch]
+		t := acq.TraceOf(f, ch)
+		if t == nil {
+			return
+		}
 		sig, cpd := view8(t), t.CodesPerDiv8()
 		if len(sig) < f.Len() {
 			return

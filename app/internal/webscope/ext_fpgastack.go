@@ -11,6 +11,7 @@ import (
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/superres"
 	"github.com/labeth/open-dso-core/webserver"
+	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
 
@@ -34,10 +35,11 @@ func (s *Scope) frameTemplate(cfg engine.FPGAStackRequest, points int, tolerance
 		if f == nil || f.Flags.Has(sample.Envelope) || f.Len() < 8 {
 			return
 		}
-		codes, fine := f.Codes8(0), f.Precision(0)
-		if cfg.Stack.Channel == 1 {
-			codes, fine = f.Codes8(1), f.Precision(1)
+		t := acq.TraceOf(f, int(cfg.Stack.Channel))
+		if t == nil {
+			return
 		}
+		codes, fine := t.Codes8, t.Precision
 		sig = make([]float64, f.Len())
 		if len(fine) >= f.Len() { // the record's kind once, not a sample
 			for i, v := range fine[:len(sig)] {

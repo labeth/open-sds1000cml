@@ -11,6 +11,7 @@ import (
 	"github.com/labeth/open-dso-core/streamview"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-sds1000-board/analog"
+	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	"github.com/labeth/open-sds1000cml/app/internal/buildinfo"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
@@ -152,15 +153,19 @@ func (s *Scope) status() any {
 			if f == nil || f.Len() == 0 || f.Flags.Has(sample.Envelope) || engine.HalfScale(f) {
 				return
 			}
-			mean := func(sig []uint8) float64 {
-				sum := 0
-				for _, v := range sig[:f.Len()] {
-					sum += int(v)
+			dc := func(ch int, v *float64) { // a channel off keeps no reading
+				t := acq.TraceOf(f, ch)
+				if t == nil || len(t.Codes8) < f.Len() {
+					return
 				}
-				return float64(sum) / float64(f.Len())
+				sum := 0
+				for _, c := range t.Codes8[:f.Len()] {
+					sum += int(c)
+				}
+				*v = s.fe.DCVolts(ch, float64(sum)/float64(f.Len()))
 			}
-			rep.DC1V = s.fe.DCVolts(0, mean(f.Codes8(0)))
-			rep.DC2V = s.fe.DCVolts(1, mean(f.Codes8(1)))
+			dc(0, &rep.DC1V)
+			dc(1, &rep.DC2V)
 		})
 	}
 	rep.Off1V, rep.Off2V = s.lv.OffsetIn(0, st), s.lv.OffsetIn(1, st)

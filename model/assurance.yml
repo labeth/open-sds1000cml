@@ -191,6 +191,8 @@ assurance:
       path: reqLinks[32].status
     - code: link.claimed_only
       path: reqLinks[33].status
+    - code: link.claimed_only
+      path: reqLinks[34].status
   - id: POAM-INTERLEAVE-PHASE-TAG
     riskRef: RISK-INTERLEAVE-PHASE
     milestone: tier:product

@@ -38,6 +38,12 @@ type condState struct {
 	respBW    float64
 	observe   func(c1, c2 []uint8)
 	armedPick bool // the armed capture's decimation picks
+	quad      quadEstimator
+	// the one-channel mode's scratch: the record's codes split into its
+	// two converter paths, their calibrated Q8.8 words, the merged words
+	quadPaths  []uint8
+	quadPathsQ []uint16
+	quadQ      []uint16
 }
 
 // SetInterleaveCalibration attaches the converters' calibration (nil:
@@ -78,6 +84,13 @@ func (b *Board) ConditionScratch() *[]uint16 { return &b.cond.scratch }
 // its role is used.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-016, REQ-SDS-040
 func (b *Board) condition(m sramcapture.Metadata, w hal.Window, ww window, f *sample.Frame) {
+	// the converters' own samples are drawn joined by lines, not held: at
+	// a fast timebase a sample spans several columns
+	f.Flags.Set(sample.Interp, w.Role == sample.Main && fullRate(m, ww.bucket))
+	if m.Quad {
+		b.conditionQuad(w.Role, ww.bucket, f)
+		return
+	}
 	switch r := w.Role; {
 	case r == sample.Main:
 		b.conditionMain(m, ww.bucket, f)
@@ -86,6 +99,13 @@ func (b *Board) condition(m sramcapture.Metadata, w hal.Window, ww window, f *sa
 	case r >= sample.RoleView(0):
 		b.conditionView(m, ww.bucket, f)
 	}
+}
+
+// fullRate reports whether a window of record m read at bucket holds the
+// converters' own samples: undecimated, not an envelope.
+// TRLC-LINKS: REQ-SDS-010
+func fullRate(m sramcapture.Metadata, bucket uint32) bool {
+	return bucket == 0 && m.Decimation <= 1 && m.FractionBits == 0
 }
 
 // conditionMain conditions the screen's window: a decimated record's

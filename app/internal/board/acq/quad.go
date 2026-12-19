@@ -1,0 +1,486 @@
+// ENGMODEL-OWNER-UNIT: FU-APP-ENGINE
+
+package acq
+
+import (
+	"fmt"
+	"math"
+	"slices"
+
+	"github.com/labeth/open-dso-core/dsp"
+	core "github.com/labeth/open-dso-core/engine"
+	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
+)
+
+// The one-channel 1 GS/s mode (spec 03 section 1): with one channel on, in
+// real time at the full rate, the relay word routes that channel to the
+// other channel's converters too (spec 06 section 3, bit 7). The CH1
+// converters sample on the even nanoseconds and the CH2 converters on the
+// odd ones, so a raw word's four bytes, recorded as ever, are the channel's
+// samples 1 ns apart in time order: twice the rate and twice the samples of
+// a channel, with no fabric change. The fabric's trigger still reads each
+// converter path's 500 MS/s stream, so the mode runs only while the trigger
+// reads the shown channel alone. SetOneChannelMode turns it off.
+
+// QuadMaxVdivV is the largest input-referred V/div of the one-channel mode:
+// the top of the sensitive range. In the attenuated range (500 mV/div and
+// up) the routing's levels are not yet confirmed (spec 06 section 3), so
+// the mode stays off there.
+const QuadMaxVdivV = 0.2
+
+// The merge's corrections of the CH2 converters against the CH1 converters,
+// measured on the bench unit (spec 03 section 1): the CH2 cores sample
+// quadSkewNs after the CH1 cores, not 1 ns, at quadGainRatio of their gain
+// at 200 mV/div. The gain ratio at the range in use and the offset between
+// the two halves are measured live (quadEstimator); quadGainRatio stands
+// until the gain is.
+const (
+	quadSkewNs    = 0.976
+	quadGainRatio = 1.018
+	// quadMidCode is the code the converters' gain is taken about.
+	quadMidCode = 128
+	// fullRateS is the two-channel full rate's sample interval.
+	fullRateS = 2e-9
+)
+
+// quadSetter is a front end with the one-channel mode's relay routing
+// (*analog.FrontEnd).
+type quadSetter interface {
+	SetQuad(on bool, ch int)
+}
+
+// SetOneChannelMode turns the one-channel 1 GS/s mode on (the default) or
+// off; off, one channel samples at the two-channel rate. ANY.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) SetOneChannelMode(on bool) { b.quadOff.Store(!on) }
+
+// OneChannelMode reports whether the one-channel mode may be planned. ANY.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) OneChannelMode() bool { return !b.quadOff.Load() }
+
+// quadFor reports whether request r, planned at the full rate, runs in the
+// one-channel mode: one channel, real time, in the sensitive range
+// (QuadMaxVdivV), the trigger programmed last reading that channel alone,
+// the mode on.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) quadFor(r hal.Request) bool {
+	if b.quadOff.Load() || len(r.Channels) != 1 || r.ETS || r.Mode == hal.RollMode || r.Mode == hal.Stream {
+		return false
+	}
+	ch := r.Channels[0]
+	reads := b.trig.reads
+	if b.wantTrig != nil {
+		reads = triggerReads(b.wantTrig())
+	}
+	return b.quadRange(ch) && (reads == ch || reads == quadAnyTrigger)
+}
+
+// SetWantedTrigger attaches the trigger the state being committed asks for:
+// the engine plans before it programs the trigger, so the plan asks it
+// which channel the trigger will read (nil: the trigger programmed last).
+// OWNER.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) SetWantedTrigger(fn func() hal.TriggerSpec) { b.wantTrig = fn }
+
+// quadRange reports whether channel ch's setting, as the next Arm leaves
+// it, is in the sensitive range the routing is known to work in. A board
+// without a front end, or one that states no V/div (a test), has no range
+// to keep it out.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) quadRange(ch int) bool {
+	if ch < 0 || ch > 1 {
+		return false
+	}
+	if b.frontEnd == nil {
+		return true
+	}
+	c := b.frontEnd.pending(ch)
+	if !(c.VoltsDiv > 0) {
+		return true
+	}
+	p := c.Probe
+	if !(p > 0) {
+		p = 1
+	}
+	return c.VoltsDiv/p <= QuadMaxVdivV*(1+1e-9)
+}
+
+// triggerReads is the one channel trigger s reads, or -1 when it reads
+// none or more than one, or one the mode cannot vouch for: a free-running
+// trigger reads none, so any channel may be shown; otherwise every stage is
+// an edge, pulse, slope, runt, timeout or video node on one analog channel, with no gate,
+// pattern, protocol or zone.
+// TRLC-LINKS: REQ-SDS-293
+func triggerReads(s hal.TriggerSpec) int {
+	if s.FreeRun {
+		return quadAnyTrigger
+	}
+	ch := -1
+	stages := s.Stages
+	if s.Reset != nil {
+		stages = append(slices.Clip(stages), *s.Reset)
+	}
+	for _, g := range stages {
+		switch g.Node { //nolint:exhaustive // the other nodes read more than one line, or lines the mode cannot vouch for
+		case hal.NodeEdge, hal.NodePulse, hal.NodeSlope, hal.NodeRunt, hal.NodeTimeout, hal.NodeVideo:
+		default:
+			return -1
+		}
+		if g.Gate != nil || g.Pattern != nil || g.Proto != nil || len(g.Zones) != 0 ||
+			g.Source.Kind != hal.Analog || g.Source.Index < 0 || g.Source.Index > 1 || ch >= 0 && g.Source.Index != ch {
+			return -1
+		}
+		ch = g.Source.Index
+	}
+	return ch
+}
+
+// quadAnyTrigger is triggerReads' answer for a trigger that reads no
+// channel.
+const quadAnyTrigger = -2
+
+// quadPlan reports whether plan p is the one-channel mode's: a full-rate
+// plan of one channel at half the two-channel sample interval.
+// TRLC-LINKS: REQ-SDS-293
+func quadPlan(p hal.Plan) bool {
+	return p.AcqDecim == 1 && len(p.Request.Channels) == 1 && p.Request.Channels[0] >= 0 && p.Request.Channels[0] <= 1 &&
+		p.SampleS > 0 && p.SampleS < .75*fullRateS
+}
+
+// twoChannelPlan is one-channel plan p at the two-channel rate: the same
+// time span in half the samples.
+// TRLC-LINKS: REQ-SDS-293
+func twoChannelPlan(p hal.Plan) hal.Plan {
+	p.SampleS, p.Depth, p.WinSamples, p.Note = 2*p.SampleS, p.Depth/2, p.WinSamples/2, ""
+	p.Request.Depth = min(p.Request.Depth, p.Depth)
+	return p
+}
+
+// quadFrontEnd sets the front end's one-channel routing for the capture
+// that follows (on channel ch, or off); the front end writes it with its
+// next words when it changed.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) quadFrontEnd(on bool, ch int) {
+	if b.frontEnd == nil {
+		return
+	}
+	if q, ok := b.frontEnd.FrontEnd.(quadSetter); ok {
+		q.SetQuad(on, ch)
+	}
+}
+
+// armedQuadCh is the channel of the armed plan's one-channel mode (0 when
+// it is off: a record says itself whether it is one, Metadata.Quad).
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) armedQuadCh() int {
+	if quadPlan(b.armedPlan) {
+		return b.armedPlan.Request.Channels[0]
+	}
+	return 0
+}
+
+// quadRecord marks record m as the one-channel mode's when the armed plan
+// was: four samples a word at twice the rate.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) quadRecord(m sramcapture.Metadata) sramcapture.Metadata {
+	if quadPlan(b.armedPlan) && m.SamplesPerWord == 2 && m.FractionBits == 0 && m.Decimation <= 1 {
+		m.Quad, m.SamplesPerWord, m.SampleRateHz = true, 4, 2*m.SampleRateHz
+	}
+	return m
+}
+
+// The CH2 path against the CH1 path in the one-channel mode, measured from
+// the mode's own records. At a sample whose neighbours (the other path's)
+// agree within a code, the signal is flat at their level L, and
+// u = +-(2x[k] - x[k-1] - x[k+1]) (+ on the CH2 path's samples, the odd
+// ones: a frame starts on a word) is 2(r - 1)(L - mid) + 2d plus noise, r
+// the CH2 path's gain over the CH1 path's and d its offset in codes. A line
+// fitted to u over L gives both; a record with no spread of flat levels
+// (a sine too fast to be flat) gives the offset at the gain known. A
+// change of channel or range starts afresh.
+const (
+	// quadMinTerms is the flat terms a frame needs to count, quadReady the
+	// terms before the estimate is used.
+	quadMinTerms = 256
+	quadReady    = 4096
+	// quadKeep is the share of the past each counted frame keeps.
+	quadKeep = .9
+	// quadMaxOffset bounds a believed offset, codes; quadMaxGain a believed
+	// ratio's distance from 1.
+	quadMaxOffset = 12
+	quadMaxGain   = .08
+	// quadMinLevels is the least spread (standard deviation, codes) of the
+	// flat levels a gain is fitted on.
+	quadMinLevels = 12
+	// quadMeasure bounds the samples of a frame the estimate reads,
+	// quadOutlier a term it counts.
+	quadMeasure = 1 << 12
+	quadOutlier = 32
+)
+
+// quadEstimator is the one-channel mode's running fit of the CH2 path
+// against the CH1 path.
+type quadEstimator struct {
+	// the fit's running sums: weight, L, L^2, u, L u (L about quadMidCode)
+	n, sl, sll, su, slu float64
+	ch                  int
+	scale               float64
+	delta               float64 // the CH2 path's offset, codes
+	ready               bool
+	ratio               float64 // the CH2 path's gain over the CH1 path's
+	ratioKnown          bool
+}
+
+// gain is the CH2 path's gain over the CH1 path's: the measured ratio, or
+// quadGainRatio until it is.
+// TRLC-LINKS: REQ-SDS-293
+func (q *quadEstimator) gain() float64 {
+	if q.ratioKnown {
+		return q.ratio
+	}
+	return quadGainRatio
+}
+
+// caption is the merge's corrections as a frame's filter note: the gain
+// ratio and offset of the CH2 path against the CH1 path, measured or not
+// yet.
+// TRLC-LINKS: REQ-SDS-293
+func (q *quadEstimator) caption() string {
+	g := fmt.Sprintf("gain ratio %.3f", q.gain())
+	if !q.ratioKnown {
+		g += " (default)"
+	}
+	o := "offset being measured"
+	if q.ready {
+		o = fmt.Sprintf("offset %+.1f codes", q.delta)
+	}
+	return "one channel on both converters, merged at 1 GS/s; CH2 path " + g + ", " + o
+}
+
+// observe adds the merged Q8.8 words x of channel ch at range scale
+// (V/div) to the fit, starting afresh on another channel or range.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func (q *quadEstimator) observe(ch int, scale float64, x []uint16) {
+	if ch != q.ch || scale != q.scale {
+		*q = quadEstimator{ch: ch, scale: scale}
+	}
+	// integer sums of the frame's terms, in Q8.8: the scope's floating
+	// point is slow
+	const one, lo, hi = 256, 256, 254 << 8 // a code; the converter's rails
+	var n, sl, sll, su, slu int64
+	for k := 1; k+1 < len(x) && k < quadMeasure; k++ {
+		a, c := int64(x[k-1]), int64(x[k+1])
+		if a-c > one || c-a > one || a < lo || a > hi || c < lo || c > hi {
+			continue
+		}
+		u := 2*int64(x[k]) - a - c
+		if u > quadOutlier*one || u < -quadOutlier*one {
+			continue
+		}
+		if k&1 == 0 {
+			u = -u
+		}
+		l := a + c - 2*quadMidCode*one // twice L
+		n++
+		sl += l
+		sll += l * l
+		su += u
+		slu += l * u
+	}
+	if n < quadMinTerms {
+		return
+	}
+	q.n = q.n*quadKeep + float64(n)
+	q.sl = q.sl*quadKeep + float64(sl)/(2*one)
+	q.sll = q.sll*quadKeep + float64(sll)/(4*one*one)
+	q.su = q.su*quadKeep + float64(su)/one
+	q.slu = q.slu*quadKeep + float64(slu)/(2*one*one)
+	if q.n < quadReady {
+		return
+	}
+	ml, mu := q.sl/q.n, q.su/q.n
+	if v := q.sll/q.n - ml*ml; v >= quadMinLevels*quadMinLevels {
+		if r := 1 + (q.slu/q.n-ml*mu)/v/2; math.Abs(r-1) <= quadMaxGain {
+			q.ratio, q.ratioKnown = r, true
+		}
+	}
+	q.delta = max(-quadMaxOffset, min(quadMaxOffset, (mu-2*(q.gain()-1)*ml)/2))
+	q.ready = true
+}
+
+// quadMerge writes channel ch's merged Q8.8 words x into out, the
+// other path's half brought to ch's own path: its gain (ratio, the CH2
+// path's over the CH1 path's) about quadMidCode, then its timing
+// (quadSkewNs) from its neighbours' slope; its offset (delta, the CH2
+// path's less the CH1 path's, codes) is taken off when known.
+// TRLC-LINKS: REQ-SDS-293
+func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool) {
+	// the other path's samples: odd on C1 (the CH2 converters), even on C2
+	other := 1 - ch&1
+	gain := 1 / ratio
+	shift := -delta / ratio // the CH2 path's offset taken off
+	if ch&1 == 1 {
+		gain, shift = ratio, delta
+	}
+	if !known {
+		shift = 0
+	}
+	// in fixed point, the scope's floating point being slow: the gain in
+	// 2^-16, the offset in Q8.8
+	g := int(math.Round(gain * (1 << 16)))
+	base := quadMidCode<<8 + int(math.Round(shift*256))
+	for k, v := range x {
+		w := int(v)
+		if k&1 == other {
+			w = base + (int(v)-quadMidCode<<8)*g>>16
+		}
+		out[k] = clampQ88(w)
+	}
+	// the CH2 cores sample (1 - quadSkewNs) ns early on C1, the CH1 cores
+	// as late on C2, against the shown channel's own samples: the slope a
+	// nanosecond from the merged samples around (quadSlope), or half the
+	// nearest two's difference at the ends, times that lead
+	lead := 1 - quadSkewNs
+	if ch&1 == 1 {
+		lead = -lead
+	}
+	var taps [len(quadSlope)]int // lead times the differentiator, in 2^-16
+	for m, c := range quadSlope {
+		taps[m] = int(math.Round(lead * c * (1 << 16)))
+	}
+	edge := int(math.Round(lead / 2 * (1 << 16)))
+	n := len(x)
+	for k := other; k < n; k += 2 {
+		if k == 0 || k+1 >= n {
+			continue
+		}
+		var d int
+		if k >= len(taps) && k+len(taps) < n {
+			for m, t := range taps {
+				d += t * (int(out[k+m+1]) - int(out[k-m-1]))
+			}
+		} else {
+			d = edge * (int(out[k+1]) - int(out[k-1]))
+		}
+		out[k] = clampQ88(int(out[k]) + d>>16)
+	}
+}
+
+// clampQ88 is Q8.8 value w within the converter's range.
+// TRLC-LINKS: REQ-SDS-293
+func clampQ88(w int) uint16 {
+	return uint16(max(0, min(0xffff, w)))
+}
+
+// quadSlope is the merged samples' differentiator, taps at +-1..+-8 ns: the
+// ideal (-1)^(m+1)/m under a Blackman half-window, within 0.1% of the
+// slope to 350 MHz. The taps at even distances are the other path's own,
+// not yet retimed: their error is the skew's square, negligible.
+var quadSlope = func() (c [8]float64) {
+	for i := range c {
+		m := float64(i + 1)
+		w := .42 + .5*math.Cos(math.Pi*m/9) + .08*math.Cos(2*math.Pi*m/9)
+		c[i] = w / m
+		if i%2 == 1 {
+			c[i] = -c[i]
+		}
+	}
+	return c
+}()
+
+// quadLanes writes merged codes x of channel ch into Q8.8 words q with
+// each converter path's interleave calibration applied: the codes split
+// into the CH1 path's (even) and the CH2 path's (odd) 500 MS/s halves,
+// each corrected as its converter's record is, at ch's range. False: no
+// calibration, or it does not apply to this window (too short, its phase
+// unmatched), and q holds the codes as they are.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func (b *Board) quadLanes(ch int, x []uint8, q []uint16) bool {
+	c := &b.cond
+	half := len(x) / 2
+	if c.cal != nil && half > 0 {
+		if cap(c.quadPaths) < 2*half {
+			c.quadPaths, c.quadPathsQ = make([]uint8, 2*half), make([]uint16, 2*half)
+		}
+		e, o := c.quadPaths[:half], c.quadPaths[half:2*half]
+		qe, qo := c.quadPathsQ[:half], c.quadPathsQ[half:2*half]
+		for k := range half {
+			e[k], o[k] = x[2*k], x[2*k+1]
+		}
+		s := c.scale[ch&1]
+		if c.cal.Apply(e, o, qe, qo, [2]float64{s, s}, fullRateS) {
+			for k := range half {
+				q[2*k], q[2*k+1] = qe[k], qo[k]
+			}
+			for k := 2 * half; k < len(x); k++ {
+				q[k] = uint16(x[k]) << 8
+			}
+			return true
+		}
+	}
+	for k, v := range x {
+		q[k] = uint16(v) << 8
+	}
+	return false
+}
+
+// conditionQuad conditions a frame of the one-channel mode: an envelope's
+// shown trace put in time order; a full-rate window merged into precision
+// words (the screen's window measures the paths' offset first), the idle
+// trace's precision words mid-scale beside.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-016, REQ-SDS-293
+func (b *Board) conditionQuad(role sample.Role, bucket uint32, f *sample.Frame) {
+	c := &b.cond
+	ch := b.armedQuadCh()
+	n := f.Len()
+	if bucket != 0 {
+		f.Traces[0].Precision, f.Traces[1].Precision = nil, nil
+		OrderEnvelopeHead(f.Codes8(ch)[:n], nil)
+		OrderEnvelope(f.Codes8(ch)[:n], nil)
+		f.Flags.Set(sample.Ordered, true)
+		if role == sample.Main {
+			f.Content = sample.PeakPairs
+			f.Cond.Filter = fmt.Sprintf("peak-detect display readout, %d words per bucket; one channel on both converters", bucket)
+		}
+		return
+	}
+	shown := core.QBuffer(f.Precision(ch), n)
+	idle := core.QBuffer(f.Precision(1-ch), n)
+	c.quadQ = core.QBuffer(c.quadQ, n)
+	lanes := b.quadLanes(ch, f.Codes8(ch)[:n], c.quadQ)
+	if role == sample.Main {
+		c.quad.observe(ch, c.scale[ch], c.quadQ)
+	}
+	quadMerge(ch, c.quadQ, shown, c.quad.gain(), c.quad.delta, c.quad.ready)
+	// the codes the screen, measurements and readout take are the merged
+	// words rounded, as a two-channel record's calibration leaves them
+	dsp.RoundQ8(f.Codes8(ch)[:n], shown)
+	for k := range idle {
+		idle[k] = quadIdle << 8
+	}
+	f.Traces[ch].Precision, f.Traces[1-ch].Precision = shown, idle
+	f.Cond.Filter = c.quad.caption()
+	if !lanes {
+		f.Cond.Filter += "; interleave calibration bypassed"
+	}
+}
+
+// keepQuadTrigger falls back from a configured one-channel plan whose
+// trigger, programmed after it, reads a channel the plan does not show (a
+// plan made without SetWantedTrigger, or from another state): the plan is
+// configured again at the two-channel rate, so the record is never
+// triggered on the wrong signal, and the next plan sees the trigger.
+// TRLC-LINKS: REQ-SDS-293
+func (b *Board) keepQuadTrigger() {
+	if !quadPlan(b.plan) {
+		return
+	}
+	if r := b.trig.reads; r == quadAnyTrigger || r == b.plan.Request.Channels[0] {
+		return
+	}
+	if err := (*acquirerFacet)(b).Configure(twoChannelPlan(b.plan)); err != nil {
+		b.logf("acq: one-channel fallback: %v", err)
+	}
+}

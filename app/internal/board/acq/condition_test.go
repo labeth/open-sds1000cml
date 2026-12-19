@@ -97,3 +97,26 @@ func TestReadConditions(t *testing.T) {
 		t.Fatal("a view window kept precision words")
 	}
 }
+
+// The converters' own samples are drawn joined by lines (sample.Interp), as
+// the CML+'s engine drew them at its native rates; a decimated record's are
+// not.
+// TRLC-LINKS: REQ-SDS-010
+func TestFullRateFramesInterpolate(t *testing.T) {
+	for _, c := range []struct {
+		decim uint32
+		want  bool
+	}{{1, true}, {16, false}} {
+		b, _, _ := newTestBoard()
+		b.SetReadProgress(nil)
+		b.SetRecord(sramcapture.Metadata{Length: 4096, TriggerIndex: 2048, SamplesPerWord: 2, Revision: 10, Interleaved: true, Decimation: c.decim})
+		f := &sample.Frame{}
+		w := Window(b.Record(), sample.Main, 1024, 1024, 0)
+		if err := b.Readout().Read(context.Background(), hal.ReadRequest{Windows: []hal.Window{w}}, []*sample.Frame{f}, b.Platform().Service); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Flags.Has(sample.Interp); got != c.want {
+			t.Errorf("decimation %d: interpolated %v, want %v", c.decim, got, c.want)
+		}
+	}
+}

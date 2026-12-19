@@ -336,6 +336,7 @@ func (b *Board) peakBlock(raw []byte, now time.Time) hal.StreamBlock {
 // words or chunks, as the scope's own loops do. OWNER.
 // TRLC-LINKS: REQ-SDS-015, REQ-SDS-010, REQ-SDS-265
 func (b *Board) streamWrites() {
+	b.quadFrontEnd(false, 0) // a stream samples both channels
 	if b.frontEnd == nil || !b.frontEnd.pendingWrite() {
 		return
 	}

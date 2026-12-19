@@ -240,3 +240,11 @@ reqLinks:
     version: v0.1.0
   status: claimed
   rationale: The code that meets it moved to open-sds1000-board (REQ-BRD-013); this scope runs it.
+- id: LNK-SDS-293-BRD
+  parent: REQ-SDS-293
+  child: board::CAP-BRD-FRONT-END
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The relay routing the mode needs is open-sds1000-board's (REQ-BRD-014); this scope plans the mode and
+    merges the samples.

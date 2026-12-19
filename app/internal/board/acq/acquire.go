@@ -36,7 +36,12 @@ type planPart struct {
 	words     uint32
 	pre       uint32 // words before the trigger, before a trigger's own delay
 	perWord   int
-	sampleS   float64
+	shift     uint8 // log2 perWord
+	// quad is the one-channel 1 GS/s mode on channel quadCh: four samples
+	// of it a word.
+	quad    bool
+	quadCh  uint8
+	sampleS float64
 }
 
 // Configure stages plan p: its decimation, its words around the trigger
@@ -53,6 +58,13 @@ func (a *acquirerFacet) Configure(p hal.Plan) error {
 	}
 	b.plan = p
 	if pp != b.planned {
+		if pp.quad != b.planned.quad || pp.quad && pp.quadCh != b.planned.quadCh {
+			if pp.quad {
+				b.logf("acq: one-channel mode on C%d, %g s a sample", pp.quadCh+1, p.SampleS)
+			} else {
+				b.logf("acq: one-channel mode off")
+			}
+		}
 		b.planned = pp
 		b.restaged()
 	}
@@ -117,7 +129,7 @@ func composeInto(c *sramcapture.Config, pp *planPart, tp *trigPart) {
 	}
 	pre := pp.pre
 	if c.Zones.Enabled() && pp.sampleS > 0 {
-		pre = min(pre+uint32(zoneDelayS/pp.sampleS)>>(pp.perWord-1), pp.words-1)
+		pre = min(pre+uint32(zoneDelayS/pp.sampleS)>>pp.shift, pp.words-1)
 	}
 	c.PreWords, c.PostWords = pre, pp.words-pre
 }
@@ -221,6 +233,7 @@ func (a *acquirerFacet) Arm() error {
 	}
 	b.followACLevel()
 	commit := b.stopped || b.stageGen != b.armedGen
+	b.quadFrontEnd(b.planned.quad, int(b.planned.quadCh))
 	if b.frontEnd != nil {
 		applied, err := b.writeFrontEnd()
 		if err != nil {
@@ -270,6 +283,7 @@ func (a *acquirerFacet) Wait(ctx context.Context, timeout time.Duration) (hal.St
 		}
 		if m.Frozen && m.Ready {
 			m, err = b.mem.Status()
+			m = b.quadRecord(m)
 			b.rec = m
 			if err != nil {
 				return hal.Status{}, err

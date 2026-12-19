@@ -16,13 +16,16 @@ import (
 // capabilities, the converters' offsets the re-arm band spans, the
 // programmed trigger, the decoded-event queue's epoch.
 type trigState struct {
-	caps       Caps
-	offsets    *[2][5]float64 // the converter cores' offsets in codes; nil: none measured
-	parts      [2]trigPart    // what Program staged last (parts[cur]) and the next one's buffer
-	cur        int
-	free       bool // parts[cur] runs free (TriggerSpec.FreeRun)
-	norm       bool // parts[cur]'s sweep is not AUTO
-	node       hal.TrigNode
+	caps    Caps
+	offsets *[2][5]float64 // the converter cores' offsets in codes; nil: none measured
+	parts   [2]trigPart    // what Program staged last (parts[cur]) and the next one's buffer
+	cur     int
+	free    bool // parts[cur] runs free (TriggerSpec.FreeRun)
+	norm    bool // parts[cur]'s sweep is not AUTO
+	node    hal.TrigNode
+	// reads is the one channel the programmed trigger reads (triggerReads):
+	// the one-channel mode shows only that one.
+	reads      int
 	kept       keptSpec // the spec and inputs parts[cur] was planned from
 	eventEpoch uint32
 	events     []sramcapture.DecodedEvent
@@ -63,6 +66,8 @@ type triggerFacet Board
 func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 	b := (*Board)(t)
 	b.stageLevelDAC()
+	b.trig.reads = triggerReads(s)
+	b.keepQuadTrigger()
 	in := b.trigInputs()
 	if b.trig.kept.matches(&s, &in) {
 		return nil // staged from the same spec and inputs: the same trigger

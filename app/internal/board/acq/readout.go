@@ -26,13 +26,24 @@ type FrameWriter struct {
 	F *sample.Frame
 	M sramcapture.Metadata
 	N int
+	// Ch is the shown channel of a one-channel record (Metadata.Quad), whose
+	// other trace gets quadIdle; Envelope: the words are a bucketed read's
+	// (minimum, maximum) words.
+	Ch       int
+	Envelope bool
 }
+
+// quadIdle is the code of the trace the one-channel mode does not sample.
+const quadIdle = 128
 
 // Write splits a recalled payload of whole words into the frame's samples.
 // TRLC-LINKS: REQ-SDS-040
 func (w *FrameWriter) Write(b []byte) (int, error) {
 	if len(b)%4 != 0 {
 		return 0, errors.New("unaligned SRAM payload")
+	}
+	if w.M.Quad {
+		return w.writeQuad(b)
 	}
 	samples := len(b) / 4 * int(w.M.SamplesPerWord)
 	if w.N+samples > w.F.Len() {
@@ -54,6 +65,36 @@ func (w *FrameWriter) Write(b []byte) (int, error) {
 			c1[k], c2[k] = b[i], b[i+1]
 			c1[k+1], c2[k+1] = b[i+2], b[i+3]
 		}
+	}
+	w.N += samples
+	return len(b), nil
+}
+
+// writeQuad is Write on a record of the one-channel mode: a raw word's
+// four bytes are Ch's samples in time order (the CH1 path's, the CH2
+// path's, and again); an envelope word's first two bytes the paths'
+// minima, its last two their maxima.
+// TRLC-LINKS: REQ-SDS-293, REQ-SDS-040
+func (w *FrameWriter) writeQuad(b []byte) (int, error) {
+	per := 4
+	if w.Envelope {
+		per = 2
+	}
+	samples := len(b) / 4 * per
+	if w.N+samples > w.F.Len() {
+		return 0, errors.New("SRAM payload exceeds frame")
+	}
+	ch := w.Ch & 1
+	shown, idle := w.F.Codes8(ch)[w.N:w.N+samples], w.F.Codes8(1 - ch)[w.N:w.N+samples]
+	if w.Envelope {
+		for k, i := 0, 0; i < len(b); k, i = k+2, i+4 {
+			shown[k], shown[k+1] = min(b[i], b[i+1]), max(b[i+2], b[i+3])
+		}
+	} else {
+		copy(shown, b)
+	}
+	for k := range idle {
+		idle[k] = quadIdle
 	}
 	w.N += samples
 	return len(b), nil
@@ -141,7 +182,8 @@ func (r *readoutFacet) Export(context.Context, hal.RecordID, int, *sample.Trace)
 // Limits is what one Read does: the windows of one isolated recall.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-040
 func (r *readoutFacet) Limits() hal.ReadLimits {
-	return hal.ReadLimits{MaxPoints: int(sramcapture.SamplesPerChannel), MaxWindows: sramcapture.RecordReadsMax, MaxSegments: 1, ChannelsPerWindow: 2}
+	// a window may hold the one-channel mode's whole record: four samples a word
+	return hal.ReadLimits{MaxPoints: 2 * int(sramcapture.SamplesPerChannel), MaxWindows: sramcapture.RecordReadsMax, MaxSegments: 1, ChannelsPerWindow: 2}
 }
 
 // SetReadProgress installs the fabric's span hook: progress hears each
@@ -208,7 +250,7 @@ func Window(m sramcapture.Metadata, role sample.Role, offset, words, bucket uint
 	switch {
 	case bucket != 0:
 		w.Points, w.Want = int(words/bucket), sample.PeakPairs
-	case m.SamplesPerWord == 2 && m.FractionBits == 0:
+	case m.SamplesPerWord >= 2 && m.FractionBits == 0:
 		w.Want = sample.RawFullRate
 	}
 	return w
@@ -241,7 +283,7 @@ func (b *Board) readRecord(ctx context.Context, req hal.ReadRequest, dst []*samp
 	defer func() { b.reading, b.yield = false, nil }()
 	b.count(func(d *boardDiag) { d.Reads++ })
 	if len(ws) == 1 && req.Windows[0].Role == sample.Main && ws[0].bucket == 0 {
-		w := FrameWriter{F: dst[0], M: m}
+		w := FrameWriter{F: dst[0], M: m, Ch: b.armedQuadCh()}
 		recall := b.mem.Recall
 		if m.Revision == 10 {
 			recall = b.mem.RecallForward
@@ -259,7 +301,7 @@ func (b *Board) readRecord(ctx context.Context, req hal.ReadRequest, dst []*samp
 	}
 	b.scratch.writers, b.scratch.reads = writers, reads
 	for i, w := range ws {
-		writers[i] = FrameWriter{F: dst[i], M: m}
+		writers[i] = FrameWriter{F: dst[i], M: m, Ch: b.armedQuadCh(), Envelope: w.bucket != 0}
 		count := w.words
 		if w.bucket != 0 {
 			count = w.words / w.bucket
