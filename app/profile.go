@@ -12,6 +12,7 @@ import (
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/profile"
+	"github.com/labeth/open-sds1000cml/app/internal/cal"
 )
 
 //go:embed profile.yaml
@@ -31,11 +32,18 @@ func Identity() hal.Identity {
 	return hal.Identity{Vendor: "Siglent", Model: "SDS1102CML+", Serial: UnitSerial()}
 }
 
-// UnitSerial is the unit's serial number, best effort: it lives in the
-// vendor's system_info.dat as printable ASCII starting "SDS" (its exact
-// offset is not pinned); SDS00000000000 when it cannot be read.
-// TRLC-LINKS: REQ-SDS-010, REQ-SDS-024
+// UnitSerial is the unit's serial number, best effort: the calibration
+// file's serial-number section, which the factory app's *IDN? reports
+// (spec 10 §3.2), else the vendor's system_info.dat as printable ASCII
+// starting "SDS" (its exact offset is not pinned); SDS00000000000 when
+// neither can be read.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-016, REQ-SDS-024
 func UnitSerial() string {
+	for _, path := range []string{cal.PathPrimary, cal.PathBackup} {
+		if t, err := cal.LoadFile(path); err == nil && t.Serial != "" {
+			return t.Serial
+		}
+	}
 	if b, err := os.ReadFile(systemInfo); err == nil {
 		run := []byte{}
 		for _, c := range b {

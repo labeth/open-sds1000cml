@@ -31,7 +31,9 @@ type Rec struct {
 // Table is the in-process calibration table.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-091
 type Table struct {
-	Rec    [2][numVdiv]Rec
+	Rec [2][numVdiv]Rec
+	// Sections is the rest of the file: what it carries past Block A.
+	Sections
 	Source string // "file" | "backup" | "defaults"
 }
 
@@ -100,7 +102,7 @@ func Parse(raw []byte) (*Table, error) {
 	}
 	notTriangular(payload)
 
-	t := &Table{}
+	t := &Table{Sections: parseSections(payload)}
 	for ch := range 2 {
 		for vd := range numVdiv {
 			base := (ch*numVdiv + vd) * 8
@@ -154,7 +156,7 @@ func Defaults() *Table {
 	// NOTE the per-range break at index 4→5 (0.936 → 16.495): never
 	// interpolate this ladder monotonically.
 	gain := [numVdiv]float32{19.190, 8.845, 3.801, 1.841, 0.936, 16.495, 8.547, 4.206, 1.719, 0.902, 0.426, 0.169}
-	t := &Table{Source: "defaults"}
+	t := &Table{Source: "defaults", Sections: Sections{Trim: unitTrims()}}
 	for ch := range 2 {
 		for vd := range numVdiv {
 			t.Rec[ch][vd] = Rec{GainDAC: gainDAC[vd], Zero: 0x27ef, Gain: gain[vd]}

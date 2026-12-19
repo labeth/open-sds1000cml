@@ -32,7 +32,8 @@ type Scope interface {
 type Analog interface {
 	SetVdivV(ch int, v float64) error
 	VdivV(ch int) float64
-	RangeV(ch int) float64 // the analog range's V/div the codes are on
+	RangeV(ch int) float64 // the analog range's V/div the codes are on, gain trim included
+	Trim(ch int) float64   // the gain trim: a display-grid reading times it is in volts
 	SetProbe(ch int, x float64)
 	SetCoupling(ch, mode int) error
 }

@@ -72,7 +72,8 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	st := h.sc.Snapshot()
 	offV := 0.0
 	if h.fe != nil {
-		vdiv, dispVdiv = h.fe.RangeV(ch&1), h.fe.VdivV(ch&1)
+		// a cursor's grid position is in volts through the gain trim
+		vdiv, dispVdiv = h.fe.RangeV(ch&1), h.fe.VdivV(ch&1)*h.fe.Trim(ch&1)
 		offV = h.lv.OffsetIn(ch, st)
 	}
 	if arg == "VREL" {

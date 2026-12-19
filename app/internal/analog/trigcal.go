@@ -2,6 +2,12 @@
 
 package analog
 
+import (
+	"math"
+
+	"github.com/labeth/open-sds1000cml/app/internal/cal"
+)
+
 // Trigger-level calibration.
 //
 // The trigger comparator threshold is referred to the DISPLAYED signal: the
@@ -16,9 +22,9 @@ package analog
 // docs/trigcal-notes.md. So the cal is a single GLOBAL {Zero, CPV}, NOT a
 // per-detent table — the earlier "codes/div ~1056, slope ∝ 1/Vdiv" theory
 // was a measurement artifact (rounded sine peaks + offset-DAC contamination in
-// the old offset-slope method). The per-(channel, detent) storage below is kept
-// as future-proof override infrastructure but is unused: every detent resolves
-// to globalFit.
+// the old offset-slope method). The per-(channel, detent) storage below holds
+// each channel's cal from the unit's calibration file (fileTrigCal); a
+// channel without one resolves to globalFit.
 
 // numDetents is the V/div ladder length (len(Detents)); a fixed array keeps the
 // cal cheap to copy and index.
@@ -44,10 +50,58 @@ var globalFit = TrigCal{Zero: 31437, CPV: 911}
 
 // defaultTrigCal is the per-detent override table. It is EMPTY: the measured cal
 // is a single global constant (globalFit), so no per-detent values are needed.
-// Kept as infrastructure — SetTrigCalDetent can install per-unit/per-channel
-// overrides if a future unit is found to deviate — but every detent resolves to
-// globalFit today.
+// The per-unit cal is each channel's from its calibration file (fileTrigCal),
+// installed by New; SetTrigCalDetent overrides a detent.
 var defaultTrigCal [numDetents]TrigCal
+
+// The calibration file's Block B (spec 10 §3.1) is the factory app's
+// trigger-level calibration: code = zero + level·gain/scale. Against this
+// comparator, measured on the reference unit (docs/trigcal-notes.md and a
+// threshold sweep at 50 mV–500 mV/div on both channels), its gain holds
+// the unit's slope as 25·gain codes a volt (the reference unit's file
+// gives 912.9, the measured fit 911), and its zero sits a fixed
+// vendorZeroShift above the comparator's own 0 V code. Each channel's
+// file cal is the mean over the analog ranges, as the comparator's 0 V code
+// and slope do not follow the detent; one the file puts beyond
+// fileTrigLimit of the measured fit is not taken.
+const (
+	vendorZeroShift = 439.4 // the reference unit's Block B mean zero (both channels) − its measured 0 V code
+	codesPerDivTrig = 25    // the factory app's level scale: its gain is in codes a 1/25 volt
+)
+
+// fileTrigLimit is how far a file's trigger cal may sit from globalFit:
+// beyond it the file is not this comparator's and the fit stays.
+var fileTrigLimit = TrigCal{Zero: 100, CPV: 0.08 * globalFit.CPV}
+
+// fileTrigCal is each channel's trigger cal from tab's Block B (zero CPV:
+// none, the global fit stays).
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-098
+func fileTrigCal(tab *cal.Table) (out [2]TrigCal) {
+	if tab == nil || !tab.HasTrig {
+		return out
+	}
+	for ch := range 2 {
+		var zero, gain float64
+		n := 0
+		for d, det := range Detents {
+			if det.Zoom != 1 || d >= len(tab.Trig[ch]) {
+				continue
+			}
+			zero += float64(tab.Trig[ch][d].Zero)
+			gain += float64(tab.Trig[ch][d].Gain)
+			n++
+		}
+		if n == 0 {
+			continue
+		}
+		c := TrigCal{Zero: zero/float64(n) - vendorZeroShift, CPV: codesPerDivTrig * gain / float64(n)}
+		if math.Abs(c.Zero-globalFit.Zero) > fileTrigLimit.Zero || math.Abs(c.CPV-globalFit.CPV) > fileTrigLimit.CPV {
+			continue
+		}
+		out[ch] = c
+	}
+	return out
+}
 
 // calFor returns the source channel's active cal for its current detent: a
 // per-unit override if installed, else the nominal per-detent default, else the

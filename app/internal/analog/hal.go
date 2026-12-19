@@ -222,10 +222,22 @@ func VdivsV() []float64 {
 }
 
 // RangeV is the V/div at the BNC of the analog range channel ch's codes are
-// on: the 2 and 5 mV/div steps zoom the 10 mV range on the display.
-// TRLC-LINKS: REQ-SDS-015
+// on: the 2 and 5 mV/div steps zoom the 10 mV range on the display, and
+// the calibration's gain trim (Trim) scales what 25 codes hold.
+// TRLC-LINKS: REQ-SDS-015, REQ-SDS-016
 func (f *FrontEnd) RangeV(ch int) float64 {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	return Vdiv(f.idx[ch&1])
+	idx := f.idx[ch&1]
+	f.mu.Unlock()
+	return Vdiv(idx) * f.tab.GainTrim(ch&1, analogDetent(idx))
+}
+
+// Trim is channel ch's gain trim at its current detent (GainTrim): what
+// a reading on the display grid is multiplied by to be in volts.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-091
+func (f *FrontEnd) Trim(ch int) float64 {
+	f.mu.Lock()
+	idx := f.idx[ch&1]
+	f.mu.Unlock()
+	return f.tab.GainTrim(ch&1, analogDetent(idx))
 }

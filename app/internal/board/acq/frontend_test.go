@@ -4,6 +4,7 @@ package acq
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -67,5 +68,58 @@ func TestFrontEndWritesWithNothingArmed(t *testing.T) {
 	}
 	if fe.flushes != 3 || b.CommitArms() != n+1 {
 		t.Fatalf("Arm: %d flushes, %d commit arms", fe.flushes, b.CommitArms()-n)
+	}
+}
+
+// trimFE is a front end whose calibration trims C1's gain by 5% at
+// 1 V/div at the BNC and leaves C2's alone.
+type trimFE struct {
+	frontEnd
+	probe float64
+	asked []float64
+}
+
+func (f *trimFE) Get(int) hal.Channel {
+	return hal.Channel{On: true, VoltsDiv: f.probe, Probe: f.probe}
+}
+
+func (f *trimFE) GainTrim(ch int, vdiv float64) float64 {
+	f.asked = append(f.asked, vdiv)
+	if ch == 0 && vdiv == 1 {
+		return 1.05
+	}
+	return 1
+}
+
+// The calibration file's digital gain trim scales a channel's volts: the
+// codes the open FPGA records are short by it, so each scale the board
+// states (the frame's, the trigger level's, a stream's) carries it, and
+// the codes a division with it. The trim is looked up at the range at the
+// BNC, the probe taken out.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-091
+func TestGainTrimScalesTheVolts(t *testing.T) {
+	b, _, _ := newTestBoard()
+	fe := &trimFE{probe: 10}
+	b.SetFrontEnd(fe)
+	if got, want := b.levelScale(0).PerCode, 10*1.05/CodesPerDiv; math.Abs(got-want) > 1e-12 {
+		t.Errorf("C1 volts a code %g, want %g", got, want)
+	}
+	if got, want := b.levelScale(1).PerCode, 10.0/CodesPerDiv; got != want {
+		t.Errorf("C2 (no trim) volts a code %g, want %g", got, want)
+	}
+	if got, want := b.frontEnd.codesPerDiv(0, fe.Get(0)), CodesPerDiv/1.05; math.Abs(got-want) > 1e-12 {
+		t.Errorf("C1 codes a division %g, want %g", got, want)
+	}
+	if s := b.streamScales([]int{0}); len(s) != 1 || math.Abs(s[0].PerCode-10*1.05/(CodesPerDiv*256)) > 1e-12 {
+		t.Errorf("C1 stream scale %+v", s)
+	}
+	for _, v := range fe.asked {
+		if v != 1 {
+			t.Fatalf("trim looked up at %g V/div, want the BNC's 1", v)
+		}
+	}
+	b.SetFrontEnd(frontEnd{})
+	if got := b.levelScale(0).PerCode; got != 1.0/CodesPerDiv {
+		t.Errorf("a front end without a trim: %g volts a code", got)
 	}
 }

@@ -370,7 +370,7 @@ func (b *Board) streamScales(chans []int) []sample.Scale {
 		if !(fe.VoltsDiv > 0) {
 			return nil
 		}
-		out[k] = sample.Scale{Zero: float64(q88Format.Mid), PerCode: fe.VoltsDiv / (CodesPerDiv * 256), OffsetV: fe.OffsetV}
+		out[k] = sample.Scale{Zero: float64(q88Format.Mid), PerCode: fe.VoltsDiv / (b.frontEnd.codesPerDiv(ch, fe) * 256), OffsetV: fe.OffsetV}
 	}
 	return out
 }

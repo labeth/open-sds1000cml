@@ -191,6 +191,8 @@ func newBoard(ctx context.Context) (*composition, bool) {
 	calTab := cal.Load(logf)
 	logf("cal source: %s (C1@1V zero=%d gainDAC=%d)", calTab.Source,
 		calTab.Rec[0][8].Zero, calTab.Rec[0][8].GainDAC)
+	logf("cal sections: gain trims %v, trigger level %v, serial %v; lane offsets %v (measured live instead), timing tables %v (the vendor FPGA's)",
+		calTab.HasTrim, calTab.HasTrig, calTab.Serial != "", calTab.HasLanes, calTab.HasPipe || calTab.HasHoriz || calTab.HasHDelay)
 
 	// The DAC codes the controllers choose are kept beside the instrument
 	// model (built by the core's application: attach); the board stages
@@ -514,6 +516,10 @@ func startFrontEnd(calTab *cal.Table, stage func(ch int, code uint16)) *analog.F
 		fe.SetZeroTrim(t)
 	}
 	fe.OnOffset(stage) // offset re-anchors to each detent's cal zero
+	for ch := range 2 {
+		z, k := fe.TrigCalActive(ch)
+		logf("trigger cal C%d: code = %.1f - %.1f/V", ch+1, z, k)
+	}
 	logf("SPI front end up (seeded to boot detent, not emitted)")
 	return fe
 }

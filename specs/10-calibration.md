@@ -1,9 +1,25 @@
 # 10 — Calibration
 
-> **Implementation status:** the clean-room app loads and applies **Block A** (checksum → involutions →
-> gain/offset-zero). The other sections (Block B trigger-level calibration, ADC lane offsets, digital
-> gain trims, timing tables, §3.2) are specified below but deliberately not applied (a documented cut —
-> see "deliberately deferred" in [`app/README.md`](../app/README.md)).
+> **Implementation status:** the clean-room app parses every section, each only with its guard
+> present (§2.1, §3.2), and applies:
+>
+> - **Block A**: gain DAC, offset zero, the DC diagnostic (§3, §7).
+> - **Digital gain trims**: each channel's volts on its range are multiplied by its trim (the factory
+>   FPGA multiplies the codes; the open FPGA has no gain register, so the trim is in the trace's
+>   scale, the web page's and SCPI's volts and the trigger marker). On the reference unit they cut
+>   the amplitude spread across 50–200 mV/div from 6–11 % to about 1 %.
+> - **Block B**: each channel's trigger-level slope is 25 × its mean gain codes a volt and its 0 V
+>   code its mean zero less 439.4, the shift between the factory app's zero and this comparator's
+>   measured on the reference unit (the slope agreed within 0.2 %). A file more than 100 codes or
+>   8 % from the measured fit `31437 − 911·V` (§7.5) is not taken.
+> - **Serial number**: `*IDN?` and the identity.
+>
+> Not applied: the **ADC lane offsets** (the app measures the cores' offsets live from its own
+> records, and the factory FPGA's ten lanes do not map onto the open FPGA's cores), the **EXT
+> trigger** calibration (no external trigger source is offered), the **pipeline delay and
+> horizontal tables** (the factory app measures them for its own FPGA, whose ID the file records,
+> and the open FPGA has its own pipeline) and the **bandwidth-option code** (its derivation is not
+> known).
 
 Per-unit analog calibration: the on-flash `calibration.dat` blob, its on-disk
 envelope (checksum + scramble), its record layout, and how those records are

@@ -93,7 +93,7 @@ func (b *Board) levelScale(ch int) sample.Scale {
 			if s, ok := b.acScale(ch, fe); ok {
 				return s // an AC-coupled channel's codes from its mean (trigger_ac.go)
 			}
-			return sample.Scale{Zero: sample.Mid8, PerCode: fe.VoltsDiv / CodesPerDiv, OffsetV: fe.OffsetV}
+			return sample.Scale{Zero: sample.Mid8, PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe), OffsetV: fe.OffsetV}
 		}
 	}
 	return sample.Scale{Zero: sample.Mid8, PerCode: 1.0 / CodesPerDiv}

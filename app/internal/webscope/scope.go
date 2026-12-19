@@ -75,7 +75,7 @@ type codeLevels interface {
 type Analog interface {
 	SetVdivV(ch int, v float64) error
 	VdivV(ch int) float64  // at the BNC
-	RangeV(ch int) float64 // the analog range's V/div the codes are on
+	RangeV(ch int) float64 // the analog range's V/div the codes are on, gain trim included
 	Zoom(ch int) int
 	Emitted() bool
 	CalSource() string

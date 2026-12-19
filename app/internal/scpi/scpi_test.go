@@ -148,6 +148,7 @@ type fakeFE struct {
 	idx   [2]int
 	cpl   [2]int
 	probe [2]float64
+	trim  [2]float64 // the gain trim; 0: none
 }
 
 // TRLC-LINKS: REQ-SDS-024
@@ -164,7 +165,15 @@ func (f *fakeFE) SetVdivV(ch int, v float64) error {
 func (f *fakeFE) VdivV(ch int) float64 { return analog.Detents[f.idx[ch]].VdivV }
 
 // TRLC-LINKS: REQ-SDS-024
-func (f *fakeFE) RangeV(ch int) float64 { return analog.Vdiv(f.idx[ch]) }
+func (f *fakeFE) RangeV(ch int) float64 { return analog.Vdiv(f.idx[ch]) * f.Trim(ch) }
+
+// TRLC-LINKS: REQ-SDS-016
+func (f *fakeFE) Trim(ch int) float64 {
+	if f.trim[ch] == 0 {
+		return 1
+	}
+	return f.trim[ch]
+}
 
 // TRLC-LINKS: REQ-SDS-024
 func (f *fakeFE) Snapshot() ([2]int, bool) { return f.idx, true }
@@ -688,6 +697,29 @@ func TestPAVAZoomedDetentUsesAnalogRange(t *testing.T) {
 	fs.frame = &sample.Frame{Seq: 1, SampleS: 2e-9, Traces: []sample.Trace{{Valid: n, Codes8: c}, {Ch: 1, Valid: n, Codes8: c}}}
 	if got := do(t, h, "C1:PAVA? AMPL"); got != "C1:PAVA AMPL,2.000000E-02V\n" {
 		t.Fatalf("AMPL at 2 mV/div = %q, want 20 mV", got)
+	}
+}
+
+// A channel's gain trim from the calibration file scales what its codes
+// read: a 50-code step at 1 V/div under a 1.05 trim is 2.1 V.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-024
+func TestPAVAAppliesGainTrim(t *testing.T) {
+	h, fs, fe := newHFE(t)
+	fe.idx, fe.trim = [2]int{8, 8}, [2]float64{1.05, 1} // 1 V/div
+	n := 5000
+	c := make([]uint8, n)
+	for i := range c {
+		c[i] = 103
+		if (i/250)%2 == 1 {
+			c[i] = 153
+		}
+	}
+	fs.frame = &sample.Frame{Seq: 1, SampleS: 2e-9, Traces: []sample.Trace{{Valid: n, Codes8: c, CodesPerDiv: 25}, {Ch: 1, Valid: n, Codes8: c, CodesPerDiv: 25}}}
+	if got := do(t, h, "C1:PAVA? AMPL"); got != "C1:PAVA AMPL,2.100000E+00V\n" {
+		t.Fatalf("trimmed AMPL = %q, want 2.1 V", got)
+	}
+	if got := do(t, h, "C2:PAVA? AMPL"); got != "C2:PAVA AMPL,2.000000E+00V\n" {
+		t.Fatalf("untrimmed AMPL = %q, want 2 V", got)
 	}
 }
 

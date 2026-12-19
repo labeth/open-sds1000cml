@@ -69,7 +69,7 @@ func (b *Board) acScale(ch int, fe hal.Channel) (sample.Scale, bool) {
 	if fe.Coupling != hal.AC || b.acMean.zero[ch&1] <= 0 {
 		return sample.Scale{}, false
 	}
-	return sample.Scale{Zero: b.acMean.zero[ch&1], PerCode: fe.VoltsDiv / CodesPerDiv}, true
+	return sample.Scale{Zero: b.acMean.zero[ch&1], PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe)}, true
 }
 
 // followACLevel plans the programmed trigger again when an AC-coupled

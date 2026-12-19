@@ -134,7 +134,15 @@ func New(tr Transport, sleep func(time.Duration), tab *cal.Table) *FrontEnd {
 	if tab == nil {
 		tab = cal.Defaults()
 	}
-	return &FrontEnd{tr: tr, sleep: sleep, tab: tab, idx: [2]int{BootDetent, BootDetent}, probe: [2]float64{1, 1}}
+	f := &FrontEnd{tr: tr, sleep: sleep, tab: tab, idx: [2]int{BootDetent, BootDetent}, probe: [2]float64{1, 1}}
+	for ch, c := range fileTrigCal(tab) {
+		if c.CPV != 0 {
+			for d := range numDetents {
+				f.trigCal[ch][d] = c
+			}
+		}
+	}
+	return f
 }
 
 // SetProbe sets a channel's probe attenuation factor (1, 10 or 100). It is a
@@ -314,6 +322,21 @@ func (f *FrontEnd) offsetZeroAndDetent(ch int) (int, float64) {
 	trim := f.zeroTrimV[ch&1][vd]
 	f.mu.Unlock()
 	return vd, float64(f.tab.Rec[ch&1][analogDetent(vd)].Zero) + offsetSlope(vd)*trim
+}
+
+// GainTrim is channel ch's digital gain trim from the calibration file
+// (spec 10 §4.3) at volts/div vdiv at the BNC: the factory FPGA multiplies
+// the converter codes by it, which the open FPGA does not, so a reading's
+// true volts are its nominal volts times the trim. The zoomed detents run
+// the 10 mV range and take its trim. 1 at a V/div off the ladder or when
+// the file has none.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-091
+func (f *FrontEnd) GainTrim(ch int, vdiv float64) float64 {
+	idx, ok := PlanVdiv(vdiv)
+	if !ok {
+		return 1
+	}
+	return f.tab.GainTrim(ch&1, analogDetent(idx))
 }
 
 // analogDetent is the detent whose analog state a detent runs: the 2 and
