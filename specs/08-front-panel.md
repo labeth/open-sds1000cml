@@ -308,7 +308,9 @@ Every knob has a push switch in addition to rotation.
 ### 6.4 Menu / mode buttons
 
 Active-low `(sel,bit)`; press is a 1→0 edge. Each printed menu key opens its tab of the settings
-sheet (§7.2) and, pressed again on that tab, closes it. The lamp column is the CS3-latch bit
+sheet (§7.2) and, pressed again on that tab, closes it. The CH1 and CH2 keys are the exception: each
+switches its channel on or off (a notice says which) and leaves any sheet as it is; the channel's
+tab is its V/DIV push (§7.3). The lamp column is the CS3-latch bit
 (§8.2, the map is spec 02 §7.5) the key's lamp is driven on; "none" marks a key without a lamp.
 
 | Control | Selector | Bit | Opens | Lamp |
@@ -325,8 +327,8 @@ sheet (§7.2) and, pressed again on that tab, closes it. The lamp column is the 
 | MATH | `0x66` | 12 | MATH/REF tab, Math row | `0x0020` — a math trace is on |
 | REF | `0x67` | 12 | MATH/REF tab, Store Ref A row | `0x0080` — REF A or REF B is shown |
 | HELP | `0x67` | 11 | SYS tab, the guide to the workspace | none |
-| CH1 | `0x66` | 4 | CH1 tab (switches an off channel on) | `0x0010` — CH1 shown |
-| CH2 | `0x67` | 4 | CH2 tab (switches an off channel on) | `0x0040` — CH2 shown |
+| CH1 | `0x66` | 4 | none: CH1 on / off | `0x0010` — CH1 shown |
+| CH2 | `0x67` | 4 | none: CH2 on / off | `0x0040` — CH2 shown |
 
 ### 6.5 Remaining control buttons
 
@@ -567,7 +569,7 @@ is a frame of its own, and a longer ARINC match is refused with that reason, the
 ### 7.3 Knobs and pushes
 
 V/DIV, vertical POSITION, TRIG LEVEL and TIME/DIV keep their printed jobs in every workspace, and the
-pushes theirs (Variable, Zero, Zoom). ADJUST and its push are each workspace's tool. HORIZ POSITION
+pushes theirs (the channel's tab, Zero, Zoom). ADJUST and its push are each workspace's tool. HORIZ POSITION
 moves the trigger position (zoomed: the zoom window) in every workspace and view. Where a workspace
 has a second Position job (BUS, SPECTRUM, MEASURE), the HORIZ POSITION push switches the knob to it
 and a second push back to the trigger position; switching the workspace or its view, or opening a sheet
@@ -581,7 +583,7 @@ the phone remote reads its knob jobs from the scope's tool line in `/api/status`
 | TIME/DIV knob | `0x66`:14/15 | step the injected tdiv ladder → `SetTdiv`; zoomed: the zoom factor; a sheet: its tab |
 | TIME/DIV push (Zoom) | `0x66`:9 | zoom on (the last factor, 10× the first time) / off; BUS Packets: zoom onto the selected packet |
 | CH1 / CH2 V/DIV knob | `0x65`:14/15, `0x66`:6/7 | step `vIdx` → analog front-end `SetVdiv` (§9), off-bus |
-| CH1 / CH2 V/DIV push (Variable) | `0x65`:9, `0x66`:1 | a notice: the front end has only its 12 calibrated steps, no fine V/div |
+| CH1 / CH2 V/DIV push | `0x65`:9, `0x66`:1 | the channel's tab of the settings sheet (coupling, probe, offset, on / off); again closes it. The front end has no fine V/div (its 12 calibrated steps), so the push has no Variable job |
 | CH1 / CH2 POSITION knob | `0x64`:6/7, `0x67`:6/7 | step the offset → `SetOffsetDAC(ch, code)` (owner-flushed **with run-word re-assert**, §8.3) |
 | CH1 / CH2 POSITION push (Zero) | `0x64`:1, `0x67`:1 | offset back to 0 V |
 | TRIG LEVEL knob | `0x64`:14/15 | step the level code → `SetTrigLevel(code)` (the **4-write quad + re-arm** at the Arm boundary, §8.4) |
