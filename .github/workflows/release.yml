@@ -21,7 +21,7 @@ jobs:
       # core from ../../open-dso-core (their go.mod replaces), and a fixed
       # commit keeps a tag's rebuild identical to its SHA256SUMS. Set it to the
       # core's main before tagging.
-      DSO_CORE_REF: f58d200640e7bd8ab638b329fb0ff34f46293599
+      DSO_CORE_REF: caad2ca7db5e2a1d04ab41e1f0a7f2d26046c7be
     steps:
       - uses: actions/checkout@v4
         with:
