@@ -26,13 +26,14 @@ import (
 
 // The merge's corrections of the CH2 converters against the CH1 converters,
 // measured on the bench unit (spec 03 section 1): the CH2 cores sample
-// quadSkewNs after the CH1 cores, not 1 ns, at quadGainRatio of their gain
-// at 200 mV/div. The gain ratio at the range in use and the offset between
-// the two halves are measured live (quadEstimator); quadGainRatio stands
-// until the gain is.
+// quadSkewNs after the CH1 cores, not 1 ns. The gain ratio at the range in
+// use and the offset between the two halves are measured live
+// (quadEstimator); quadGainRatio stands until the gain is: the bench unit's
+// measured 0.99 to 1.005 from 100 mV/div to 2 V/div (the issue's 1.018 at
+// 200 mV/div read 1.003 there).
 const (
 	quadSkewNs    = 0.976
-	quadGainRatio = 1.018
+	quadGainRatio = 1.0
 	// quadMidCode is the code the converters' gain is taken about.
 	quadMidCode = 128
 	// fullRateS is the two-channel full rate's sample interval.
@@ -410,13 +411,13 @@ func (b *Board) conditionQuad(role sample.Role, bucket uint32, f *sample.Frame) 
 	ch := b.armedQuadCh()
 	n := f.Len()
 	if bucket != 0 {
-		f.Traces[0].Precision, f.Traces[1].Precision = nil, nil
-		OrderEnvelopeHead(f.Codes8(ch)[:n], nil)
-		OrderEnvelope(f.Codes8(ch)[:n], nil)
-		f.Flags.Set(sample.Ordered, true)
+		b.mergeQuadEnvelope(ch, f)
 		if role == sample.Main {
 			f.Content = sample.PeakPairs
 			f.Cond.Filter = fmt.Sprintf("peak-detect display readout, %d words per bucket; one channel on both converters", bucket)
+			if c.cal != nil {
+				f.Cond.Filter += "; converter offsets removed from the extremes"
+			}
 		}
 		return
 	}
@@ -439,6 +440,66 @@ func (b *Board) conditionQuad(role sample.Role, bucket uint32, f *sample.Frame) 
 	if !lanes {
 		f.Cond.Filter += "; interleave calibration bypassed"
 	}
+}
+
+// mergeQuadEnvelope merges an envelope frame f of the one-channel mode on
+// channel ch, whose traces hold each converter path's (min, max) pairs
+// (writeQuad): each path's extremes lose its converters' offsets
+// (DebiasEnvelope, as a two-channel envelope's), the other path's are
+// matched to the shown channel's own path (the gain ratio and offset of
+// quadEstimator, as quadMerge), and the shown trace takes the lower
+// minimum and the higher maximum, its precision words with it, in time
+// order; the other trace reads quadIdle.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-016, REQ-SDS-293
+func (b *Board) mergeQuadEnvelope(ch int, f *sample.Frame) {
+	c := &b.cond
+	ch &= 1
+	n := f.Len()
+	p := [2][]uint8{f.Codes8(0)[:n], f.Codes8(1)[:n]}
+	c.quadEnvQ = core.QBuffer(c.quadEnvQ, 2*n)
+	q := [2][]uint16{c.quadEnvQ[:n], c.quadEnvQ[n : 2*n]}
+	for path := range 2 {
+		if c.cal != nil {
+			c.cal.DebiasEnvelope(path, p[path], q[path], false)
+			continue
+		}
+		for k, v := range p[path] {
+			q[path][k] = uint16(v) << 8
+		}
+	}
+	// the other path matched to the shown channel's own (quadMerge's
+	// correction); rails stay rails
+	gain, shift := 1/c.quad.gain(), -c.quad.delta/c.quad.gain()
+	if ch == 1 {
+		gain, shift = c.quad.gain(), c.quad.delta
+	}
+	if !c.quad.ready {
+		shift = 0
+	}
+	g := int(math.Round(gain * (1 << 16)))
+	base := quadMidCode<<8 + int(math.Round(shift*256))
+	for k, v := range q[1-ch] {
+		if v > 128 && v < 254*256+128 {
+			q[1-ch][k] = clampQ88(base + (int(v)-quadMidCode<<8)*g>>16)
+		}
+	}
+	shown := core.QBuffer(f.Precision(ch), n)
+	idle := core.QBuffer(f.Precision(1-ch), n)
+	for k := 0; k+1 < n; k += 2 {
+		shown[k], shown[k+1] = min(q[0][k], q[1][k]), max(q[0][k+1], q[1][k+1])
+	}
+	if n&1 == 1 {
+		shown[n-1] = q[ch][n-1]
+	}
+	dsp.RoundQ8(p[ch], shown)
+	for k := range idle {
+		idle[k] = quadIdle << 8
+		p[1-ch][k] = quadIdle
+	}
+	f.Traces[ch].Precision, f.Traces[1-ch].Precision = shown, idle
+	OrderEnvelopeHead(p[ch], shown)
+	OrderEnvelope(p[ch], shown)
+	f.Flags.Set(sample.Ordered, true)
 }
 
 // keepQuadTrigger falls back from a configured one-channel plan whose

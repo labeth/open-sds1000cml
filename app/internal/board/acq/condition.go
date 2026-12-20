@@ -44,6 +44,7 @@ type condState struct {
 	quadPaths  []uint8
 	quadPathsQ []uint16
 	quadQ      []uint16
+	quadEnvQ   []uint16 // an envelope's paths' corrected extremes
 }
 
 // SetInterleaveCalibration attaches the converters' calibration (nil:

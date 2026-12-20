@@ -72,8 +72,10 @@ func (w *FrameWriter) Write(b []byte) (int, error) {
 
 // writeQuad is Write on a record of the one-channel mode: a raw word's
 // four bytes are Ch's samples in time order (the CH1 path's, the CH2
-// path's, and again); an envelope word's first two bytes the paths'
-// minima, its last two their maxima.
+// path's, and again), the other trace quadIdle; an envelope word's first
+// two bytes are the paths' minima and its last two their maxima, each
+// path's (min, max) pair written to that path's trace as a two-channel
+// envelope's, for conditionQuad to correct and merge.
 // TRLC-LINKS: REQ-SDS-293, REQ-SDS-040
 func (w *FrameWriter) writeQuad(b []byte) (int, error) {
 	per := 4
@@ -84,15 +86,17 @@ func (w *FrameWriter) writeQuad(b []byte) (int, error) {
 	if w.N+samples > w.F.Len() {
 		return 0, errors.New("SRAM payload exceeds frame")
 	}
+	if w.Envelope {
+		p0, p1 := w.F.Codes8(0)[w.N:w.N+samples], w.F.Codes8(1)[w.N:w.N+samples]
+		for k, i := 0, 0; i < len(b); k, i = k+2, i+4 {
+			p0[k], p1[k], p0[k+1], p1[k+1] = b[i], b[i+1], b[i+2], b[i+3]
+		}
+		w.N += samples
+		return len(b), nil
+	}
 	ch := w.Ch & 1
 	shown, idle := w.F.Codes8(ch)[w.N:w.N+samples], w.F.Codes8(1 - ch)[w.N:w.N+samples]
-	if w.Envelope {
-		for k, i := 0, 0; i < len(b); k, i = k+2, i+4 {
-			shown[k], shown[k+1] = min(b[i], b[i+1]), max(b[i+2], b[i+3])
-		}
-	} else {
-		copy(shown, b)
-	}
+	copy(shown, b)
 	for k := range idle {
 		idle[k] = quadIdle
 	}

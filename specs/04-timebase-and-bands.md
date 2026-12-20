@@ -229,8 +229,14 @@ match the two-channel record's within 2%. With a 3.3 V square at 0.5, 1 and 2 V/
 range) the ratio was 0.99–1.00, the merged levels within 1% of the two-channel record's, and the
 cores' residual pattern at most 1.2 codes. The frame's filter note states the corrections in use.
 
-An envelope read of a mode record takes each bucket's extremes over both paths' samples, in time
-order. The channel that is off reads mid-scale.
+An envelope read of a mode record (the peak-detect readout from about 2 µs/div) corrects each
+path's bucket extremes first: its minima lose that path's lowest converter offset and its maxima the
+highest, as a two-channel envelope's, and the other path's are matched to the shown channel's own
+path with the gain ratio and offset above. The shown trace then takes the lower minimum and the
+higher maximum, in time order. Uncorrected, the paths' offsets moved the levels up to 0.28 V at
+1 V/div; corrected, one channel reads the two-channel levels within two codes from 2 µs/div to
+100 µs/div on the bench. The channel that is off reads mid-scale. Until a full-rate window has
+measured the gain ratio, it is taken as 1.0 (the bench unit measured 0.99 to 1.005).
 
 ---
 

@@ -177,8 +177,64 @@ func TestQuadFrameWriter(t *testing.T) {
 	if _, err := w.Write([]byte{10, 12, 200, 190, 30, 20, 90, 95}); err != nil || w.N != 4 {
 		t.Fatal(err, w.N)
 	}
-	if got := f.Codes8(0); got[0] != 10 || got[1] != 200 || got[2] != 20 || got[3] != 95 {
-		t.Fatalf("envelope %v, want 10 200 20 95", got)
+	if p0, p1 := f.Codes8(0), f.Codes8(1); p0[0] != 10 || p0[1] != 200 || p0[2] != 30 || p0[3] != 90 ||
+		p1[0] != 12 || p1[1] != 190 || p1[2] != 20 || p1[3] != 95 {
+		t.Fatalf("envelope paths %v %v, want 10 200 30 90 and 12 190 20 95", p0, p1)
+	}
+}
+
+// An envelope of the one-channel mode reads the signal's own extremes:
+// each path's minima lose its lowest converter offset and maxima its
+// highest, the other path is matched to the shown channel's own (gain ratio
+// and offset), and the shown trace takes the lower minimum and the higher
+// maximum; the idle trace reads mid-scale. On either channel.
+// TRLC-LINKS: REQ-SDS-293, REQ-SDS-016
+func TestQuadEnvelopeMerge(t *testing.T) {
+	const top, base = 200.0, 48.0
+	for _, ch := range []int{0, 1} {
+		b, _ := quadBoard(ch)
+		cal := &InterleaveCalibration{Vdiv: [2]float64{2, 2}, Offset: [2][5]float64{{3, -6, -7, 5, 5}, {-2, -1, 0, 1, 2}}}
+		b.SetInterleaveCalibration(cal)
+		b.cond.quad = quadEstimator{ratio: 1.25, ratioKnown: true, ready: true}
+		// a path's reading of level x: its own channel's path reads x, the
+		// other path 128 + (x-128) times the ratio (CH2 path over CH1
+		// path) plus the offset
+		read := func(path int, x float64) float64 {
+			if path == ch {
+				return x
+			}
+			if ch == 0 {
+				return 128 + (x-128)*1.25
+			}
+			return 128 + (x-128)/1.25
+		}
+		var payload []byte
+		for range 4 {
+			lo := [2]float64{read(0, base) - 7, read(1, base) - 2}
+			hi := [2]float64{read(0, top) + 5, read(1, top) + 2}
+			payload = append(payload, uint8(math.Round(lo[0])), uint8(math.Round(lo[1])), uint8(math.Round(hi[0])), uint8(math.Round(hi[1])))
+		}
+		f := quadFrame(8)
+		w := FrameWriter{F: f, M: sramcapture.Metadata{Quad: true, SamplesPerWord: 4}, Ch: ch, Envelope: true}
+		if _, err := w.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		b.mergeQuadEnvelope(ch, f)
+		q := f.Precision(ch)
+		for k := 0; k < 8; k += 2 {
+			lo, hi := min(q[k], q[k+1]), max(q[k], q[k+1])
+			if math.Abs(float64(lo)/256-base) > 0.7 || math.Abs(float64(hi)/256-top) > 0.7 {
+				t.Fatalf("C%d pair %d: %.2f..%.2f, want %g..%g", ch+1, k/2, float64(lo)/256, float64(hi)/256, base, top)
+			}
+			// the codes within one of the levels: the test's own payload is
+			// rounded to whole codes before the 1.25 gain
+			if c := f.Codes8(ch); math.Abs(float64(min(c[k], c[k+1]))-base) > 1 || math.Abs(float64(max(c[k], c[k+1]))-top) > 1 {
+				t.Fatalf("C%d pair %d codes %d %d", ch+1, k/2, c[k], c[k+1])
+			}
+			if f.Codes8(1 - ch)[k] != quadIdle {
+				t.Fatalf("C%d: idle trace %d", ch+1, f.Codes8(1 - ch)[k])
+			}
+		}
 	}
 }
 
