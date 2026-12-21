@@ -32,6 +32,7 @@ import (
 	"github.com/labeth/open-sds1000-board/cal"
 	"github.com/labeth/open-sds1000-board/lcd"
 	"github.com/labeth/open-sds1000-board/settings"
+	"github.com/labeth/open-sds1000-board/usercal"
 	scope "github.com/labeth/open-sds1000cml/app"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
@@ -113,6 +114,7 @@ type composition struct {
 	acq     *acq.Board
 	streams *streams.DecodedStreams // the board's own stream sessions
 	fe      *analog.FrontEnd        // nil without SPI to the front end
+	userCal *usercal.Service        // the user calibration's routes; nil without fe
 	afe     *modelAnalog            // fe as the controllers drive it; nil with fe
 	codes   *board.ModelCodes       // the DAC codes the controllers chose, beside the model
 	levels  *board.Levels
@@ -204,6 +206,9 @@ func newBoard(ctx context.Context) (*composition, bool) {
 		c.codes.SetOffsetDAC(ch, code)
 		acqBoard.StageOffsetDAC(ch, code)
 	})
+	if c.fe != nil {
+		c.userCal = startUserCal(c.fe, otaDir)
+	}
 	if c.fe != nil {
 		for ch := range 2 {
 			if err := c.fe.SetVdiv(ch, 8); err != nil {
@@ -396,6 +401,9 @@ func (c *composition) ui(env *scopeapp.Env) (*panel.Controller, error) {
 		return saveHardcopy(uDisk, env.ScreenPNG())
 	})
 	c.pc = pc
+	if c.userCal != nil {
+		c.userCal.Busy = pc.SetBusy // a calibration's progress bar over the plot
+	}
 	logf("panel controller up (fpga_key fd=%d)", c.keyFD)
 	return pc, nil
 }
@@ -438,6 +446,11 @@ func (c *composition) web(env *scopeapp.Env) (webserver.Scope, error) {
 	eng := env.HALScope.Engine()
 	we := &webEngine{scopeSource: scopeSource{eng, env.Frames}, board: c.acq, quiet: c.quiet, ledLag: &c.ledLag, lcdFrames: &c.lcdFrames, mask: env.Mask}
 	opts := []webscope.Option{webscope.WithBoard(c.acq)}
+	if c.userCal != nil {
+		for _, r := range c.userCal.Routes() {
+			opts = append(opts, webscope.WithRoutes(webserver.Route{Pattern: r.Pattern, Feature: "user_cal", Handler: r.Handler}))
+		}
+	}
 	if st, ok := eng.(webscope.FPGAStacker); ok {
 		opts = append(opts, webscope.WithStacker(st))
 	}
@@ -517,6 +530,7 @@ func startFrontEnd(calTab *cal.Table, stage func(ch int, code uint16)) *analog.F
 	if t, err := analog.DefaultZeroTrim(); err != nil {
 		logf("zero trim: built-in default rejected: %v", err)
 	} else {
+		builtinZero = t
 		fe.SetZeroTrim(t)
 	}
 	fe.OnOffset(stage) // offset re-anchors to each detent's cal zero
@@ -552,4 +566,43 @@ func attachProfile(b *acq.Board) {
 		return
 	}
 	b.SetProfile(prof)
+}
+
+// builtinZero is the built-in open-input zero trim (analog.DefaultZeroTrim),
+// which a user calibration's zeros replace step by step.
+var builtinZero *analog.ZeroTrim
+
+// startUserCal applies this scope's user calibration in otaDir over the factory
+// calibration (spec 10 §1.2), logging what it holds, and returns the
+// service behind /api/usercal. A faulty file is logged and not applied.
+// TRLC-LINKS: REQ-SDS-294
+func startUserCal(fe *analog.FrontEnd, otaDir string) *usercal.Service {
+	path := filepath.Join(otaDir, analog.UserCalFile("cml"))
+	u, err := analog.LoadUserCal(path)
+	if err != nil {
+		logf("user calibration: %v; the factory calibration alone applies", err)
+		u = nil
+	}
+	apply := func(u *analog.UserCal) {
+		fe.SetUserCal(u, builtinZero, filepath.Base(path))
+		logf("user calibration: %s", describeUserCal(u, filepath.Base(path)))
+	}
+	apply(u)
+	return &usercal.Service{Path: path, Front: fe, Scope: usercal.HTTPScope{Base: "http://127.0.0.1:8080"}, Apply: apply}
+}
+
+// describeUserCal is what u applies, for the log.
+// TRLC-LINKS: REQ-SDS-294
+func describeUserCal(u *analog.UserCal, file string) string {
+	if u == nil {
+		return "none (the factory calibration and the built-in zero trim)"
+	}
+	z, g := 0, 0
+	if u.Zero != nil {
+		z = len(u.Zero.VdivV)
+	}
+	if u.Gain != nil {
+		g = len(u.Gain.VdivV)
+	}
+	return fmt.Sprintf("%s: zeros at %d V/div steps, gain factors at %d", file, z, g)
 }

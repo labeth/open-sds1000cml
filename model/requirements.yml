@@ -3838,3 +3838,24 @@ requirements:
     ever; the host splits each window into the paths' halves, applies their interleave calibration, matches the other
     path's gain, offset and timing to the shown channel's own path and merges them (spec 04 section 4.1).
     Board.SetOneChannelMode turns the mode off.
+- id: REQ-SDS-294
+  title: User calibration
+  text: The instrument shall apply the user calibration on its stick over the factory calibration at start, report
+    it in its calibration source and serve /api/usercal to read, replace, remove and measure it.
+  status: implemented
+  realizes:
+  - CAP-SDS-ANALOG-FRONT-END
+  category: functional
+  sourceRefs:
+  - CODE-APP-INTERNAL-APP-RUN-GO
+  - CODE-APP-INTERNAL-WEBSCOPE-SCOPE-GO
+  appliesTo:
+  - board::FU-BRD-ANALOG
+  - FU-APP-ANALOG
+  notes: The file, its checks and the procedures are the board library's (REQ-BRD-015); this scope loads it after the
+    factory file and the built-in zero trim and adds the routes to its web server.
+  verificationMethods:
+  - test
+  verificationCriteria: the board library's tests; the bench check reads the routes, sees the calibration source name
+    user-cal-cml.json, moves a channel's readings by a zero and a gain put through the route and back on removal, and has
+    the zero measurement refuse with signals on the inputs.

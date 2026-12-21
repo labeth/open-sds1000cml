@@ -337,6 +337,7 @@ publications:
   - REQ-SDS-291
   - REQ-SDS-292
   - REQ-SDS-293
+  - REQ-SDS-294
   behavior:
   - STATE-DECODED-CAPTURING
   - STATE-DECODED-RETAINED

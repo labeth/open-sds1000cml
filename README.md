@@ -132,7 +132,12 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   an 8 KiB min/max envelope instead of the 2 MiB record, while the full record stays in the SRAM for
   STOP, SINGLE and detailed review.
 * **Calibrated five-way interleaving.** Each channel runs five 100 MS/s converters in turn. Per-core
-  correction removes the interleave pattern (the comb drops from 11 codes to 0.15).
+  correction removes the interleave pattern (the comb drops from 11 codes to 0.15). The scope measures
+  each core's offset and gain from its own records, so it fits any unit, not only the one it was
+  developed on.
+* **Your own calibration on top of the factory's.** `user-cal-cml.json` on the stick holds a unit's
+  own zeros and gain factors per V/div step; the scope can measure them itself
+  (`/api/usercal`, spec 10 §10). The factory file is never written.
 * **Converters checked.** About one FPGA load in a hundred leaves some converters not converting,
   which would put a fake pattern at a fifth of the sample rate under every capture. The scope restarts
   the converters' encode clocks after every load and reads the ten cores; it reads them again

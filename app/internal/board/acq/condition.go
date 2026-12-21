@@ -123,8 +123,14 @@ func (b *Board) conditionMain(m sramcapture.Metadata, bucket uint32, f *sample.F
 	if !full {
 		f.Traces[0].Precision, f.Traces[1].Precision = nil, nil
 	}
-	if b.cond.observe != nil && bucket == 0 && m.Decimation <= 1 && m.FractionBits == 0 && m.SamplesPerWord == 2 {
-		c.observe(f.Codes8(0)[:n], f.Codes8(1)[:n])
+	if bucket == 0 && m.Decimation <= 1 && m.FractionBits == 0 && m.SamplesPerWord == 2 {
+		if b.cond.observe != nil {
+			c.observe(f.Codes8(0)[:n], f.Codes8(1)[:n])
+		}
+		// the raw codes, before the calibration corrects them in place
+		if c.cal != nil && m.Interleaved && c.cal.Observe(f.Codes8(0)[:n], f.Codes8(1)[:n]) {
+			b.logCoreSpread()
+		}
 	}
 	caps := b.trig.caps
 	if full && bucket == 0 && (caps.BoxDecim || c.armedPick) && m.Decimation > 1 {

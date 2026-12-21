@@ -14,8 +14,8 @@
 >   8 % from the measured fit `31437 − 911·V` (§7.5) is not taken.
 > - **Serial number**: `*IDN?` and the identity.
 >
-> Not applied: the **ADC lane offsets** (the app measures the cores' offsets live from its own
-> records, and the factory FPGA's ten lanes do not map onto the open FPGA's cores), the **EXT
+> Not applied: the **ADC lane offsets** (the app measures the cores' offsets and gains live from
+> its own records (spec 03), and the factory FPGA's ten lanes do not map onto the open FPGA's cores), the **EXT
 > trigger** calibration (no external trigger source is offered), the **pipeline delay and
 > horizontal tables** (the factory app measures them for its own FPGA, whose ID the file records,
 > and the open FPGA has its own pipeline) and the **bandwidth-option code** (its derivation is not
@@ -651,3 +651,58 @@ V/div detent. The driven ladder has 11 detents:
   code (§3.1) are not named.
 - **Trigger-level code map off 1 V/2 V-div** (§7.5): only the 1 V/2 V-div fit is
   pinned; the per-detent map that rides the full cal ladder is not tabulated.
+
+## 10. User calibration
+
+The user calibration (`analog.UserCal` and the `usercal` package in open-sds1000-board) is a
+unit's own correction on top of the factory file, which stays untouched. It is `user-cal-cml.json`
+(each scope's firmware its own: the SDS1000CML+'s `user-cal-cml.json`, the SDS1000DL+'s
+`user-cal-dl.json`, so the two run on one unit, each at its own converter clock, never share one),
+beside `scope-settings.json` in the stick's `ota/` directory, read at start after the factory file
+and the built-in zero trim. It holds two optional tables, each by V/div step:
+
+```json
+{
+  "comment": "measured 2026-12-21, inputs shorted; points from a metered supply",
+  "zero": {"vdiv_v": [1, 2], "c1_v": [0.0951, 0.18], "c2_v": [0.0843, 0.16]},
+  "gain": {"vdiv_v": [0.5], "c1": [1.012], "c2": [0.995]}
+}
+```
+
+- **zero**: the input-referred volts an input shorted to ground (the probe's tip on its ground clip) sits at with offset 0 V and no trim. It is the
+  zero trim's meaning, so a step named here replaces the built-in trim at that step, for both
+  channels. Steps the file does not name keep the built-in trim.
+- **gain**: a factor multiplying the file's digital gain trim on the analog range the step runs
+  (2 and 5 mV/div share the 10 mV range's). Ranges the file does not name keep the factory trim.
+- **offset_scale**: each channel's offset-DAC slope at a step, relative to the built-in one (100
+  codes/V on the attenuated steps, 4800 on the sensitive ones, where the reference unit measured
+  4350–5340 across the steps). It is kept at the factory gain: a gain factor at the step divides it.
+  On the reference unit at 0.1 V/div an offset of 3 divisions put the trace about 8 codes off.
+- **points**: the known voltages measured, as evidence: channel, step, true volts, what the factory
+  calibration read and a comment. A step's gain factor is the fit through its points. Steps are not
+  interpolated: each is its own analog range.
+
+A file with any fault is refused whole and the factory calibration alone applies (logged):
+
+- a step off the ladder;
+- a zero beyond the range's offset reach;
+- a gain factor outside 0.8–1.25 (a 10x probe left at 1x, or the wrong range, gives 10, 2 or 2.5);
+- lists of different lengths.
+
+The calibration source (`/api/status` `cal_source`) reads `file + user-cal-cml.json` while a user
+calibration applies.
+
+The web server carries it:
+
+| Route | Does |
+|---|---|
+| `GET /api/usercal` | the user calibration in force (`null` without one) |
+| `PUT /api/usercal` | a new one: checked, saved and applied |
+| `DELETE /api/usercal` | removes it: the factory calibration alone |
+| `POST /api/usercal/zero` | measures both channels' zeros at every step with **both inputs shorted to ground** (each probe's tip on its ground clip; an open input floats away on its bias current: on the reference unit 0.1–0.2 mV, 1–3 codes at 2 mV/div): DC, 1x, the offset dithered through 32 values evenly across ±1 ADC code, two records at each. An input with little noise sits on one code, which no number of records averages below; with each reading's applied offset taken off, the dither resolves it to a fraction of a code. An input reading further than half a division from 0 V or spreading more than 2 codes is not shorted: it stops, changing nothing. A reading within twice its standard error of 0 V keeps the trim in use; the others set the trim in use plus the reading. At each step it first reads with the offset at +3 and −3 divisions (16 dither points each): half their difference is how far an offset of 3 divisions misses, and the step's offset scale corrects the slope (kept within twice its error). The zero trim's DAC excursion goes through the slope, so the trim in use is divided by the new scale before the reading is added. A record whose codes spread more than 2.5 is read again, up to three times: on the reference unit about one record in a few hundred left without its converter-core correction. The settings are restored after. It takes about 16 minutes. |
+| `GET /api/usercal/progress` | the procedure running: the event it is at and the share of its events done; after it, its result table |
+| `POST /api/usercal/point?ch=1&volts=1.532&comment=AA+cell` | gain points from a DC voltage the user knows (a battery or a supply read on a meter, a reference): `ch` 1, 2 or `both` (the same source on both inputs). It is measured at every step where it lands 1.5 to 3.8 divisions from 0 V with the offset at 0 (a 1.5 V cell: 0.5 and 1 V/div), dithered as the zeros are; each step adds a point with what the factory calibration read, and its factor is the least-squares fit through all its points, so each voltage adds to the calibration. A reading spreading more than 3 codes (not steady DC) or 0.8 to 1.25 off the voltage stops it, changing nothing. Measure the zeros first. |
+
+The procedures drive the scope through its own web API (the settings rows and `/api/record.bin`),
+as a script would. On the reference unit a zero 0.5 V higher moved the readings down 0.509 V and
+0.498 V, and a gain factor of 1.05 scaled a square's swing by 1.050.

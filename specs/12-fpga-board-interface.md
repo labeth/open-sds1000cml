@@ -115,6 +115,18 @@ Within each 10 ns period the ten samples are taken in this order (sample instant
 CH1 samples fall on even nanoseconds and CH2 on odd ones, so CH2 is offset +1 ns from CH1. Per-core
 offset, gain and aperture skew are not matched on the board.
 
+The app corrects each core's offset and gain from its own records (`acq/interleave_live.go`). In
+10-sample windows where the signal holds still, each of the five phases' mean less the window's
+gives that phase's offset, and its change with the window's level gives its gain difference; the
+fit runs once the windows cover at least 32 codes. Which core a record's first sample is varies from
+record to record; the phase pattern is matched against the measured cores (the fingerprint), and a
+unit whose cores are not yet measured takes its first frame from a record whose pattern stands above
+1 code RMS. A record missing a ready estimate by more than 2 codes RMS is not taken. On the reference
+unit it found C1's cores 11.15 codes apart and their gains 1.1 % apart (C2 3.93 codes, 1.23 %), the
+values of the fixed table it replaces on that unit; at the high level of a 3.3 V square the cores'
+rounded-code spread fell from 1.65 to 0.71 codes on C1 and from 1.23 to 0.82 on C2. The traces are
+drawn from the corrected samples' fractions of a code (open-dso-core renders the precision words).
+
 ### 4.3 Data lanes
 
 The converters drive **80 data lanes** continuously, eight per core. There is no output enable.

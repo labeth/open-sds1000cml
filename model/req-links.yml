@@ -248,3 +248,10 @@ reqLinks:
   status: claimed
   rationale: The relay routing the mode needs is open-sds1000-board's (REQ-BRD-014); this scope plans the mode and
     merges the samples.
+- id: LNK-SDS-294-BRD
+  parent: REQ-SDS-294
+  child: board::CAP-BRD-CALIBRATION
+  pinned:
+    version: v0.1.0
+  status: claimed
+  rationale: The user calibration's file, checks and procedures are open-sds1000-board's (REQ-BRD-015); this scope loads it and serves its routes.

@@ -29,6 +29,12 @@ type InterleaveCalibration struct {
 	TimingVdiv   [2]float64    `json:"timing_vdiv,omitempty"`
 	table        [2][2][5][256]uint16
 	tableReady   bool
+	// slope is the live estimate's per-core gain correction about code 128
+	// (codes a code, summing to 0 over a channel's cores).
+	slope [2][5]float64
+	// live measures the offsets and gains from the records
+	// (interleave_live.go); nil: the fixed table alone.
+	live *liveEstimator
 }
 
 // TRLC-LINKS: REQ-SDS-016
@@ -104,8 +110,37 @@ func (c *InterleaveCalibration) Apply(a, b []uint8, q1, q2 []uint16, scale [2]fl
 	if c == nil || len(a) < 2000 || len(a) != len(b) || len(q1) != len(a) || len(q2) != len(a) {
 		return false
 	}
+	rotation, found := c.rotation(a, b)
+	if !found {
+		return false
+	}
+	c.buildTables()
+	for ch, x := range [][]uint8{a, b} {
+		q := q1
+		if ch == 1 {
+			q = q2
+		}
+		mode := 0
+		if c.GainVdiv[ch] > 0 && scale[ch] == c.GainVdiv[ch] {
+			mode = 1
+		}
+		correctPhases(x, q[:len(x)], &c.table[ch][mode], rotation%5)
+		if c.TimingVdiv[ch] > 0 && scale[ch] == c.TimingVdiv[ch] && sampleS == 2e-9 {
+			correctAperture(q, x, c.TimingNs[ch], rotation)
+		}
+	}
+
+	return true
+}
+
+// rotation is record (a, b)'s converter rotation: the cyclic shift that
+// matches its phase means to the table's offsets, from whichever channel
+// matches best; false when none matches clearly.
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) rotation(a, b []uint8) (int, bool) {
 	var means [2][5]float64
 	var usable [2]bool
+	var level [2]float64
 	for ch, x := range [][]uint8{a, b} {
 		sums, count := phaseSums(x)
 		usable[ch] = true
@@ -121,18 +156,21 @@ func (c *InterleaveCalibration) Apply(a, b []uint8, q1, q2 []uint16, scale [2]fl
 		for i := range 5 {
 			means[ch][i] -= avg
 		}
+		level[ch] = avg
 	}
 	rotation, found := 0, false
 	bestFit := math.Inf(1)
+	standout, standoutRatio := 0, math.Inf(1) // the clearest rotation that fails the strict match
 	for ch := range 2 {
 		if !usable[ch] {
 			continue
 		}
+		want := c.patternAt(ch, level[ch])
 		best, second, r0 := math.Inf(1), math.Inf(1), 0
 		for r := range 5 {
 			score := 0.0
 			for i := range 5 {
-				d := means[ch][i] - c.Offset[ch][(i+r)%5]
+				d := means[ch][i] - want[(i+r)%5]
 				score += d * d / 5
 			}
 			if score < best {
@@ -144,16 +182,54 @@ func (c *InterleaveCalibration) Apply(a, b []uint8, q1, q2 []uint16, scale [2]fl
 		if best <= .5 && second-best >= 1 && best < bestFit {
 			rotation, found, bestFit = r0, true, best
 		}
+		if second >= rotationClearSecond && best*rotationClearRatio <= second && best/second < standoutRatio {
+			standout, standoutRatio = r0, best/second
+		}
 	}
-	if !found {
-		return false
+	if !found && !math.IsInf(standoutRatio, 1) {
+		// the offsets in use miss this level (a gain fit gone wrong far
+		// from mid-scale) but one rotation still stands well clear of the
+		// others: correct with it, and the live estimate relearns here
+		return standout, true
 	}
+	return rotation, found
+}
+
+// A rotation that misses the strict match is still used when its score is
+// at most 1/rotationClearRatio of the next one's and that one's at least
+// rotationClearSecond codes²: a frame no other rotation comes near.
+const (
+	rotationClearRatio  = 8
+	rotationClearSecond = 4
+)
+
+// patternAt is the cores' offsets of channel ch a record at mean code level
+// shows, about their mean: each core's offset at mid-scale and its gain
+// difference's share at that level (a 1 % gain difference is about a
+// code at a 3.3 V level on 1 V/div, enough to miss a mid-scale pattern).
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) patternAt(ch int, level float64) (p [5]float64) {
+	avg := 0.0
+	for k := range 5 {
+		p[k] = c.Offset[ch][k] + c.slope[ch][k]*(level-128)
+		avg += p[k] / 5
+	}
+	for k := range 5 {
+		p[k] -= avg
+	}
+	return p
+}
+
+// buildTables readies the per-core correction tables from the offsets (and
+// gains); a live estimate clears tableReady when it moves.
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) buildTables() {
 	if !c.tableReady {
 		for ch := range 2 {
 			for mode := range 2 {
 				for phase := range 5 {
 					for v := range 256 {
-						corrected := float64(v) - c.Offset[ch][phase]
+						corrected := float64(v) - c.Offset[ch][phase] - c.slope[ch][phase]*(float64(v)-128)
 						if mode == 1 && c.GainVdiv[ch] > 0 {
 							corrected = 128 + (corrected-128-c.GainOffset[ch][phase])/c.Gain[ch][phase]
 						}
@@ -174,22 +250,6 @@ func (c *InterleaveCalibration) Apply(a, b []uint8, q1, q2 []uint16, scale [2]fl
 		}
 		c.tableReady = true
 	}
-	for ch, x := range [][]uint8{a, b} {
-		q := q1
-		if ch == 1 {
-			q = q2
-		}
-		mode := 0
-		if c.GainVdiv[ch] > 0 && scale[ch] == c.GainVdiv[ch] {
-			mode = 1
-		}
-		correctPhases(x, q[:len(x)], &c.table[ch][mode], rotation%5)
-		if c.TimingVdiv[ch] > 0 && scale[ch] == c.TimingVdiv[ch] && sampleS == 2e-9 {
-			correctAperture(q, x, c.TimingNs[ch], rotation)
-		}
-	}
-
-	return true
 }
 
 // phaseSums is each converter phase's sum and count of unclipped codes in
@@ -313,10 +373,16 @@ func (c *InterleaveCalibration) HasTiming(scale [2]float64, sampleS float64) boo
 //go:embed interleave_default.json
 var defaultInterleave []byte
 
-// DefaultInterleaveCalibration returns the built-in offset calibration.
+// DefaultInterleaveCalibration returns the built-in offset calibration,
+// measuring its offsets and gains live from the records (interleave_live.go):
+// the table is one unit's, and the frame and correction until then.
 // TRLC-LINKS: REQ-SDS-016
 func DefaultInterleaveCalibration() (*InterleaveCalibration, error) {
-	return parseInterleaveCalibration(defaultInterleave)
+	c, err := parseInterleaveCalibration(defaultInterleave)
+	if err != nil {
+		return nil, err
+	}
+	return LiveInterleaveCalibration(c), nil
 }
 
 // DebiasEnvelope removes the converter offsets from peak-detect extremes.

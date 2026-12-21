@@ -166,7 +166,15 @@ type Option func(*options)
 // sources.
 type options struct {
 	scopeweb.Config
-	stack fpgaStackSource // the stacking session's source; nil: the engine's
+	stack  fpgaStackSource   // the stacking session's source; nil: the engine's
+	routes []webserver.Route // the application's own routes beside the scope's
+}
+
+// WithRoutes adds the application's own routes (the user calibration's)
+// to the scope's.
+// TRLC-LINKS: REQ-SDS-161, REQ-SDS-294
+func WithRoutes(r ...webserver.Route) Option {
+	return func(o *options) { o.routes = append(o.routes, r...) }
 }
 
 // WithBoard makes the board's HAL the source of the capabilities document
@@ -291,7 +299,7 @@ func New(sc Engine, fe Analog, lv Levels, panel Panel, screen func() []byte, opt
 	if b, ok := cfg.Board.(panelScanner); ok {
 		ps = b
 	}
-	ext := s.extensions(ps, cfg.Board, o.stack)
+	ext := append(s.extensions(ps, cfg.Board, o.stack), extensionsOf(o.routes)...)
 	if h, ok := cfg.Board.(extensionHolder); ok {
 		h.SetExtensions(ext)
 	} else {
