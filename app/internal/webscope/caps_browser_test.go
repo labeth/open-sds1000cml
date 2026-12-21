@@ -108,9 +108,12 @@ func TestCapsBrowserSamePage(t *testing.T) {
 		}
 		return out
 	}
+	// The mask step ends on "mask built" or "failed": with the frames moving
+	// on, one page can build (and post) its mask where the other fails, so
+	// the mask's post is no difference the caps make.
 	var extra []string
 	for _, q := range reqs(served) {
-		if !slices.Contains(reqs(plain), q) {
+		if !slices.Contains(reqs(plain), q) && q != "POST /api/mask" {
 			extra = append(extra, q)
 		}
 	}
