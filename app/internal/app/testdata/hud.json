@@ -217,6 +217,7 @@
       0.65
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -227,15 +228,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -246,6 +269,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -503,6 +527,7 @@
       75.50000000000001
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -513,15 +538,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -532,6 +579,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -789,6 +837,7 @@
       0.65
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -799,15 +848,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -818,6 +889,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -1075,6 +1147,7 @@
       75.50000000000001
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -1085,15 +1158,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -1104,6 +1199,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -1361,6 +1457,7 @@
       0.65
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -1371,15 +1468,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -1390,6 +1509,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -1647,6 +1767,7 @@
       75.50000000000001
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -1657,15 +1778,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -1676,6 +1819,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -1933,6 +2077,7 @@
       75.50000000000001
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -1943,15 +2088,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -1962,6 +2129,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },
@@ -2219,6 +2387,7 @@
       75.50000000000001
     ],
     "URL": "",
+    "Counter": "",
     "UI": {
       "WS": 0,
       "Layout": {
@@ -2229,15 +2398,37 @@
         "HideMeas": false,
         "HideViewCaptions": false,
         "Sheet": false,
+        "Shell": true,
         "Touch": false
       },
       "Rail": true,
       "RailNote": null,
       "Notice": "",
+      "Progress": 0,
+      "HasProgress": false,
       "Keys": null,
       "Sheet": null,
       "Picker": null,
       "Scope": {
+        "Title": "SCOPE",
+        "Caption": "",
+        "CapCol": 0,
+        "Right": "",
+        "Tool": [
+          {
+            "Key": "Adjust",
+            "Job": "nothing to tune"
+          },
+          {
+            "Key": "Position",
+            "Job": "trigger position"
+          },
+          {
+            "Key": "push",
+            "Job": "centre"
+          }
+        ],
+        "Again": "F1 again: X-Y",
         "AdjustTag": "",
         "Hot": false
       },
@@ -2248,6 +2439,7 @@
       "Meas": null,
       "Cmp": null,
       "Sound": null,
+      "Confirm": null,
       "Bar": null,
       "Box": null
     },

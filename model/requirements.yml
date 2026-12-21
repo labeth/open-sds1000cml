@@ -2586,8 +2586,9 @@ requirements:
   text: The instrument shall switch between the SCOPE, BUS, SPECTRUM, MEASURE and COMPARE workspaces with F1-F5
     while no settings sheet is open, show them as a pictogram rail at most 30 px wide at the right edge of the
     LCD with the active one highlighted, and show the active workspace's next view when its key is pressed
-    again.
-  status: implemented
+    again, except that F5 pressed again in COMPARE opens the master review of REQ-SDS-218 and changes no view,
+    and a key held down counts as one press, its auto-repeat ignored.
+  status: approved
   realizes:
   - CAP-SDS-FRONT-PANEL
   category: functional
@@ -2596,8 +2597,10 @@ requirements:
   - board::FU-BRD-LCD
   verificationMethods:
   - test
-  verificationCriteria: Panel state-machine tests and LCD goldens of every workspace; on the device, captures of each
-    workspace after F1-F5.
+  verificationCriteria: Panel state-machine tests and LCD goldens of every workspace; a held F1-F5 with auto-repeat
+    events advances one view; F5 again in COMPARE opens the review and writes nothing; on the device, captures of
+    each workspace after F1-F5.
+  notes: Amended with core::REQ-DSO-211 for the CML+ and DL+ GUI design (core ADR-GUI-CML-DL-DESIGN).
 - id: REQ-SDS-212
   title: Full-screen settings sheets
   text: The instrument shall open a full-screen settings sheet on Menu On/Off or a menu key, with tabs that
@@ -2633,12 +2636,14 @@ requirements:
   verificationCriteria: Panel input tests per workspace.
 - id: REQ-SDS-214
   title: BUS workspace
-  text: The instrument shall auto-detect the bus and turn decoding on when the BUS workspace is entered with
-    decoding off, list complete packets with their bytes as hex and as a separate left-aligned string column in
-    fixed columns that hold still while the same messages repeat, default the decode strip to hex, let the user
-    select packets and pick bytes to trigger on, and cycle the packets, an eye diagram and a decoded stream when F2
-    is pressed again.
-  status: implemented
+  text: The instrument shall issue no bus detection when the BUS workspace is entered, whether decoding is on or
+    off, offer in BUS an explicit Auto-detect action that warns before it runs that it may change the timebase,
+    beside a manual route to the protocol, channel roles, rate and framing, restore the timebase and name the manual
+    route when a detection finds no bus, keep BUS's dedicated AUTO (REQ-SDS-223), list complete packets with their
+    bytes as hex and as a separate left-aligned string column in fixed columns that hold still while the same
+    messages repeat, default the decode strip to hex, let the user select packets and pick bytes to trigger on,
+    and cycle the packets, an eye diagram and a decoded stream when F2 is pressed again.
+  status: approved
   realizes:
   - CAP-SDS-PROTOCOL-DECODE
   category: functional
@@ -2648,9 +2653,12 @@ requirements:
   - FU-APP-WEB
   verificationMethods:
   - test
-  verificationCriteria: Unit tests of packet grouping and list stability; on the device, the FPGA UART, SPI and I2C
-    sources decoded on entry.
-  notes: The search reads a decimated record first and keeps a bus whose shortest feature spans 8 of its samples,
+  verificationCriteria: Unit tests of packet grouping and list stability; panel and browser tests enter BUS with
+    decoding off and on and see no detection request and the timebase unchanged, see the Auto-detect warning before
+    its search, and see a failed search restore the timebase and name the manual route; on the device, the FPGA UART,
+    SPI and I2C sources decoded after Auto-detect and after manual setup.
+  notes: Amended with core::REQ-DSO-214 for the CML+ and DL+ GUI design (core ADR-GUI-CML-DL-DESIGN); entry used to
+    detect when decoding was off, which could step the timebase. The search reads a decimated record first and keeps a bus whose shortest feature spans 8 of its samples,
     else a full-rate record; each lease ends with its phase. A reading of one byte, a UART with a fifth of its bytes
     misframed or an I2C clock faster than 5 MHz is no bus, and a SENT reading of one distinct CRC-valid frame weighs
     less than a clean UART at a standard rate.
@@ -2706,10 +2714,12 @@ requirements:
 - id: REQ-SDS-218
   title: COMPARE workspace and stacked master
   text: The instrument shall compare the live trace against references, the mask and math with a live difference
-    readout, average N captures of a repeating signal into a master when F5 is pressed again in COMPARE, store
-    it as REF A, build the mask from it, restore the previous acquisition so live captures are tested raw, and
-    refuse a master from a signal that does not repeat, saying how to fix the trigger.
-  status: implemented
+    readout, open a master review naming REF A and the mask test it replaces when F5 or Alt+5 is pressed again in
+    COMPARE, and only on a separate Start activation made after that key is released (a held key and its auto-repeat
+    ignored) average N captures of a repeating signal into a master, store it as REF A, build the mask from it and
+    restore the previous acquisition so live captures are tested raw, return from the review on Cancel without writing
+    a reference or mask, and refuse a master from a signal that does not repeat, saying how to fix the trigger.
+  status: approved
   realizes:
   - CAP-SDS-COMPARE
   category: functional
@@ -2719,8 +2729,11 @@ requirements:
   - FU-APP-WEB
   verificationMethods:
   - test
-  verificationCriteria: Master-stacking tests with a repeating and a free-running source; device mask test on the
-    FPGA square wave.
+  verificationCriteria: Master-stacking tests with a repeating and a free-running source; panel and browser tests
+    repeat F5 and Alt+5 (held, auto-repeated and pressed twice) and see the review with zero reference or mask writes,
+    Cancel with zero writes, and Start stack only after a release; device mask test on the FPGA square wave.
+  notes: Amended with core::REQ-DSO-218 for the CML+ and DL+ GUI design (core ADR-GUI-CML-DL-DESIGN); a repeated F5
+    used to start the master at once.
 - id: REQ-SDS-219
   title: Web task workspaces
   text: The instrument shall offer in its web app the same five workspaces with keyboard switching, a fixed

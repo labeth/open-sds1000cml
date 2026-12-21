@@ -157,8 +157,8 @@ behavior:
       REQ-SDS-211, REQ-SDS-212, REQ-SDS-217.'
   - id: EVT-PANEL-BTNF5
     name: F5 press
-    description: 'Panel input at matrix 0x67:5. No menu open: the COMPARE workspace (again: stack a master, or cancel
-      the one stacking). In a sheet or the byte picker: the choice written beside it; in the match editor: cancel.
+    description: 'Panel input at matrix 0x67:5. No menu open: the COMPARE workspace (again: the master review, whose
+      separate Start stacks a master and whose Cancel writes nothing, or cancel the one stacking). In a sheet or the byte picker: the choice written beside it; in the match editor: cancel.
       Source: app/internal/panel/ws_input.go; REQ-SDS-211, REQ-SDS-212, REQ-SDS-218.'
   - id: EVT-PANEL-BTNPRINT
     name: PRINT / Hardcopy press
