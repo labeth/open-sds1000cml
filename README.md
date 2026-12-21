@@ -136,8 +136,9 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   each core's offset and gain from its own records, so it fits any unit, not only the one it was
   developed on.
 * **Your own calibration on top of the factory's.** `user-cal-cml.json` on the stick holds a unit's
-  own zeros and gain factors per V/div step; the scope can measure them itself
-  (`/api/usercal`, spec 10 §10). The factory file is never written.
+  own zeros, offset slopes and gain factors per V/div step, which the scope measures itself; the
+  factory file is never written. **[How to calibrate your scope](docs/calibration.md)** walks
+  through it (about 16 minutes with shorted probes, then a few voltages you have measured).
 * **Converters checked.** About one FPGA load in a hundred leaves some converters not converting,
   which would put a fake pattern at a fifth of the sample rate under every capture. The scope restarts
   the converters' encode clocks after every load and reads the ten cores; it reads them again

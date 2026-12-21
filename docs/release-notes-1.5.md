@@ -23,8 +23,10 @@ takes the last ripple out of the converter cores; otherwise it is [1.4.1](releas
     adds it as a point at the V/div steps where it covers 1.5 to 3.8 divisions; each step's gain is
     fitted through its points. On the bench unit the factory gains were up to 1.9 % off.
 
-  `GET /api/usercal` shows the file and `GET /api/usercal/progress` a running job;
-  [spec 10 §10](../specs/10-calibration.md) has the format and the routes. The DL+ firmware keeps its
+  **[How to calibrate your scope](calibration.md)** goes through it step by step: what you need,
+  the order, the voltages to use, reading the tables, and how to undo it. `GET /api/usercal` shows
+  the file and `GET /api/usercal/progress` a running job; [spec 10 §10](../specs/10-calibration.md)
+  has the format and the routes. The DL+ firmware keeps its
   own file (`user-cal-dl.json`), so a calibration made at one encode clock never lands on the other.
 * **The converter cores' gains are corrected.** The five cores differ in gain by 1–2 % as well as in
   offset, which an offset-only correction left as a code's ripple on a square wave's levels. The live

@@ -654,6 +654,8 @@ V/div detent. The driven ladder has 11 detents:
 
 ## 10. User calibration
 
+The user's step-by-step guide is [docs/calibration.md](../docs/calibration.md); this section is the reference.
+
 The user calibration (`analog.UserCal` and the `usercal` package in open-sds1000-board) is a
 unit's own correction on top of the factory file, which stays untouched. It is `user-cal-cml.json`
 (each scope's firmware its own: the SDS1000CML+'s `user-cal-cml.json`, the SDS1000DL+'s
