@@ -311,7 +311,7 @@ func TestPanelWorkspaceWithAnLCDSheetOpen(t *testing.T) {
 		t.Fatalf("the LCD's sheet moved: %s %+v", st.Mode, st.Sheet)
 	}
 	_, out = httpCall(t, s, "POST", "/api/panel", map[string]any{"again": true})
-	if out["ok"] != true || out["view"] != "Spectrogram" || out["next"] != "Bode" || pc.PanelStatus().Sheet.Tab != "trig" {
+	if out["ok"] != true || out["view"] != "Waterfall" || out["next"] != "Bode" || pc.PanelStatus().Sheet.Tab != "trig" {
 		t.Fatalf("again: %v", out)
 	}
 }
