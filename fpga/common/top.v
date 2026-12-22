@@ -162,6 +162,7 @@ module acq_sram_top(
  bench_pll pll(mclk_in,core,sample_clk,locked);
 `endif
  assign g2=0;assign d1=0;assign d2=0;assign a11=1;
+ // comp_square.tcl gives A11 the 1 kHz probe-compensation square after the fit.
  wire [79:0] cores;
 `ifdef INTERLEAVE
  wire adc_locked,il_raw_valid,il_fault;reg il_failed=0,frontend_run=0;wire [31:0] il_raw_word;

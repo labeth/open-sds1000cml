@@ -12,7 +12,7 @@
 // instead. The default seeds are the shipping images' (bitstreams/images.json).
 // A build that fails timing or its checks never publishes. --install copies a
 // passing build into bitstreams/ and records it in the manifest.
-import {readFileSync,writeFileSync,copyFileSync,mkdirSync,mkdtempSync,openSync,closeSync,statSync,symlinkSync,renameSync,existsSync} from 'node:fs';
+import {cpSync,rmSync,readFileSync,writeFileSync,copyFileSync,mkdirSync,mkdtempSync,openSync,closeSync,statSync,symlinkSync,renameSync,existsSync} from 'node:fs';
 import {dirname,join,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
@@ -196,11 +196,59 @@ if(image.probe)writeFileSync(join(out,'bench.v'),`\`define BALLS ${probeBalls.le
 else writeFileSync(join(out,'bench.v'),defines.map(d=>'`define '+d+'\n').join('')+'`define BENCH_MHZ 250\n'+readFileSync(join(root,'common','top.v'),'utf8'));
 inputs['bench.v']=sha(readFileSync(join(out,'bench.v')));
 writeFileSync(join(out,'bench.qpf'),'PROJECT_REVISION = "bench"\n');
+if(!image.probe)inputs['comp_square.tcl']=sha(readFileSync(join(root,'comp_square.tcl')));
 writeFileSync(join(out,'inputs.json'),JSON.stringify(inputs,null,2)+'\n');
 console.log(`Prepared ${out}`);
 if(flag('--prepare-only'))process.exit(0);
 
 const bin=process.env.QUARTUS_BIN || join(process.env.HOME!,'intelFPGA_lite/21.1/quartus/bin');
+// addCompSquare gives ball A11 the 1 kHz probe-compensation square, by an edit
+// of the fitted netlist (comp_square.tcl) that leaves its placement and timing
+// as they are, then times the image again and simulates the added cells from
+// the final netlist: an image whose square is not 1 kHz at 50 % never publishes.
+// TRLC-LINKS: REQ-SDS-295
+function addCompSquare(){
+ const report=readFileSync(join(out,'output_files','bench.sta.rpt'),'utf8');
+ const period=Number(report.match(/^; pll\|pll\|\S*clk\[2\] *; Generated *; *([\d.]+) *;/m)?.[1]);
+ const steps=500000/period;
+ if(!Number.isInteger(steps))throw Error(`A11: no whole count of the ${period} ns clock in half of 1 ms`);
+ // Quartus may refuse the cells it is given, or route them badly: the next
+ // attempt starts from the same fit with others.
+ const worst=()=>Math.min(...[...readFileSync(join(out,'output_files','bench.sta.summary'),'utf8').matchAll(/^Slack\s*:\s*([-+\d.]+)/gm)].map(m=>Number(m[1])));
+ const fitted=worst(),dirs=['db','incremental_db','output_files'].filter(d=>existsSync(join(out,d)));
+ if(!(fitted>=0))return; // the build refuses it below
+ for(const d of dirs)cpSync(join(out,d),join(out,'fit-'+d),{recursive:true});
+ for(let attempt=0;;attempt++){
+  try{
+   run('quartus_cdb',['-t',join(root,'comp_square.tcl'),'bench',String(steps),String(attempt)]);
+   run('quartus_sta',['bench']);
+   if(worst()>=0){console.log(`A11: added at attempt ${attempt}; slack ${fitted} ns before, ${worst()} ns after`);break;}
+  }catch(e){if(attempt===5)throw e;}
+  if(attempt===5)throw Error('A11: no place for the square keeps the timing');
+  for(const d of dirs){rmSync(join(out,d),{recursive:true});cpSync(join(out,'fit-'+d),join(out,d),{recursive:true});}
+ }
+ for(const d of dirs)rmSync(join(out,'fit-'+d),{recursive:true});
+ run('quartus_eda',['bench','--simulation','--tool=modelsim_oem','--format=verilog']);
+ const cells=[...readFileSync(join(out,'simulation','modelsim','bench.vo'),'utf8')
+  .matchAll(/^(?:cycloneive_\w+|dffeas) (\\\S+ |\w+)\s*\([\s\S]*?^\/\/ synopsys translate_on/gm)];
+ const added=cells.filter(c=>c[1].startsWith('comp_square')).map(c=>c[0]).join('\n');
+ const pin=cells.find(c=>c[1].trim()==='\\a11~output')?.[0].match(/\.i\((.*?)\)/)?.[1];
+ const clocks=[...new Set([...added.matchAll(/\.clk\((.*?)\),/g)].map(m=>m[1]))];
+ if(!pin || clocks.length!==1)throw Error('A11: the added cells are not in the netlist');
+ const nets=[...new Set([...added.matchAll(/\((\\comp_square\S+ )\)/g)].map(m=>m[1]))];
+ const bench=join(out,'comp_square_tb.v');
+ writeFileSync(bench,['`timescale 1ps/1ps','module tb;','wire gnd=0,vcc=1;tri1 devclrn,devpor,devoe;',
+  `reg ck=0;always #(${period*500}) ck=~ck;`,...nets.map(n=>`wire ${n};`),added.replaceAll(`(${clocks[0]})`,'(ck)'),
+  `wire sq=${pin};time rise=0,fall=0;integer n=0;`,'always @(negedge sq)fall=$time;',
+  'always @(posedge sq)begin if(n>0)$display("%0d %0d",$time-rise,fall-rise);rise=$time;n=n+1;if(n==4)$finish;end',
+  "initial begin #(64'd6000000000);$finish;end",'endmodule',''].join('\n'));
+ const lib=join(bin,'..','eda','sim_lib');
+ const built=spawnSync('iverilog',['-g2012','-s','tb','-o',bench+'vp',bench,join(lib,'cycloneive_atoms.v'),join(lib,'altera_primitives.v')],{encoding:'utf8'});
+ if(built.status!==0)throw Error('A11: iverilog: '+(built.error || built.stderr));
+ const periods=spawnSync('vvp',['-N',bench+'vp'],{encoding:'utf8'}).stdout.trim().split('\n').filter(l=>/^\d+ \d+$/.test(l));
+ if(periods.length!==3 || periods.some(l=>l!=='1000000000 500000000'))throw Error('A11 is not 1 kHz at 50 %: '+periods.join(', '));
+ console.log('A11: 1 kHz at 50 % in the final netlist');
+}
 // TRLC-LINKS: REQ-SDS-210
 function run(tool:string,argv:string[]){
  console.log(tool);
@@ -213,6 +261,7 @@ function run(tool:string,argv:string[]){
 run('quartus_map',['bench']);
 run('quartus_fit',['bench']);
 run('quartus_sta',['bench']);
+if(!image.probe)addCompSquare();
 const summary=readFileSync(join(out,'output_files','bench.sta.summary'),'utf8');
 const slack=[...summary.matchAll(/^Slack\s*:\s*([-+\d.]+)/gm)].map(m=>Number(m[1]));
 if(!slack.length || slack.some(s=>!Number.isFinite(s)||s<0))throw Error('Timing failed or summary missing; refusing to publish');

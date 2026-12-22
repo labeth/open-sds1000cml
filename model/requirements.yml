@@ -3872,3 +3872,24 @@ requirements:
   verificationCriteria: the board library's tests; the bench check reads the routes, sees the calibration source name
     user-cal-cml.json, moves a channel's readings by a zero and a gain put through the route and back on removal, and has
     the zero measurement refuse with signals on the inputs.
+- id: REQ-SDS-295
+  title: Probe-compensation square
+  text: The instrument shall drive FPGA ball A11 with a 1 kHz square wave at 50 % duty from the 100 MHz board reference.
+  status: implemented
+  realizes:
+  - CAP-SDS-ACQUISITION
+  category: functional
+  sourceRefs:
+  - CODE-FPGA-BUILD-TS
+  - CODE-SPECS-12-FPGA-BOARD-INTERFACE-MD
+  appliesTo:
+  - FU-FPGA-BUILD
+  notes: A tester's boundary scan of a DL+ found the square on A11, and the SDS1102CML+'s own factory-firmware scan
+    shows A11 in step with the square; there the terminal has a source of its own. The build adds the divider to the
+    fitted netlist (comp_square.tcl) of every acquisition image; the diagnostic probe images do not carry it.
+  verificationMethods:
+  - inspection
+  - test
+  verificationCriteria: The image build simulates the added cells from the final netlist and publishes only 1 kHz at
+    50 %; on a board whose terminal A11 feeds, a probe on the terminal reads that square, and on the SDS1102CML+ the
+    terminal's square is unchanged.
