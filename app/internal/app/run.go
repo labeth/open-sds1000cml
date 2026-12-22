@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -392,11 +393,13 @@ func (c *composition) ui(env *scopeapp.Env) (*panel.Controller, error) {
 	if c.afe != nil {
 		pfe = c.afe
 	}
-	pc := panel.New(env.HALScope.Engine(), pfe, c.levels, cmlpanel.Hardware{}, engine.SupportedTdivs(), uiStartTdiv, logf)
-	pc.SetDecodeStream(streamview.New(c.streams.StreamSource(), logf))
+	pc := panel.New(env.HALScope.Engine(), pfe, c.levels, cmlpanel.Hardware{Absent: c.acq.Profile().Absent}, engine.SupportedTdivs(), uiStartTdiv, logf)
+	if c.acq.HasImage(acq.ImageStream) { // without the stream images the panel says why there is no Stream
+		pc.SetDecodeStream(streamview.New(c.streams.StreamSource(), logf))
+	}
 	pc.SetHardcopy(func() (string, error) {
 		if !mountedAt(uDisk) { // the bare directory would be the internal flash
-			return "", fmt.Errorf("no U-disk mounted at %s", uDisk)
+			return "", errors.New("no USB drive is mounted")
 		}
 		return saveHardcopy(uDisk, env.ScreenPNG())
 	})

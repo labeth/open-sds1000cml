@@ -233,6 +233,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -247,7 +248,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -259,7 +260,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -543,6 +544,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -557,7 +559,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -569,7 +571,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -853,6 +855,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -867,7 +870,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -879,7 +882,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -1163,6 +1166,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -1177,7 +1181,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -1189,7 +1193,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -1473,6 +1477,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -1487,7 +1492,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -1499,7 +1504,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -1783,6 +1788,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -1797,7 +1803,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -1809,7 +1815,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -2093,6 +2099,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -2107,7 +2114,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -2119,7 +2126,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,
@@ -2403,6 +2410,7 @@
       },
       "Rail": true,
       "RailNote": null,
+      "Single": false,
       "Notice": "",
       "Progress": 0,
       "HasProgress": false,
@@ -2417,7 +2425,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "nothing to tune"
+            "Job": "Holdoff Off"
           },
           {
             "Key": "Position",
@@ -2429,7 +2437,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "",
+        "AdjustTag": "Adjust: Holdoff Off",
         "Hot": false
       },
       "Bus": null,

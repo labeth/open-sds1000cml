@@ -166,3 +166,38 @@ func TestModelHoldsTheLevelCode(t *testing.T) {
 		t.Fatalf("after a V/div change: code %d (was %d), model %v", eng.st.TrigCode, code, v)
 	}
 }
+
+// The probe factor is applied once: at 10x the level and the offset read ten
+// times what they read at 1x for the same DAC codes, and only on the probe's
+// own channel.
+// TRLC-LINKS: REQ-SDS-098, REQ-DSO-318
+func TestProbeScalesLevelAndOffsetOnce(t *testing.T) {
+	eng := &fakeEngine{}
+	fe := analog.New(nil, func(time.Duration) {}, nil)
+	l := New(eng, fe)
+	fe.SetProbe(0, 1)
+	fe.SetProbe(1, 1)
+	base := l.SetTrigLevel(0.5, 0)
+	l.SetOffset(0, 0.25)
+	code, off := eng.st.TrigCode, l.Offset(0)
+	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+	for range 2 { // picked again it changes nothing
+		fe.SetProbe(0, 10)
+		if v, ok := l.TrigLevel(0); !ok || !near(v, 10*base) || eng.st.TrigCode != code {
+			t.Errorf("level at 10x %g (code %d), want %g (code %d)", v, eng.st.TrigCode, 10*base, code)
+		}
+		if got := l.Offset(0); !near(got, off) {
+			t.Errorf("the offset at the connector moved with the probe: %g, want %g", got, off)
+		}
+		if k := fe.ProbeFactor(0); k != 10 {
+			t.Errorf("CH1 factor %g", k)
+		}
+		if k := fe.ProbeFactor(1); k != 1 {
+			t.Errorf("CH2 factor %g after CH1's change", k)
+		}
+	}
+	fe.SetProbe(0, 1)
+	if v, _ := l.TrigLevel(0); !near(v, base) {
+		t.Errorf("back at 1x the level reads %g, want %g", v, base)
+	}
+}

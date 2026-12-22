@@ -15,7 +15,11 @@ import (
 // SRAM record's plan at a timebase, the roll timebase, the live view's
 // search and envelope sizes, which decoded streams run gap-free, and the
 // firmware line. They are this board's record memory and images.
-type Hardware struct{}
+type Hardware struct {
+	// Absent gives the reasons for what this scope lacks, by feature: its
+	// profile's (hal.Profile.Absent).
+	Absent map[string]string
+}
 
 var _ ui.Hardware = Hardware{}
 
@@ -44,6 +48,11 @@ func (Hardware) EnvelopePoints() int { return 2 * sramcapture.EnvelopeBucketsQ8 
 func (Hardware) StreamMode(proto, baud int, overdrive bool) string {
 	return streams.SoftStreamMode(proto, baud, overdrive)
 }
+
+// AbsentFeature is why this scope lacks a feature ("" none given): the
+// panel says it where the feature is looked for.
+// TRLC-LINKS: REQ-SDS-214, REQ-DSO-313
+func (h Hardware) AbsentFeature(name string) string { return h.Absent[name] }
 
 // Product is the firmware's name, version and build.
 // TRLC-LINKS: REQ-SDS-212, REQ-SDS-174
