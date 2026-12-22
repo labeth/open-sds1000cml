@@ -231,7 +231,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -250,7 +251,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -262,7 +263,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -274,7 +275,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 1,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -310,7 +314,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "NORMAL slope trigger": {
     "Ch": [
@@ -544,7 +550,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -563,7 +570,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -575,7 +582,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -587,7 +594,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 1,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -623,7 +633,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "level set": {
     "Ch": [
@@ -857,7 +869,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -876,7 +889,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -888,7 +901,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -900,7 +913,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 0,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -936,7 +952,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "level stepped": {
     "Ch": [
@@ -1170,7 +1188,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -1189,7 +1208,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -1201,7 +1220,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -1213,7 +1232,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 1,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -1249,7 +1271,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "power-on": {
     "Ch": [
@@ -1483,7 +1507,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -1502,7 +1527,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -1514,7 +1539,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -1526,7 +1551,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 0,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -1562,7 +1590,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "serial trigger armed": {
     "Ch": [
@@ -1796,7 +1826,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -1815,7 +1846,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -1827,7 +1858,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -1839,7 +1870,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 1,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -1875,7 +1909,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "stopped": {
     "Ch": [
@@ -2109,7 +2145,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -2128,7 +2165,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -2140,7 +2177,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -2152,7 +2189,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 1,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -2188,7 +2228,9 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   },
   "zoomed detent, AC": {
     "Ch": [
@@ -2422,7 +2464,8 @@
         "Shell": true,
         "Touch": false,
         "Skin": 4,
-        "Typeface": 3
+        "Typeface": 3,
+        "Focus": false
       },
       "Rail": true,
       "RailNote": null,
@@ -2441,7 +2484,7 @@
         "Tool": [
           {
             "Key": "Adjust",
-            "Job": "Holdoff Off"
+            "Job": "no job here"
           },
           {
             "Key": "Position",
@@ -2453,7 +2496,7 @@
           }
         ],
         "Again": "F1 again: X-Y",
-        "AdjustTag": "Adjust: Holdoff Off",
+        "AdjustTag": "",
         "Hot": false
       },
       "Bus": null,
@@ -2465,7 +2508,10 @@
       "Sound": null,
       "Confirm": null,
       "Bar": null,
-      "Box": null
+      "Box": null,
+      "TrigCh": 1,
+      "TrigFreq": "— Hz",
+      "Stale": false
     },
     "SRActive": false,
     "SRFocus": 0,
@@ -2501,6 +2547,8 @@
     "BodePhase": null,
     "BodeRef": 0,
     "BodeDut": 0,
-    "Spect": null
+    "Spect": null,
+    "RecordHz": 0,
+    "RateNote": ""
   }
 }
