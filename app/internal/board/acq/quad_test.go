@@ -400,7 +400,11 @@ func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		_ = b.Trigger().Program(c.trig) // the bare bus is refused; what it reads is noted first
-		if got := b.Acquirer().(hal.RateNoter).RateNote(); got != c.want {
+		noter, ok := b.Acquirer().(hal.RateNoter)
+		if !ok {
+			t.Fatalf("%s: the acquirer notes no rate", c.name)
+		}
+		if got := noter.RateNote(); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
