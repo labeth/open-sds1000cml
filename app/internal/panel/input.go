@@ -2,8 +2,8 @@
 
 // Package panel is the SDS1000CML+'s front panel as the core UI model sees
 // it (the board's Input): the key matrix read through the engine's owner
-// on SIGIO from /dev/fpga_key, the knobs' quadrature and acceleration, and
-// the lamp latch. It turns the matrix into key and knob events under the
+// on SIGIO from /dev/fpga_key, the knobs' detents, and the lamp
+// latch. It turns the matrix into key and knob events under the
 // UI model's names and the lit lamps into the latch word; the workspaces,
 // sheets and every key's job are the core's (open-dso-core/uimodel/panel).
 // It never touches the GPMC bus: the matrix reads and the latch writes go
@@ -288,7 +288,8 @@ func (d *decoder) decode(m [5]uint16, knobsOn bool) []hal.InputEvent {
 }
 
 // knobOf is the one knob a snapshot moved (the cross-coupling fix): its
-// signed steps, one a detent on a stepped knob, accelerated on the others.
+// signed detents, every one turned since its last event. A late read carries
+// more of them, never more than were turned: the count is not a speed.
 // TRLC-LINKS: REQ-SDS-135
 func knobOf(m [5]uint16) (hal.InputEvent, bool) {
 	raw := m[4]
@@ -302,10 +303,7 @@ func knobOf(m [5]uint16) (hal.InputEvent, bool) {
 		if !loDown && !hiDown {
 			continue
 		}
-		steps := 1
-		if !k.stepped {
-			steps = accel(raw)
-		}
+		steps := int(raw)
 		if hiDown {
 			steps = -steps
 		}

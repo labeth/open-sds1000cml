@@ -100,47 +100,24 @@ func TestKnobPriorityOneRowPerEvent(t *testing.T) {
 	}
 }
 
-// A stepped knob moves one detent whatever the magnitude, and a sustained
-// rotation (the bit stays low) steps again: resting-bit decode, not edge
-// decode. The low bit says the direction.
+// A knob's event carries every detent the read reports, on the ladder knobs
+// and the continuous ones, either way: a read that came late carries more,
+// and none is dropped or multiplied.
 // TRLC-LINKS: REQ-SDS-135
-func TestSteppedKnob(t *testing.T) {
-	d := seeded()
-	m := idle()
-	m[2] &^= 1 << 14 // TIME/DIV CW
-	m[4] = 37
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Knob != ui.KnobTdiv || evs[0].Steps != 1 {
-		t.Fatalf("tdiv CW: %+v", evs)
-	}
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Steps != 1 {
-		t.Fatalf("sustained rotation missed: %+v", evs)
-	}
-	m = idle()
-	m[1] &^= 1 << 15 // CH1 V/DIV CCW
-	m[4] = 1
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Knob != ui.KnobCh1Vdiv || evs[0].Steps != -1 {
-		t.Fatalf("ch1 vdiv CCW: %+v", evs)
-	}
-}
-
-// A continuous knob's steps are the accelerated magnitude.
-// TRLC-LINKS: REQ-SDS-135
-func TestContinuousKnobAccel(t *testing.T) {
-	d := seeded()
-	m := idle()
-	m[0] &^= 1 << 6 // CH1 POSITION CW
-	m[4] = 25
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Knob != ui.KnobCh1Pos || evs[0].Steps != 100 {
-		t.Fatalf("ch1 pos accel: %+v", evs)
-	}
-}
-
-// TRLC-LINKS: REQ-SDS-135
-func TestAccelMap(t *testing.T) {
-	cases := map[uint16]int{0: 0, 5: 5, 9: 9, 10: 50, 19: 50, 20: 100, 150: 100, 1000: 100}
-	for raw, want := range cases {
-		if got := accel(raw); got != want {
-			t.Errorf("accel(%d) = %d, want %d", raw, got, want)
+func TestKnobCarriesItsDetents(t *testing.T) {
+	for _, k := range knobs {
+		for _, n := range []int{1, 2, 5, 9, 10, 24, 200} {
+			for sign, bit := range map[int]uint{1: k.bitLo, -1: k.bitHi} {
+				d := seeded()
+				m := idle()
+				m[k.selIdx] &^= 1 << bit
+				m[4] = uint16(n)
+				for read := range 2 { // a sustained turn keeps its bit low
+					if evs := d.decode(m, true); len(evs) != 1 || evs[0].Knob != k.name || evs[0].Steps != sign*n {
+						t.Errorf("%s %+d, read %d: %+v", k.name, sign*n, read, evs)
+					}
+				}
+			}
 		}
 	}
 }

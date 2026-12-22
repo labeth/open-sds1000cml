@@ -220,48 +220,39 @@ store `current` as the new `prev`.
 3. **Direction:** in that knob's selector word, `bitLo` low → **CW (+1)**; `bitHi` low → **CCW (−1)**.
    The encoder rests in the phase bit it last stepped to, so sustained one-way rotation holds that
    bit low every detent. Do NOT gate on phase *change* — that misses continued rotation.
-4. **Magnitude:** `1` for the stepped 1-2-5 detented knobs (exactly one range step per detent);
-   otherwise the accel-clamped `0x69` count (see §5.3).
+4. **Magnitude:** the detents turned since the last read, on every knob (see §5.3).
 5. Dispatch `(knobID, dir, steps)`. Stop — one knob per event.
 
 Fixed priority order (highest first), with phase bits `(bitLo, bitHi)`:
 
 | Priority | Knob | Selector | bitLo (CW) | bitHi (CCW) | Step type |
 |---|---|---|---|---|---|
-| 1 | HORIZ POSITION | `0x67` | 14 | 15 | continuous (accel) |
-| 2 | CH2 POSITION | `0x67` | 6 | 7 | continuous (accel) |
+| 1 | HORIZ POSITION | `0x67` | 14 | 15 | continuous         |
+| 2 | CH2 POSITION | `0x67` | 6 | 7 | continuous         |
 | 3 | TIME/DIV | `0x66` | 14 | 15 | **stepped (1/detent)** |
 | 4 | CH2 V/DIV | `0x66` | 6 | 7 | **stepped (1/detent)** |
 | 5 | CH1 V/DIV | `0x65` | 14 | 15 | **stepped (1/detent)** |
-| 6 | ADJUST | `0x65` | 6 | 7 | continuous (accel) |
-| 7 | TRIG LEVEL | `0x64` | 14 | 15 | continuous (accel) |
-| 8 | CH1 POSITION | `0x64` | 6 | 7 | continuous (accel) |
+| 6 | ADJUST | `0x65` | 6 | 7 | continuous         |
+| 7 | TRIG LEVEL | `0x64` | 14 | 15 | continuous         |
+| 8 | CH1 POSITION | `0x64` | 6 | 7 | continuous         |
 
 CW polarity reference: CH1 V/DIV rotated CW reads `0x65 = 0xBFFF` (bit14/bitLo low); CCW reads
 `0x65 = 0x7FFF` (bit15/bitHi low).
 
-### 5.3 Acceleration clamp
+### 5.3 Magnitude: every detent once
 
-The continuous knobs map the shared `0x69` count through the velocity accel curve. Apply a **runaway
-guard to the RAW `0x69` read first**, then map:
+The firmware's own images count each knob's quadrature in the fabric (ADR-PANEL-SERIAL-SCAN), so the
+count since the last read is exact and the magnitude is the number of steps itself, on every knob:
+a read that comes late (a busy processor reads 60 to 120 ms apart) carries several detents, and three
+detents of TIME/DIV are three ladder steps. The magnitude is not a speed: mapping 10 or more to 50 or
+100 steps, as the factory's accel curve did, turned a late read into a jump.
 
-1. **Runaway guard (raw):** clamp the raw `0x69` count to a sane ceiling (**200**) to reject a
-   glitched/absurd count before mapping. This guard sits **above** the legitimate maximum so it never
-   caps a real fast spin.
-2. **Accel map** (the mapped result is the final step count; `100` is the legitimate ceiling):
-
-   | raw `0x69` | steps |
-   |---|---|
-   | ≤ 9 | the value itself |
-   | 10–19 | 50 |
-   | ≥ 20 | 100 |
-
-Stepped knobs (TIME/DIV, CH1/CH2 V/DIV) ignore the magnitude entirely and always emit 1 step per
-detent.
-
-> The guard and the accel ceiling are distinct: the guard rejects glitch reads on the *input*; the
-> accel map's `100` is the *output* ceiling. A guard set at or below 50 would silently make the
-> "≥20 → 100" row unreachable — the guard must be ≥100.
+- TIME/DIV and V/DIV click: four counts a click, both phases high at rest (measured: ten clicks count
+  40 on each). A count the scan missed is made good at the next rest.
+- POSITION, TRIG LEVEL, ADJUST and HORIZ POSITION turn smoothly and rest in any phase: four counts are
+  a step. Turned back, a knob starts a new step where it turned (after two counts, so a contact on an
+  edge moves nothing).
+- A read that jumps further than a hand turns in the time since the last one is dropped as garbage.
 
 ---
 
@@ -617,18 +608,18 @@ Statistics row (`meas.stats`, action Zero).
 
 Stepping conventions and constants:
 
-- **TIME/DIV / V/DIV are stepped knobs**: one detent = one ladder index regardless of magnitude. CW
+- **TIME/DIV / V/DIV are stepped knobs**: one detent = one ladder index, several in one read as many. CW
   (dir=+1) → faster tdiv / smaller V/div, as the printed arcs show ("S ... nS", "V ... mV"; the
   opposite was a bug). The tdiv ladder + boot band are injected via the constructor (§2); the V/div
   ladder is in §9.
 - **POSITION / TRIG LEVEL / ADJUST / HORIZ POSITION are continuous**: apply `dir * step * magnitude`
-  (the acceleration of §5.3), clamped to the setting's range.
+  (§5.3), clamped to the setting's range.
 
   **Offset (position) DAC** — the centre (0 V) seed is the **calibrated per-(channel, V/div) zero**: the
   cal RAM record field `+0x12` (i16 live offset-zero code, boot-default `0x27ef` = `10223`; with the
   boot-default cal table `+0x12` equals `+0x08` for every record — see calibration spec 10 / 06 §5.2). `10600` is only the
   **uncalibrated fallback** centre (the reference implementation still hardcodes `10600`; cal-RAM
-  wiring is an open item). The knob steps 0.2 displayed divisions an accel-step at every V/div;
+  wiring is an open item). The knob steps 0.2 displayed divisions a step at every V/div;
   higher code → lower mean.
 
   **Trigger level DAC** — code assembled and written by the owner (§8.4). Constants (the measured
@@ -638,7 +629,7 @@ Stepping conventions and constants:
   | Constant | Value | Meaning |
   |---|---|---|
   | `trigCenter` | `31437` | 0 V threshold |
-  | `trigStep` | `40` codes / accel-step at 1 V/div, scaled by the source's V/div (at least 1 code) | ≈ 0.044 V/step @1 V/div |
+  | `trigStep` | `40` codes / step at 1 V/div, scaled by the source's V/div (at least 1 code) | ≈ 0.044 V/step @1 V/div |
   | `TrigCodeMin` | `1` | ≈ +34.5 V (the full 16 bits: the SRAM images trigger on sample codes) |
   | `TrigCodeMax` | `65535` | ≈ −37.4 V |
   | slope | `−911` codes/V | **higher threshold → lower code** |
@@ -981,8 +972,7 @@ contexts where the stock firmware suppresses them.
    dropped release edge otherwise leaves a button stuck down.
 7. **One knob per interrupt**, chosen by fixed priority — accumulating per-selector deltas
    cross-couples channels.
-8. **Read `0x69` once per interrupt**; it is a stable per-detent count, not a decaying pulse. Apply the
-   runaway guard (≥100, e.g. 200) to the raw count *before* the accel map (§5.3).
+8. **Read `0x69` once per interrupt**; it is a stable per-detent count, not a decaying pulse (§5.3).
 9. **Analog V/div writes are absolute** (full relay word + both gain bytes) and off-bus; seed shadows
    without emitting at open; settle the relay ~400 µs before the gain DAC.
 10. **Never write the FPGA config port** (`0x2010000e`) at runtime from any panel path.
