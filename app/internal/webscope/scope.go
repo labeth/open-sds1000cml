@@ -156,7 +156,8 @@ type Scope struct {
 	// setups is the numbered setup store behind /api/setup (SetSetupMemory).
 	setups webserver.Setups
 
-	capsOn bool // WithBoard: the capabilities document can be served
+	sound  scopeweb.SoundStream // the audio stream SOUND reports; nil: none
+	capsOn bool                 // WithBoard: the capabilities document can be served
 }
 
 // Option completes the scope's configuration.
@@ -182,6 +183,22 @@ func WithRoutes(r ...webserver.Route) Option {
 // engine serves beyond them.
 // TRLC-LINKS: REQ-SDS-164
 func WithBoard(b hal.Board) Option { return func(o *options) { o.Board = b } }
+
+// WithParts takes from p the parts that run beside the engine the scope is
+// given, on the owner of the core's cycle (scopeapp.WebParts): the audio
+// stream and its takes, and the client decode. The engine's own, where it has
+// them, stay.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-274
+func WithParts(p scopeweb.Parts) Option {
+	return func(o *options) {
+		if o.Parts.Sound == nil {
+			o.Parts.Sound, o.Parts.SoundTakes = p.Sound, p.SoundTakes
+		}
+		if o.Parts.ClientDecode == nil {
+			o.Parts.ClientDecode = p.ClientDecode
+		}
+	}
+}
 
 // WithStacker makes src the FPGA stacking session's source (the stacking
 // route): the board's session as LONG work on the owner of the core's
@@ -291,6 +308,7 @@ func New(sc Engine, fe Analog, lv Levels, panel Panel, screen func() []byte, opt
 		opt(&o)
 	}
 	cfg := &o.Config
+	s.sound = cfg.Parts.Sound
 	// The scope's own routes are its board's extensions where the board
 	// holds them (scopeweb serves Board.Extensions); without a board they
 	// are the scope's routes. The panel scan is the board's, else the

@@ -131,13 +131,15 @@ func TestBodeChannelsHoldAgainstStaleStatus(t *testing.T) {
 const fs = require("fs"), vm = require("vm");
 const src = fs.readFileSync("app_views.js", "utf8");
 const code = src.slice(src.indexOf("// The channels are the scope's (its VIEW tab's"), src.indexOf("// 1 Hz: refresh the curve"));
+const ui = fs.readFileSync("app_ui.js", "utf8"), at = ui.indexOf("function held(");
+const held = ui.slice(at, ui.indexOf("\n}", at) + 2); // the page's own: is a control in the operator's hands
 const el = (v) => ({ value: v, textContent: "", classList: { toggle() {} } });
 const els = { bodeRef: el("0"), bodeDut: el("1"), bodeArm: el("") };
 let now = 0;
 const c = { $: (id) => els[id], fetch: async () => ({}), bode: { armed: false, pending: null },
   st: { bode_mode: 0, bode_ref: 0, bode_dut: 1 }, document: { activeElement: null },
   Date: { now: () => now }, performance: { now: () => now }, Number, String };
-vm.createContext(c); vm.runInContext(code + "\nthis.bodeFollow = bodeFollow;", c);
+vm.createContext(c); vm.runInContext(held + code + "\nthis.bodeFollow = bodeFollow;", c);
 let fail = 0;
 const ok = (cond, m) => { if (!cond) { console.log("FAIL " + m); fail++; } };
 els.bodeDut.value = "0"; els.bodeDut.onchange(); // DUT C1: REF swaps to C2

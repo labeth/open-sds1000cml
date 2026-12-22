@@ -448,7 +448,7 @@ func (c *composition) web(env *scopeapp.Env) (webserver.Scope, error) {
 	}
 	eng := env.HALScope.Engine()
 	we := &webEngine{scopeSource: scopeSource{eng, env.Frames}, board: c.acq, quiet: c.quiet, ledLag: &c.ledLag, lcdFrames: &c.lcdFrames, mask: env.Mask}
-	opts := []webscope.Option{webscope.WithBoard(c.acq)}
+	opts := []webscope.Option{webscope.WithBoard(c.acq), webscope.WithParts(scopeapp.WebParts(env))}
 	if c.userCal != nil {
 		for _, r := range c.userCal.Routes() {
 			opts = append(opts, webscope.WithRoutes(webserver.Route{Pattern: r.Pattern, Feature: "user_cal", Handler: r.Handler}))
