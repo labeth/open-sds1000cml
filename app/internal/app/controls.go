@@ -4,7 +4,6 @@ package app
 
 import (
 	"sync"
-	"time"
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/instrument"
@@ -37,9 +36,6 @@ type modelAnalog struct {
 type ownerAnalog struct {
 	*analog.FrontEnd
 	a *modelAnalog
-
-	stale int       // older settings not written, for the log
-	last  time.Time // the last of them logged
 }
 
 // Set applies channel ch's wanted setting, c when there is no model or the
@@ -59,13 +55,6 @@ func (o *ownerAnalog) Set(ch int, c hal.Channel) (hal.Channel, error) {
 	})
 	if _, err := o.Preview(ch, c); err != nil {
 		c = was
-	}
-	if c != was {
-		o.stale++
-		if now := time.Now(); now.Sub(o.last) >= time.Second {
-			o.last = now
-			logf("front end: C%d changed during a commit, %g V/div kept over %g (%d so far)", ch+1, c.VoltsDiv, was.VoltsDiv, o.stale)
-		}
 	}
 	return o.FrontEnd.Set(ch, c)
 }
