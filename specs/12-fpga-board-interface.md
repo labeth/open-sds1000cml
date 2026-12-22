@@ -313,9 +313,17 @@ no data, and then reads the panel state from the FPGA over CS1.
 | `D1` | out | low |
 | `D2` | out | low |
 | `G2` | out | low |
-| `A11` | out | high |
+| `A11` | out | the 1 kHz probe-compensation square |
 
 `D1`, `G2` and `A11` at minimum drive strength. All other balls are unused.
+
+`A11` carries the probe-compensation square: 1 kHz at 50 %, divided from a clock of the
+100 MHz reference (`mclk_in`). The factory image drives it: a boundary scan of the factory firmware on the
+SDS1102CML+ (`open-sds1000cml-fpga/tools/jtag/caps40_1khz.txt`, cell 129) shows A11 in step with
+the trigger comparator (cell 135) in all 40 snapshots taken with the 1 kHz square on C1 and C2, and
+a tester's boundary scan of a DL+ found the square on A11. On the DL+ and the SDS1152CML+ A11 feeds
+the front's probe-comp terminal, which stayed flat while this ball was held high; on the
+SDS1102CML+ the terminal has a source of its own (REQ-SDS-295).
 
 ---
 

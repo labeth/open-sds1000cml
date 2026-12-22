@@ -241,6 +241,7 @@ key interrupt and held balls, and that every leg stays off until turned on;
 | `trigger/` | every image but stacking: decoded-event queue and transport, sequence trigger, sample timeline, envelope recall, and the shared Quartus project (`project.qsf`, `project.sdc`) |
 | `images/<dir>/` | that image's decoders or engine; `frame` takes its sources from `packet/` and `line/`, `bits` from `stream/` (stacking also has its own Quartus project; stream, bits and qualify also use the general image's precision decimator); `probe/` is the diagnostics stick's census image with its own project and top |
 | `*/sim/` | testbenches for the sources beside them |
+| `comp_square.tcl` | the 1 kHz probe-compensation square on A11, added after the fit |
 | `bitstreams/` | the shipping images, the two probe images and `images.json` (seed and sha256 of each) |
 
 ## Build
@@ -259,6 +260,14 @@ bitstream bit for bit. `--install` copies a passing build into `bitstreams/`
 and updates `images.json`. One Quartus flow runs at a time (a lock in
 `/tmp`). The images ship compressed (about half an uncompressed image's 368,011
 bytes), which halves an image switch.
+
+After the fit, `comp_square.tcl` adds the 1 kHz probe-compensation square on
+ball A11 to the acquisition images as an edit of the fitted netlist (46 cells in
+free places). The images are nearly full and meet 250 MHz on
+few placements; the edit leaves theirs as it is, where the same counter in
+`common/top.v` would draw a new one. The build then times the image again and
+simulates the added cells from the final netlist with iverilog, and publishes
+only an exact 1 kHz at 50 %.
 
 ## Simulate
 
