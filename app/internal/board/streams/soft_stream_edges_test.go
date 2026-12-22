@@ -66,7 +66,16 @@ func softEdgeRun(t *testing.T, proto int, p SerialParams, raw []byte, edges bool
 	_, longest, quiet, _ := decode.StreamTiming(name, float64(p.Baud))
 	d, _ := core.LookupSerialDecoder(proto)
 	if !edges {
-		d.Edges = nil
+		// The samples' decoder behind the edges' stream takes the very pieces
+		// the edges' does, those pushed at a quiet stretch too: a stream
+		// decodes alike only in the same pieces.
+		d.Edges = func(a, b *decode.EdgeLine, sampleS float64, p SerialParams) decode.Result {
+			var sb []uint8
+			if b != nil {
+				sb = b.Samples()
+			}
+			return d.Decode(a.Samples(), sb, sampleS, p)
+		}
 	}
 	s := &softStream{
 		p: p, proto: name, decoder: d, mask: 0xff, gapFree: true, quiet: quiet, bits: true,
@@ -74,8 +83,8 @@ func softEdgeRun(t *testing.T, proto int, p SerialParams, raw []byte, edges bool
 	}
 	s.setTiming(plan)
 	s.newDecoder(int(quiet/s.sampleS), int((longest+quiet)/s.sampleS))
-	if s.edges != edges {
-		t.Fatalf("%s: edge path %v, want %v", name, s.edges, edges)
+	if !s.edges {
+		t.Fatalf("%s: not on the digital stream's path", name)
 	}
 	lead := int(decode.StreamLead(name, float64(p.Baud)) / s.sampleS)
 	s.dec.SetLead(lead)
