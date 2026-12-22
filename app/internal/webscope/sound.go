@@ -3,7 +3,6 @@
 package webscope
 
 import (
-	"github.com/labeth/open-dso-core/scopeweb"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 )
 
@@ -44,7 +43,7 @@ func (c soundControls) SoundAction(name string) error { return c.sp.SoundAction(
 // TRLC-LINKS: REQ-SDS-274
 func (c soundControls) SoundReport(api, marks bool) any {
 	rep := c.sp.SoundReport(api, marks)
-	if src, ok := c.s.sc.(scopeweb.SoundStream); ok {
+	if src := c.s.sound; src != nil {
 		rep.Info = src.SoundInfo()
 	}
 	return rep
