@@ -229,7 +229,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -540,7 +542,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -851,7 +855,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -1162,7 +1168,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -1473,7 +1481,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -1784,7 +1794,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -2095,7 +2107,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
@@ -2406,7 +2420,9 @@
         "HideViewCaptions": false,
         "Sheet": false,
         "Shell": true,
-        "Touch": false
+        "Touch": false,
+        "Skin": 4,
+        "Typeface": 3
       },
       "Rail": true,
       "RailNote": null,
