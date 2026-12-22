@@ -21,7 +21,7 @@ func idle() [5]uint16 {
 // TRLC-LINKS: REQ-SDS-135
 func seeded() *decoder {
 	d := &decoder{}
-	d.decode(idle(), true)
+	d.decode(idle())
 	return d
 }
 
@@ -32,14 +32,14 @@ func TestKeyEdges(t *testing.T) {
 	d := seeded()
 	m := idle()
 	m[1] &^= 1 << 2 // RUN/STOP is sel 0x65 (idx 1) bit 2
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Kind != hal.KeyEvent || evs[0].Key != ui.KeyRunStop || !evs[0].Down {
+	if evs := d.decode(m); len(evs) != 1 || evs[0].Kind != hal.KeyEvent || evs[0].Key != ui.KeyRunStop || !evs[0].Down {
 		t.Fatalf("run/stop press: %+v", evs)
 	}
-	if evs := d.decode(m, true); len(evs) != 0 {
+	if evs := d.decode(m); len(evs) != 0 {
 		t.Fatalf("held key repeated: %+v", evs)
 	}
-	d.decode(idle(), true)
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Key != ui.KeyRunStop {
+	d.decode(idle())
+	if evs := d.decode(m); len(evs) != 1 || evs[0].Key != ui.KeyRunStop {
 		t.Fatalf("second press: %+v", evs)
 	}
 }
@@ -50,7 +50,7 @@ func TestFirstSnapshotIsTheBaseline(t *testing.T) {
 	var d decoder
 	m := idle()
 	m[1] &^= 1 << 2
-	if evs := d.decode(m, true); len(evs) != 0 {
+	if evs := d.decode(m); len(evs) != 0 {
 		t.Fatalf("a first snapshot made events: %+v", evs)
 	}
 }
@@ -70,7 +70,7 @@ func TestKeyCodesAreTheModelsKeys(t *testing.T) {
 		d := seeded()
 		m := idle()
 		m[code>>8] &^= 1 << (code & 0xFF)
-		if evs := d.decode(m, true); len(evs) != 1 || evs[0].Key != name {
+		if evs := d.decode(m); len(evs) != 1 || evs[0].Key != name {
 			t.Errorf("code %#x: %+v, want %q", code, evs, name)
 		}
 	}
@@ -80,7 +80,7 @@ func TestKeyCodesAreTheModelsKeys(t *testing.T) {
 	d := seeded()
 	m := idle()
 	m[0] &^= 1 << 0 // a position no key is wired to
-	if evs := d.decode(m, true); len(evs) != 1 || evs[0].Key != "" || !evs[0].Down {
+	if evs := d.decode(m); len(evs) != 1 || evs[0].Key != "" || !evs[0].Down {
 		t.Fatalf("an unwired position: %+v", evs)
 	}
 }
@@ -94,7 +94,7 @@ func TestKnobPriorityOneRowPerEvent(t *testing.T) {
 	m[3] &^= 1 << 14 // horizpos CW
 	m[2] &^= 1 << 14 // tdiv CW
 	m[4] = 1
-	evs := d.decode(m, true)
+	evs := d.decode(m)
 	if len(evs) != 1 || evs[0].Kind != hal.KnobEvent || evs[0].Knob != ui.KnobHorizPos || evs[0].Steps != 1 {
 		t.Fatalf("one knob, horizpos: %+v", evs)
 	}
@@ -113,7 +113,7 @@ func TestKnobCarriesItsDetents(t *testing.T) {
 				m[k.selIdx] &^= 1 << bit
 				m[4] = uint16(n)
 				for read := range 2 { // a sustained turn keeps its bit low
-					if evs := d.decode(m, true); len(evs) != 1 || evs[0].Knob != k.name || evs[0].Steps != sign*n {
+					if evs := d.decode(m); len(evs) != 1 || evs[0].Knob != k.name || evs[0].Steps != sign*n {
 						t.Errorf("%s %+d, read %d: %+v", k.name, sign*n, read, evs)
 					}
 				}
@@ -128,20 +128,8 @@ func TestKnobGateOnZeroMagnitude(t *testing.T) {
 	d := seeded()
 	m := idle()
 	m[2] &^= 1 << 14
-	if evs := d.decode(m, true); len(evs) != 0 {
+	if evs := d.decode(m); len(evs) != 0 {
 		t.Fatalf("knob moved with zero magnitude: %+v", evs)
-	}
-}
-
-// A keys-only read (the 40 ms tick) decodes no knob.
-// TRLC-LINKS: REQ-SDS-135
-func TestResyncButtonsOnly(t *testing.T) {
-	d := seeded()
-	m := idle()
-	m[2] &^= 1 << 14
-	m[4] = 3
-	if evs := d.decode(m, false); len(evs) != 0 {
-		t.Fatalf("knob decoded on the re-sync tick: %+v", evs)
 	}
 }
 
@@ -216,7 +204,7 @@ func TestPressesCarryTheirRelease(t *testing.T) {
 	d := seeded()
 	m := idle()
 	m[1] &^= 1 << 2
-	evs := withReleases(d.decode(m, true))
+	evs := withReleases(d.decode(m))
 	if len(evs) != 2 || !evs[0].Down || evs[1].Down || evs[0].Key != ui.KeyRunStop || evs[1].Key != ui.KeyRunStop {
 		t.Fatalf("press and release: %+v", evs)
 	}

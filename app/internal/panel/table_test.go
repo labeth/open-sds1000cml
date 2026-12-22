@@ -22,7 +22,7 @@ func TestTableIsTheDecoders(t *testing.T) {
 			d := seeded()
 			m := idle()
 			m[i] &^= 1 << uint(bit)
-			for _, ev := range withReleases(d.decode(m, false)) {
+			for _, ev := range withReleases(d.decode(m)) {
 				if ev.Key != "" { // an unwired position only wakes the screen
 					evs = append(evs, ev)
 				}

@@ -111,19 +111,17 @@ func (in *Input) SetLamps(on []string) error {
 	return nil
 }
 
-// Run reads the matrix: on SIGIO (knobs and keys, rate-capped at ~150 Hz)
-// plus the MANDATORY 40 ms re-sync tick (keys only — a timer-driven read
-// lands mid-detent and misreads quadrature). Blocks; run as a goroutine.
+// Run reads the matrix: on SIGIO (rate-capped at ~150 Hz) plus the
+// MANDATORY 40 ms re-sync tick. Every read decodes knobs as well as keys:
+// ReadMatrix hands over the detents counted since the read before, once, so
+// a read that ignored them would lose them. Blocks; run as a goroutine.
 // TRLC-LINKS: REQ-SDS-135
 func (in *Input) Run(stop <-chan struct{}) {
 	sigio := make(chan os.Signal, 8)
-	haveSIGIO := false
 	if in.keyFD >= 0 {
 		signal.Notify(sigio, syscall.SIGIO)
 		if err := armSIGIO(in.keyFD); err != nil {
 			in.logf("panel: SIGIO arming failed (%v) — poll fallback", err)
-		} else {
-			haveSIGIO = true
 		}
 	} else {
 		in.logf("panel: no inherited /dev/fpga_key fd — poll fallback")
@@ -133,26 +131,20 @@ func (in *Input) Run(stop <-chan struct{}) {
 	if m, ok := in.m.ReadMatrix(); ok {
 		in.dec.prev, in.dec.havePrev = m, true
 	}
-	// ADR-PANEL-SERIAL-SCAN: a matrix built from knob counts may be decoded
-	// on every read.
-	synthesized := false
-	if s, ok := in.m.(interface{ MatrixSynthesized() bool }); ok {
-		synthesized = s.MatrixSynthesized()
-	}
 	tick := time.NewTicker(40 * time.Millisecond)
 	defer tick.Stop()
 	// trailing fires shortly after a rate-limited interrupt so the LAST
 	// detent of a fast knob spin (whose interrupt lands inside the 6 ms cap)
-	// is still read with knob decode enabled — a plain drop would lose it.
+	// is read at once, not at the next tick.
 	trailing := time.NewTimer(time.Hour)
 	trailing.Stop()
 	defer trailing.Stop()
 	var lastSig time.Time
 	var pendingTrail bool
 	var bounce debounce
-	read := func(knobsOn bool) {
+	read := func() {
 		if m, ok := in.m.ReadMatrix(); ok {
-			for _, ev := range withReleases(bounce.filter(in.dec.decode(m, knobsOn), time.Now())) {
+			for _, ev := range withReleases(bounce.filter(in.dec.decode(m), time.Now())) {
 				select {
 				case in.events <- ev:
 				case <-stop:
@@ -174,16 +166,13 @@ func (in *Input) Run(stop <-chan struct{}) {
 				continue
 			}
 			lastSig, pendingTrail = time.Now(), false
-			read(true)
+			read()
 		case <-trailing.C:
 			pendingTrail = false
 			lastSig = time.Now()
-			read(true) // knob decode: catches the burst's last detent
+			read() // the burst's last detent
 		case <-tick.C:
-			// Fallback mode (no SIGIO) decodes knobs on the tick too — the
-			// deliberate exception that accepts mid-detent reads. A matrix
-			// synthesized from knob counts has no mid-detent phase.
-			read(!haveSIGIO || synthesized)
+			read()
 		}
 	}
 }
@@ -251,8 +240,8 @@ func withReleases(evs []hal.InputEvent) []hal.InputEvent {
 	return out
 }
 
-// decoder turns matrix snapshots into events: key 1→0 edges always; knob
-// quadrature only on interrupt-aligned reads (spec 08 §1/§3).
+// decoder turns matrix snapshots into events: key 1→0 edges and the
+// knob detents a read hands over (spec 08 §1/§3).
 type decoder struct {
 	prev     [5]uint16
 	havePrev bool
@@ -261,10 +250,10 @@ type decoder struct {
 // decode is one matrix snapshot's events: a key press for every 1→0 edge
 // (a key this board does not wire has no name: it only wakes the screen),
 // then at most one knob, the first in the FPGA's priority order whose
-// selector has a phase bit low, when knobsOn and the magnitude word is not
+// selector has a phase bit low, when the magnitude word is not
 // zero (zero is a plain key interrupt).
 // TRLC-LINKS: REQ-SDS-135
-func (d *decoder) decode(m [5]uint16, knobsOn bool) []hal.InputEvent {
+func (d *decoder) decode(m [5]uint16) []hal.InputEvent {
 	if !d.havePrev {
 		d.prev, d.havePrev = m, true
 		return nil
@@ -278,10 +267,8 @@ func (d *decoder) decode(m [5]uint16, knobsOn bool) []hal.InputEvent {
 			}
 		}
 	}
-	if knobsOn {
-		if ev, ok := knobOf(m); ok {
-			out = append(out, ev)
-		}
+	if ev, ok := knobOf(m); ok {
+		out = append(out, ev)
 	}
 	d.prev = m
 	return out

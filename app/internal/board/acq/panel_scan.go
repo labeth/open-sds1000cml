@@ -112,11 +112,6 @@ func (b *Board) PanelScan() (sramcapture.PanelFrame, error) {
 	return b.mem.ReadPanel()
 }
 
-// MatrixSynthesized reports that ReadMatrix builds knob state from counts, so
-// every read may decode knobs (no mid-detent phase to misread).
-// TRLC-LINKS: REQ-SDS-022
-func (b *Board) MatrixSynthesized() bool { return b.mem != nil }
-
 // ReadMatrix is the panel's key-matrix request: the factory's five words
 // [0x64, 0x65, 0x66, 0x67, 0x69], rebuilt from the panel scan. ok is false
 // when the loaded image has no scan block. ANY: the read takes the

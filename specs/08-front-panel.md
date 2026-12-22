@@ -142,15 +142,12 @@ each interrupt, with a periodic safety re-sync.
      Rate-cap these reads to ~150 Hz (≥6 ms gap): a fast knob spin fires interrupts far faster than
      detents and each read round-trips through the engine. Coalesce excess interrupts into one
      trailing read.
-   - **~40 ms re-sync ticker** → request a matrix snapshot and decode it **with knob decode DISABLED**
-     (buttons only).
+   - **~40 ms re-sync ticker** → request a matrix snapshot and decode it, buttons **and
+     knobs**.
 
 **Degraded fallback (no SIGIO source).** If no inherited fd exists and a fresh open EFAULTs, SIGIO
-cannot be armed. In that case a **40 ms poll loop is the ONLY event trigger available**, so the
-fallback decodes **both buttons AND knobs** on each poll tick — a best-effort degraded mode that
-accepts occasional mid-detent knob misreads because there is no interrupt to align to a detent. This
-is the deliberate exception to the "never decode knobs on a timer" rule below, made only because no
-better trigger exists. It is not the normal path.
+cannot be armed. In that case the **40 ms poll loop is the only event trigger**; it decodes buttons and
+knobs as every read does.
 
 **Why the 40 ms re-sync is mandatory (SIGIO path).** SIGIO is a **non-queued** signal. A knob-spin
 burst fires interrupts faster than the worker drains them, so signals coalesce/drop. The button
@@ -158,11 +155,11 @@ decode is a 1→0 edge detector, so a dropped *release* edge leaves that button'
 and the button goes dead until a later full re-read. The 40 ms full re-read self-heals a dropped
 edge within one tick.
 
-**Why the SIGIO re-sync tick must NOT decode knobs.** A timer-driven read lands mid-detent and
-misreads the quadrature phase. On the SIGIO path the interrupt *is* the per-detent step trigger (one
-interrupt == one detent — see §5); knobs are decoded only on the SIGIO read, never on the 40 ms
-re-sync tick. (This differs from the no-SIGIO fallback above, where the poll tick is the only
-trigger and therefore must decode knobs.)
+**Why every read must decode knobs.** The fabric counts each knob's quadrature and the matrix is
+rebuilt from the counts, so no read lands mid-detent. A read also takes the detents it reports out of
+the count: they are reported once. A tick that decoded buttons only threw away every detent it was the
+first to see, in a bench capture 15 of 25. (The factory image had no counter: there a timer read
+misread the phase, and only the interrupt's read decoded knobs.)
 
 Benign residual: the very first press after boot is missed (the edge detector needs one read to seed
 its baseline).
@@ -211,7 +208,7 @@ For each selector `0x64..0x67`, compute `pressed = prev &^ current` (newly clear
 presses). For each set bit in `pressed` **not** in `0xC0C0`, dispatch a button `(sel, bit)`. Then
 store `current` as the new `prev`.
 
-### 5.2 Knobs (decoded on the SIGIO read; also on the fallback poll — never on the SIGIO re-sync tick)
+### 5.2 Knobs (decoded on every read)
 
 1. **Gate:** if `0x69 == 0`, this is a plain button interrupt — do nothing (no knob moved).
 2. **Which knob:** walk the encoders in the **fixed FPGA priority order** below and take the FIRST one
@@ -965,9 +962,8 @@ contexts where the stock firmware suppresses them.
 4. **The offset DAC write must be followed by a CS1 run-word (selector `0x35`) re-assert** (§8.3); the
    trigger level write is a **4-write quad + full engine re-arm at the bus-idle Arm boundary** (§8.4). A
    bare write of either black-screens the display.
-5. **On the SIGIO path, decode knobs only on the interrupt read**, never on the 40 ms re-sync tick (a
-   timer read lands mid-detent and corrupts the quadrature phase). The only exception is the no-SIGIO
-   **fallback poll**, where the tick is the sole trigger and must decode knobs (accepting misreads).
+5. **Decode knobs on every read**, the 40 ms re-sync tick's too: a read takes the detents it reports,
+   and one that ignores them loses them.
 6. **The 40 ms re-sync is mandatory** on the SIGIO path because SIGIO is non-queued; a coalesced
    dropped release edge otherwise leaves a button stuck down.
 7. **One knob per interrupt**, chosen by fixed priority — accumulating per-selector deltas
