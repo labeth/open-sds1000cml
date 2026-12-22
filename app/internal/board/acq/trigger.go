@@ -4,6 +4,7 @@ package acq
 
 import (
 	"math"
+	"slices"
 
 	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/hal"
@@ -26,6 +27,7 @@ type trigState struct {
 	// reads is the one channel the programmed trigger reads (triggerReads):
 	// the one-channel mode shows only that one.
 	reads      int
+	bus        bool     // it reads a bus (RateNote)
 	kept       keptSpec // the spec and inputs parts[cur] was planned from
 	eventEpoch uint32
 	events     []sramcapture.DecodedEvent
@@ -67,6 +69,7 @@ func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 	b := (*Board)(t)
 	b.stageLevelDAC()
 	b.trig.reads = triggerReads(s)
+	b.trig.bus = slices.ContainsFunc(s.Stages, func(g hal.TrigStage) bool { return g.Proto != nil })
 	b.keepQuadTrigger()
 	in := b.trigInputs()
 	if b.trig.kept.matches(&s, &in) {
