@@ -142,15 +142,12 @@ each interrupt, with a periodic safety re-sync.
      Rate-cap these reads to ~150 Hz (≥6 ms gap): a fast knob spin fires interrupts far faster than
      detents and each read round-trips through the engine. Coalesce excess interrupts into one
      trailing read.
-   - **~40 ms re-sync ticker** → request a matrix snapshot and decode it **with knob decode DISABLED**
-     (buttons only).
+   - **~40 ms re-sync ticker** → request a matrix snapshot and decode it, buttons **and
+     knobs**.
 
 **Degraded fallback (no SIGIO source).** If no inherited fd exists and a fresh open EFAULTs, SIGIO
-cannot be armed. In that case a **40 ms poll loop is the ONLY event trigger available**, so the
-fallback decodes **both buttons AND knobs** on each poll tick — a best-effort degraded mode that
-accepts occasional mid-detent knob misreads because there is no interrupt to align to a detent. This
-is the deliberate exception to the "never decode knobs on a timer" rule below, made only because no
-better trigger exists. It is not the normal path.
+cannot be armed. In that case the **40 ms poll loop is the only event trigger**; it decodes buttons and
+knobs as every read does.
 
 **Why the 40 ms re-sync is mandatory (SIGIO path).** SIGIO is a **non-queued** signal. A knob-spin
 burst fires interrupts faster than the worker drains them, so signals coalesce/drop. The button
@@ -158,11 +155,11 @@ decode is a 1→0 edge detector, so a dropped *release* edge leaves that button'
 and the button goes dead until a later full re-read. The 40 ms full re-read self-heals a dropped
 edge within one tick.
 
-**Why the SIGIO re-sync tick must NOT decode knobs.** A timer-driven read lands mid-detent and
-misreads the quadrature phase. On the SIGIO path the interrupt *is* the per-detent step trigger (one
-interrupt == one detent — see §5); knobs are decoded only on the SIGIO read, never on the 40 ms
-re-sync tick. (This differs from the no-SIGIO fallback above, where the poll tick is the only
-trigger and therefore must decode knobs.)
+**Why every read must decode knobs.** The fabric counts each knob's quadrature and the matrix is
+rebuilt from the counts, so no read lands mid-detent. A read also takes the detents it reports out of
+the count: they are reported once. A tick that decoded buttons only threw away every detent it was the
+first to see, in a bench capture 15 of 25. (The factory image had no counter: there a timer read
+misread the phase, and only the interrupt's read decoded knobs.)
 
 Benign residual: the very first press after boot is missed (the edge detector needs one read to seed
 its baseline).
@@ -211,7 +208,7 @@ For each selector `0x64..0x67`, compute `pressed = prev &^ current` (newly clear
 presses). For each set bit in `pressed` **not** in `0xC0C0`, dispatch a button `(sel, bit)`. Then
 store `current` as the new `prev`.
 
-### 5.2 Knobs (decoded on the SIGIO read; also on the fallback poll — never on the SIGIO re-sync tick)
+### 5.2 Knobs (decoded on every read)
 
 1. **Gate:** if `0x69 == 0`, this is a plain button interrupt — do nothing (no knob moved).
 2. **Which knob:** walk the encoders in the **fixed FPGA priority order** below and take the FIRST one
@@ -220,48 +217,39 @@ store `current` as the new `prev`.
 3. **Direction:** in that knob's selector word, `bitLo` low → **CW (+1)**; `bitHi` low → **CCW (−1)**.
    The encoder rests in the phase bit it last stepped to, so sustained one-way rotation holds that
    bit low every detent. Do NOT gate on phase *change* — that misses continued rotation.
-4. **Magnitude:** `1` for the stepped 1-2-5 detented knobs (exactly one range step per detent);
-   otherwise the accel-clamped `0x69` count (see §5.3).
+4. **Magnitude:** the detents turned since the last read, on every knob (see §5.3).
 5. Dispatch `(knobID, dir, steps)`. Stop — one knob per event.
 
 Fixed priority order (highest first), with phase bits `(bitLo, bitHi)`:
 
 | Priority | Knob | Selector | bitLo (CW) | bitHi (CCW) | Step type |
 |---|---|---|---|---|---|
-| 1 | HORIZ POSITION | `0x67` | 14 | 15 | continuous (accel) |
-| 2 | CH2 POSITION | `0x67` | 6 | 7 | continuous (accel) |
+| 1 | HORIZ POSITION | `0x67` | 14 | 15 | continuous         |
+| 2 | CH2 POSITION | `0x67` | 6 | 7 | continuous         |
 | 3 | TIME/DIV | `0x66` | 14 | 15 | **stepped (1/detent)** |
 | 4 | CH2 V/DIV | `0x66` | 6 | 7 | **stepped (1/detent)** |
 | 5 | CH1 V/DIV | `0x65` | 14 | 15 | **stepped (1/detent)** |
-| 6 | ADJUST | `0x65` | 6 | 7 | continuous (accel) |
-| 7 | TRIG LEVEL | `0x64` | 14 | 15 | continuous (accel) |
-| 8 | CH1 POSITION | `0x64` | 6 | 7 | continuous (accel) |
+| 6 | ADJUST | `0x65` | 6 | 7 | continuous         |
+| 7 | TRIG LEVEL | `0x64` | 14 | 15 | continuous         |
+| 8 | CH1 POSITION | `0x64` | 6 | 7 | continuous         |
 
 CW polarity reference: CH1 V/DIV rotated CW reads `0x65 = 0xBFFF` (bit14/bitLo low); CCW reads
 `0x65 = 0x7FFF` (bit15/bitHi low).
 
-### 5.3 Acceleration clamp
+### 5.3 Magnitude: every detent once
 
-The continuous knobs map the shared `0x69` count through the velocity accel curve. Apply a **runaway
-guard to the RAW `0x69` read first**, then map:
+The firmware's own images count each knob's quadrature in the fabric (ADR-PANEL-SERIAL-SCAN), so the
+count since the last read is exact and the magnitude is the number of steps itself, on every knob:
+a read that comes late (a busy processor reads 60 to 120 ms apart) carries several detents, and three
+detents of TIME/DIV are three ladder steps. The magnitude is not a speed: mapping 10 or more to 50 or
+100 steps, as the factory's accel curve did, turned a late read into a jump.
 
-1. **Runaway guard (raw):** clamp the raw `0x69` count to a sane ceiling (**200**) to reject a
-   glitched/absurd count before mapping. This guard sits **above** the legitimate maximum so it never
-   caps a real fast spin.
-2. **Accel map** (the mapped result is the final step count; `100` is the legitimate ceiling):
-
-   | raw `0x69` | steps |
-   |---|---|
-   | ≤ 9 | the value itself |
-   | 10–19 | 50 |
-   | ≥ 20 | 100 |
-
-Stepped knobs (TIME/DIV, CH1/CH2 V/DIV) ignore the magnitude entirely and always emit 1 step per
-detent.
-
-> The guard and the accel ceiling are distinct: the guard rejects glitch reads on the *input*; the
-> accel map's `100` is the *output* ceiling. A guard set at or below 50 would silently make the
-> "≥20 → 100" row unreachable — the guard must be ≥100.
+- TIME/DIV and V/DIV click: four counts a click, both phases high at rest (measured: ten clicks count
+  40 on each). A count the scan missed is made good at the next rest.
+- POSITION, TRIG LEVEL, ADJUST and HORIZ POSITION turn smoothly and rest in any phase: four counts are
+  a step. Turned back, a knob starts a new step where it turned (after two counts, so a contact on an
+  edge moves nothing).
+- A read that jumps further than a hand turns in the time since the last one is dropped as garbage.
 
 ---
 
@@ -617,18 +605,18 @@ Statistics row (`meas.stats`, action Zero).
 
 Stepping conventions and constants:
 
-- **TIME/DIV / V/DIV are stepped knobs**: one detent = one ladder index regardless of magnitude. CW
+- **TIME/DIV / V/DIV are stepped knobs**: one detent = one ladder index, several in one read as many. CW
   (dir=+1) → faster tdiv / smaller V/div, as the printed arcs show ("S ... nS", "V ... mV"; the
   opposite was a bug). The tdiv ladder + boot band are injected via the constructor (§2); the V/div
   ladder is in §9.
 - **POSITION / TRIG LEVEL / ADJUST / HORIZ POSITION are continuous**: apply `dir * step * magnitude`
-  (the acceleration of §5.3), clamped to the setting's range.
+  (§5.3), clamped to the setting's range.
 
   **Offset (position) DAC** — the centre (0 V) seed is the **calibrated per-(channel, V/div) zero**: the
   cal RAM record field `+0x12` (i16 live offset-zero code, boot-default `0x27ef` = `10223`; with the
   boot-default cal table `+0x12` equals `+0x08` for every record — see calibration spec 10 / 06 §5.2). `10600` is only the
   **uncalibrated fallback** centre (the reference implementation still hardcodes `10600`; cal-RAM
-  wiring is an open item). The knob steps 0.2 displayed divisions an accel-step at every V/div;
+  wiring is an open item). The knob steps 0.2 displayed divisions a step at every V/div;
   higher code → lower mean.
 
   **Trigger level DAC** — code assembled and written by the owner (§8.4). Constants (the measured
@@ -638,7 +626,7 @@ Stepping conventions and constants:
   | Constant | Value | Meaning |
   |---|---|---|
   | `trigCenter` | `31437` | 0 V threshold |
-  | `trigStep` | `40` codes / accel-step at 1 V/div, scaled by the source's V/div (at least 1 code) | ≈ 0.044 V/step @1 V/div |
+  | `trigStep` | `40` codes / step at 1 V/div, scaled by the source's V/div (at least 1 code) | ≈ 0.044 V/step @1 V/div |
   | `TrigCodeMin` | `1` | ≈ +34.5 V (the full 16 bits: the SRAM images trigger on sample codes) |
   | `TrigCodeMax` | `65535` | ≈ −37.4 V |
   | slope | `−911` codes/V | **higher threshold → lower code** |
@@ -974,15 +962,13 @@ contexts where the stock firmware suppresses them.
 4. **The offset DAC write must be followed by a CS1 run-word (selector `0x35`) re-assert** (§8.3); the
    trigger level write is a **4-write quad + full engine re-arm at the bus-idle Arm boundary** (§8.4). A
    bare write of either black-screens the display.
-5. **On the SIGIO path, decode knobs only on the interrupt read**, never on the 40 ms re-sync tick (a
-   timer read lands mid-detent and corrupts the quadrature phase). The only exception is the no-SIGIO
-   **fallback poll**, where the tick is the sole trigger and must decode knobs (accepting misreads).
+5. **Decode knobs on every read**, the 40 ms re-sync tick's too: a read takes the detents it reports,
+   and one that ignores them loses them.
 6. **The 40 ms re-sync is mandatory** on the SIGIO path because SIGIO is non-queued; a coalesced
    dropped release edge otherwise leaves a button stuck down.
 7. **One knob per interrupt**, chosen by fixed priority — accumulating per-selector deltas
    cross-couples channels.
-8. **Read `0x69` once per interrupt**; it is a stable per-detent count, not a decaying pulse. Apply the
-   runaway guard (≥100, e.g. 200) to the raw count *before* the accel map (§5.3).
+8. **Read `0x69` once per interrupt**; it is a stable per-detent count, not a decaying pulse (§5.3).
 9. **Analog V/div writes are absolute** (full relay word + both gain bytes) and off-bus; seed shadows
    without emitting at open; settle the relay ~400 µs before the gain DAC.
 10. **Never write the FPGA config port** (`0x2010000e`) at runtime from any panel path.

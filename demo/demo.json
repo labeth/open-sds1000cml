@@ -96,14 +96,14 @@
       {"panel":"print","name":"print","release":true}
     ],
     "knobs": [
-      {"panel":"horizpos","name":"horizpos","steps":[1,2,3,4,5,6,7,8,9,50,100]},
-      {"panel":"ch2pos","name":"ch2pos","steps":[1,2,3,4,5,6,7,8,9,50,100]},
-      {"panel":"tdiv","name":"tdiv","max":1},
-      {"panel":"ch2vdiv","name":"ch2vdiv","max":1},
-      {"panel":"ch1vdiv","name":"ch1vdiv","max":1},
-      {"panel":"adjust","name":"adjust","steps":[1,2,3,4,5,6,7,8,9,50,100]},
-      {"panel":"triglevel","name":"triglevel","steps":[1,2,3,4,5,6,7,8,9,50,100]},
-      {"panel":"ch1pos","name":"ch1pos","steps":[1,2,3,4,5,6,7,8,9,50,100]}
+      {"panel":"horizpos","name":"horizpos","max":200},
+      {"panel":"ch2pos","name":"ch2pos","max":200},
+      {"panel":"tdiv","name":"tdiv","max":200},
+      {"panel":"ch2vdiv","name":"ch2vdiv","max":200},
+      {"panel":"ch1vdiv","name":"ch1vdiv","max":200},
+      {"panel":"adjust","name":"adjust","max":200},
+      {"panel":"triglevel","name":"triglevel","max":200},
+      {"panel":"ch1pos","name":"ch1pos","max":200}
     ]
   }
 }

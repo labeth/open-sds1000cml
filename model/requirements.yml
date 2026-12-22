@@ -1926,8 +1926,9 @@ requirements:
     region size; no physical region survey was run.
 - id: REQ-SDS-135
   title: Panel event dispatch and indicators
-  text: The instrument shall translate matrix edges and queued named actions into instrument commands, resynchronize
-    knob state from authoritative snapshots and expose running, channel and mode indicators.
+  text: The instrument shall translate matrix edges, every knob detent the panel scan counts and queued named actions
+    into instrument commands, resynchronize knob state from authoritative snapshots and expose running, channel and
+    mode indicators.
   status: implemented
   realizes:
   - CAP-SDS-FRONT-PANEL
