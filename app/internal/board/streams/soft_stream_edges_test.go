@@ -51,16 +51,6 @@ func burstLevels(rng *rand.Rand, n int, idle byte, run int) []byte {
 	return out
 }
 
-// samplesEdges are a digital line's samples (0 or 255) as its edges.
-// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
-func samplesEdges(a []uint8) decode.EdgeLine {
-	var l decode.EdgeLine
-	for _, v := range a {
-		l.AppendLevel(v&1, 1)
-	}
-	return l
-}
-
 // softEdgeRun streams raw through a soft stream of proto as feedBitsQuiet
 // takes it, in pieces of any size, over the edges or the samples, and
 // returns its events.
@@ -76,7 +66,16 @@ func softEdgeRun(t *testing.T, proto int, p SerialParams, raw []byte, edges bool
 	_, longest, quiet, _ := decode.StreamTiming(name, float64(p.Baud))
 	d, _ := core.LookupSerialDecoder(proto)
 	if !edges {
-		d.Edges = nil
+		// The samples' decoder behind the edges' stream takes the very pieces
+		// the edges' does, those pushed at a quiet stretch too: a stream
+		// decodes alike only in the same pieces.
+		d.Edges = func(a, b *decode.EdgeLine, sampleS float64, p SerialParams) decode.Result {
+			var sb []uint8
+			if b != nil {
+				sb = b.Samples()
+			}
+			return d.Decode(a.Samples(), sb, sampleS, p)
+		}
 	}
 	s := &softStream{
 		p: p, proto: name, decoder: d, mask: 0xff, gapFree: true, quiet: quiet, bits: true,
@@ -84,43 +83,24 @@ func softEdgeRun(t *testing.T, proto int, p SerialParams, raw []byte, edges bool
 	}
 	s.setTiming(plan)
 	s.newDecoder(int(quiet/s.sampleS), int((longest+quiet)/s.sampleS))
-	if s.edges != edges {
-		t.Fatalf("%s: edge path %v, want %v", name, s.edges, edges)
+	if !s.edges {
+		t.Fatalf("%s: not on the digital stream's path", name)
 	}
 	lead := int(decode.StreamLead(name, float64(p.Baud)) / s.sampleS)
 	s.dec.SetLead(lead)
 	s.leadWords = lead/16 + 2
 	s.keepWords = int(quiet/s.sampleS)/16 + s.leadWords + 2
 	e := testStreams(nil, nil)
-	push := func() { e.softPush(s) }
-	if !edges {
-		// the samples' decoder takes the pieces the edges' does, bounded by
-		// their edges: a stream decodes alike only in the same pieces
-		push = func() {
-			la, lb := samplesEdges(s.pendA), samplesEdges(s.pendB)
-			for at, n := 0, len(s.pendA); at < n; {
-				to := min(edgesEnd(&la, at, softPushEdgesMax), n)
-				var b []uint8
-				if len(s.pendB) == n {
-					to = min(to, edgesEnd(&lb, at, softPushEdgesMax))
-					b = s.pendB[at:to]
-				}
-				s.emit(s.dec.Push(s.pendA[at:to], b), s.ord)
-				at = to
-			}
-			s.dropPending()
-		}
-	}
 	rng := rand.New(rand.NewSource(int64(len(raw))))
 	for at := 0; at < len(raw); {
 		n := min(len(raw)-at, 4*(1+rng.Intn(3000)))
 		e.feedBitsQuiet(s, raw[at:at+n])
 		at += n
 		if s.pending() >= 1<<16 || rng.Intn(4) == 0 {
-			push()
+			e.softPush(s)
 		}
 	}
-	push()
+	e.softPush(s)
 	s.emit(s.dec.Flush(), s.ord)
 	return s.events
 }
