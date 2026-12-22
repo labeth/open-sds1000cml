@@ -397,7 +397,7 @@ func (s *softStream) softClientInfo() ClientStreamInfo {
 	}
 	return ClientStreamInfo{
 		Session: s.id.Epoch, Proto: s.proto, Params: s.p, PeriodS: s.sampleS, Log: int(s.log), Lines: lines,
-		CloseN: s.closeN, MaxN: s.maxN, LeadN: s.leadN, PushN: s.pushN, PushMax: softPushMax,
+		CloseN: s.closeN, MaxN: s.maxN, LeadN: s.leadN, PushN: s.pushN, PushMax: softPushMax, PushEdges: softPushEdgesMax,
 		KeepWords: s.keepWords, LeadWords: s.leadWords, Subframes: s.subframes, Mask: mask, Active: true,
 	}
 }

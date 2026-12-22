@@ -1118,6 +1118,12 @@ func (d *DecodedStreams) softPush(s *softStream) {
 	if s.phase != softStreaming {
 		return // the transcript ended on the stop frame
 	}
+	if s.err != nil {
+		// The transcript is over (its queue overflowed) until the reader has
+		// taken the reason: nothing decoded now would reach it.
+		s.dropPending()
+		return
+	}
 	if s.edges {
 		d.softPushEdges(s)
 		return
@@ -1143,6 +1149,10 @@ func (d *DecodedStreams) softPush(s *softStream) {
 			d.softStopOnValue(s)
 			return
 		}
+		d.h.beat() // a decode done is progress: the next can take as long
+		if s.err != nil {
+			return
+		}
 	}
 }
 
@@ -1160,10 +1170,18 @@ func (d *DecodedStreams) softPushEdges(s *softStream) {
 	defer func() { s.pendEA.Reset(); s.pendEB.Reset() }()
 	for at := 0; at < n; {
 		to := min(n, at+softPushMax)
+		to = min(to, edgesEnd(&s.pendEA, at, softPushEdgesMax))
+		if b != nil {
+			to = min(to, edgesEnd(b, at, softPushEdgesMax))
+		}
 		frames := s.dec.PushEdges(&s.pendEA, b, at, to)
 		at = to
 		if s.emit(frames, s.ord) {
 			d.softStopOnValue(s)
+			return
+		}
+		d.h.beat() // a decode done is progress: the next can take as long
+		if s.err != nil {
 			return
 		}
 	}
@@ -1187,6 +1205,35 @@ func (d *DecodedStreams) softStopOnValue(s *softStream) {
 // fifth of a second of the digital stream at 64 ns is three million samples
 // a line, more than the device's 128 MB holds through one decode.
 const softPushMax = 1 << 18
+
+// softPushEdgesMax bounds the edges of a line one decode takes: a decode's
+// work and memory follow its edges, and a line far faster than the stream's
+// settings packs a frame into every few samples. The softPushMax samples of a
+// 200 kHz PWM line streamed for 1 kHz decoded to 100,000 frames and 200 MB
+// in one step, which stopped the device until the supervisor restarted the
+// app; a Miller line three samples an edge took as much. The web page's
+// decoder takes the same pieces (ClientStreamInfo.PushEdges), so both read
+// a stream the same.
+const softPushEdgesMax = 1 << 13
+
+// edgesEnd is the end of the samples of l from at on that hold at most most
+// edges, past at.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func edgesEnd(l *decode.EdgeLine, at, most int) int {
+	k, _ := slices.BinarySearch(l.At, at+1)
+	if k+most >= len(l.At) {
+		return l.N
+	}
+	return l.At[k+most]
+}
+
+// dropPending lets go of the samples queued for the decoder.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) dropPending() {
+	s.pendA, s.pendB = s.pendA[:0], s.pendB[:0]
+	s.pendEA.Reset()
+	s.pendEB.Reset()
+}
 
 // emit queues frames as decoded events (ord maps their sample indices) up
 // to the frame holding the stop value; it reports that frame.
