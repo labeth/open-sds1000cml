@@ -149,9 +149,10 @@ func (in *Input) Run(stop <-chan struct{}) {
 	defer trailing.Stop()
 	var lastSig time.Time
 	var pendingTrail bool
+	var bounce debounce
 	read := func(knobsOn bool) {
 		if m, ok := in.m.ReadMatrix(); ok {
-			for _, ev := range withReleases(in.dec.decode(m, knobsOn)) {
+			for _, ev := range withReleases(bounce.filter(in.dec.decode(m, knobsOn), time.Now())) {
 				select {
 				case in.events <- ev:
 				case <-stop:
@@ -201,6 +202,36 @@ func armSIGIO(fd int) error {
 		return errno
 	}
 	return nil
+}
+
+// bounceWindow is how soon after a key's press a second press of that key
+// is its contact bouncing: the matrix scan has no debounce, and a bounce
+// read as a press would answer a review with the press that opened it.
+const bounceWindow = 60 * time.Millisecond
+
+// debounce remembers when each key was last pressed.
+type debounce struct {
+	last map[string]time.Time
+}
+
+// filter drops a key press that follows the same key's press within
+// bounceWindow; everything else passes.
+// TRLC-LINKS: REQ-SDS-135
+func (d *debounce) filter(evs []hal.InputEvent, now time.Time) []hal.InputEvent {
+	out := evs[:0:0]
+	for _, ev := range evs {
+		if ev.Kind == hal.KeyEvent && ev.Down && ev.Key != "" {
+			if t, ok := d.last[ev.Key]; ok && now.Sub(t) < bounceWindow {
+				continue
+			}
+			if d.last == nil {
+				d.last = make(map[string]time.Time)
+			}
+			d.last[ev.Key] = now
+		}
+		out = append(out, ev)
+	}
+	return out
 }
 
 // withReleases follows every key press with its release. The matrix gives

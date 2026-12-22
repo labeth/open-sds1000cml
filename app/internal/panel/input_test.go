@@ -248,3 +248,26 @@ func TestPressesCarryTheirRelease(t *testing.T) {
 		t.Fatalf("a knob turn: %+v", got)
 	}
 }
+
+// A second press of a key within the bounce window is its contact
+// bouncing and is dropped; after the window, and for another key, a press
+// counts.
+// TRLC-LINKS: REQ-SDS-135
+func TestBounceIsNotASecondPress(t *testing.T) {
+	var d debounce
+	t0 := time.Unix(100, 0)
+	f5 := []hal.InputEvent{{Source: hal.FromPanel, Kind: hal.KeyEvent, Key: ui.KeyF5, Down: true}}
+	f1 := []hal.InputEvent{{Source: hal.FromPanel, Kind: hal.KeyEvent, Key: ui.KeyF1, Down: true}}
+	if got := d.filter(f5, t0); len(got) != 1 {
+		t.Fatalf("first press: %+v", got)
+	}
+	if got := d.filter(f5, t0.Add(5*time.Millisecond)); len(got) != 0 {
+		t.Fatalf("a bounce counted: %+v", got)
+	}
+	if got := d.filter(f1, t0.Add(6*time.Millisecond)); len(got) != 1 {
+		t.Fatalf("another key: %+v", got)
+	}
+	if got := d.filter(f5, t0.Add(bounceWindow+time.Millisecond)); len(got) != 1 {
+		t.Fatalf("a second press after the window: %+v", got)
+	}
+}
