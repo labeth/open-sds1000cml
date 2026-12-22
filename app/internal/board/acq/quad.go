@@ -116,6 +116,25 @@ func triggerReads(s hal.TriggerSpec) int {
 // channel.
 const quadAnyTrigger = -2
 
+// RateNote is what holds one channel in real time at the two-channel rate:
+// the trigger, which reads both converter paths or the other channel's. "" with the mode on or turned off, two channels, or a record the
+// mode has no rate for. OWNER.
+// TRLC-LINKS: REQ-SDS-293
+func (a *acquirerFacet) RateNote() string {
+	b := (*Board)(a)
+	r := b.plan.Request
+	if len(r.Channels) != 1 || quadPlan(b.plan) || b.plan.AcqDecim != 1 || r.ETS || r.Mode == hal.RollMode || r.Mode == hal.Stream {
+		return ""
+	}
+	switch reads := b.trig.reads; {
+	case b.quadOff.Load(), reads == quadAnyTrigger, reads == r.Channels[0]:
+		return "" // nothing reads the other channel
+	case b.trig.bus:
+		return "bus trigger"
+	}
+	return "trigger"
+}
+
 // quadPlan reports whether plan p is the one-channel mode's: a full-rate
 // plan of one channel at half the two-channel sample interval.
 // TRLC-LINKS: REQ-SDS-293
