@@ -151,7 +151,7 @@ func (in *Input) Run(stop <-chan struct{}) {
 	var pendingTrail bool
 	read := func(knobsOn bool) {
 		if m, ok := in.m.ReadMatrix(); ok {
-			for _, ev := range in.dec.decode(m, knobsOn) {
+			for _, ev := range withReleases(in.dec.decode(m, knobsOn)) {
 				select {
 				case in.events <- ev:
 				case <-stop:
@@ -201,6 +201,23 @@ func armSIGIO(fd int) error {
 		return errno
 	}
 	return nil
+}
+
+// withReleases follows every key press with its release. The matrix gives
+// a press as an edge and never repeats a held key, so a press is whole when
+// it is seen; the UI model waits for a key's release before it counts that
+// key again after a review (a release that never came left the key dead).
+// TRLC-LINKS: REQ-SDS-135
+func withReleases(evs []hal.InputEvent) []hal.InputEvent {
+	out := evs[:0:0]
+	for _, ev := range evs {
+		out = append(out, ev)
+		if ev.Kind == hal.KeyEvent && ev.Down {
+			ev.Down = false
+			out = append(out, ev)
+		}
+	}
+	return out
 }
 
 // decoder turns matrix snapshots into events: key 1→0 edges always; knob

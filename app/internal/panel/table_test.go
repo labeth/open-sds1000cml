@@ -32,7 +32,7 @@ func TestTableIsTheDecoders(t *testing.T) {
 			d := seeded()
 			m := idle()
 			m[i] &^= 1 << uint(bit)
-			for _, ev := range d.decode(m, false) {
+			for _, ev := range withReleases(d.decode(m, false)) {
 				if ev.Key != "" { // an unwired position only wakes the screen
 					evs = append(evs, ev)
 				}
@@ -60,8 +60,8 @@ func TestTableIsTheDecoders(t *testing.T) {
 		}
 	}
 	for _, k := range tab.Keys {
-		if got, _ := k.Press(1); len(got) != 1 || !got[0].Down {
-			t.Errorf("%s: the table presses %+v, the panel reports a press alone", k.Panel, got)
+		if got, _ := k.Press(1); len(got) != 2 || !got[0].Down || got[1].Down {
+			t.Errorf("%s: the table presses %+v, the panel reports a press and its release", k.Panel, got)
 		}
 	}
 }

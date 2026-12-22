@@ -219,7 +219,7 @@ func TestPolledInputReachesEvents(t *testing.T) {
 	e.m[4] = 2
 	e.mu.Unlock()
 	var got []hal.InputEvent
-	for len(got) < 2 {
+	for len(got) < 3 { // the press, its release, the knob
 		select {
 		case ev := <-in.Events():
 			got = append(got, ev)
@@ -227,7 +227,24 @@ func TestPolledInputReachesEvents(t *testing.T) {
 			t.Fatalf("events %+v", got)
 		}
 	}
-	if got[0].Key != ui.KeySingle || got[1].Knob != ui.KnobTrigLevel || got[1].Steps != 2 {
+	if got[0].Key != ui.KeySingle || !got[0].Down || got[1].Key != ui.KeySingle || got[1].Down || got[2].Knob != ui.KnobTrigLevel || got[2].Steps != 2 {
 		t.Fatalf("events %+v", got)
+	}
+}
+
+// Every key press is followed by its release (the UI model counts a key
+// again only after it); knob turns pass as they are.
+// TRLC-LINKS: REQ-SDS-135
+func TestPressesCarryTheirRelease(t *testing.T) {
+	d := seeded()
+	m := idle()
+	m[1] &^= 1 << 2
+	evs := withReleases(d.decode(m, true))
+	if len(evs) != 2 || !evs[0].Down || evs[1].Down || evs[0].Key != ui.KeyRunStop || evs[1].Key != ui.KeyRunStop {
+		t.Fatalf("press and release: %+v", evs)
+	}
+	knob := []hal.InputEvent{{Source: hal.FromPanel, Kind: hal.KnobEvent, Knob: ui.KnobAdjust, Steps: 1}}
+	if got := withReleases(knob); len(got) != 1 || got[0] != knob[0] {
+		t.Fatalf("a knob turn: %+v", got)
 	}
 }

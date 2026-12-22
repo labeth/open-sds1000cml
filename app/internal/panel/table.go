@@ -26,7 +26,7 @@ func Table() keytable.Table {
 	}
 	slices.Sort(codes)
 	for _, c := range codes {
-		t.Keys = append(t.Keys, keytable.Key{Panel: keyCodes[c], Name: keyCodes[c]})
+		t.Keys = append(t.Keys, keytable.Key{Panel: keyCodes[c], Name: keyCodes[c], Release: true})
 	}
 	for _, k := range knobs {
 		kn := keytable.Knob{Panel: k.name, Name: k.name, Max: 1}
