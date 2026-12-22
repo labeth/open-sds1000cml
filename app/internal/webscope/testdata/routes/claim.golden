@@ -1,6 +1,7 @@
 === GET /api/frame.bin?epoch=5&cols=64
 status 200
 header Cache-Control: no-store
+header Content-Length: 1462
 header Content-Type: application/octet-stream
 body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
 00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
@@ -115,6 +116,7 @@ body: 0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78
 === GET /api/frame.bin?epoch=CLAIMED&cols=64
 status 200
 header Cache-Control: no-store
+header Content-Length: 1462
 header Content-Type: application/octet-stream
 body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
 00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
@@ -213,6 +215,7 @@ body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f
 === GET /api/frame.bin?epoch=0&cols=64
 status 200
 header Cache-Control: no-store
+header Content-Length: 1462
 header Content-Type: application/octet-stream
 body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
 00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|

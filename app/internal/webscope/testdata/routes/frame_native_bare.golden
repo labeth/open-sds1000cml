@@ -1,6 +1,7 @@
 === GET /api/frame.bin?cols=128
 status 200
 header Cache-Control: no-store
+header Content-Length: 1581
 header Content-Type: application/octet-stream
 body: 1581 bytes, sha256 7df78dd9dbaac8f619a2e45a675751b418121ac31f37b533a261d2096d4147ed
 00000000  f5 00 00 00 25 05 00 00  7b 22 64 65 63 69 6d 61  |....%...{"decima|
@@ -106,6 +107,7 @@ body: 1581 bytes, sha256 7df78dd9dbaac8f619a2e45a675751b418121ac31f37b533a261d20
 === GET /api/frame.bin?raw=1
 status 200
 header Cache-Control: no-store
+header Content-Length: 8582
 header Content-Type: application/octet-stream
 body: 8582 bytes, sha256 b7e5dfa0009aecae206327ce54055d8cb1d87b82705e7583d7bbe68460cada4b
 

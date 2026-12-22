@@ -1,6 +1,7 @@
 === GET /api/frame.bin
 status 200
 header Cache-Control: no-store
+header Content-Length: 236
 header Content-Type: application/octet-stream
 body: 236 bytes, sha256 718d12a7b4d1409e5b8f3e4e68c16c1373d7f2046579e05b8a2a3ce3249e9bec
 00000000  f5 01 00 00 e4 00 00 00  7b 22 73 65 71 22 3a 30  |........{"seq":0|
@@ -22,6 +23,7 @@ body: 236 bytes, sha256 718d12a7b4d1409e5b8f3e4e68c16c1373d7f2046579e05b8a2a3ce3
 === GET /api/frame.bin?raw=1
 status 200
 header Cache-Control: no-store
+header Content-Length: 236
 header Content-Type: application/octet-stream
 body: 236 bytes, sha256 747e43a05cd09106a230e0f6ccde27665885bae90ba4abfbace629f99f8fe092
 00000000  f5 11 00 00 e4 00 00 00  7b 22 73 65 71 22 3a 30  |........{"seq":0|

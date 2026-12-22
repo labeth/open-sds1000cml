@@ -1,12 +1,14 @@
 === GET /api/frame.bin?full=1
 status 200
 header Cache-Control: no-store
+header Content-Length: 9909
 header Content-Type: application/octet-stream
 body: 9909 bytes, sha256 ebcbe73a4717f30f362c4eca9930c3b8045097d6f1550d697e34e0c641346093
 
 === GET /api/frame.bin?cols=300
 status 200
 header Cache-Control: no-store
+header Content-Length: 2069
 header Content-Type: application/octet-stream
 body: 2069 bytes, sha256 9350d8f86e772add832db5ff1c901da543bc7c1b8cca4e90ab022d0d18c0be92
 00000000  f5 00 00 00 b5 05 00 00  7b 22 6e 6f 69 73 65 5f  |........{"noise_|
@@ -143,12 +145,14 @@ body: 2069 bytes, sha256 9350d8f86e772add832db5ff1c901da543bc7c1b8cca4e90ab022d0
 === GET /api/frame.bin?raw=1
 status 200
 header Cache-Control: no-store
+header Content-Length: 8726
 header Content-Type: application/octet-stream
 body: 8726 bytes, sha256 32928e88ee49f2b05c154ea08806e25ede2f8303eef1c56bf576f88c78884338
 
 === GET /api/frame.bin?raw=1&since=31
 status 200
 header Cache-Control: no-store
+header Content-Length: 237
 header Content-Type: application/octet-stream
 body: 237 bytes, sha256 75595963043540f676fe2ade82993578b287ea4b2a67280cc7aacee2889a0bd6
 00000000  f5 11 00 00 e5 00 00 00  7b 22 73 65 71 22 3a 33  |........{"seq":3|

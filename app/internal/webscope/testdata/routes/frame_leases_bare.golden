@@ -1,6 +1,7 @@
 === GET /api/frame.bin?lease=raw&end=1&cols=64
 status 200
 header Cache-Control: no-store
+header Content-Length: 1452
 header Content-Type: application/octet-stream
 body: 1452 bytes, sha256 55f83669fde43a6e9ff760aa3005c41afc9363f6c461dd3819d794b5399212b4
 00000000  f5 00 00 00 24 05 00 00  7b 22 64 65 63 69 6d 61  |....$...{"decima|

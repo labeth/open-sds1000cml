@@ -14,6 +14,7 @@ body: 3856 bytes, sha256 cc14881bd143b11783ce12796253865f3e3aea648cce045190e5228
 === GET /api/frame.bin?cols=64
 status 200
 header Cache-Control: no-store
+header Content-Length: 1461
 header Content-Type: application/octet-stream
 body: 1461 bytes, sha256 6351a34fb7a8cfab030e8e5c9f1c3d57d555f54aa002f142fe964d56aef95e8e
 00000000  f5 00 00 00 2d 05 00 00  7b 22 64 65 63 69 6d 61  |....-...{"decima|
@@ -112,6 +113,7 @@ body: 1461 bytes, sha256 6351a34fb7a8cfab030e8e5c9f1c3d57d555f54aa002f142fe964d5
 === GET /api/frame.bin?cols=64&v=2
 status 200
 header Cache-Control: no-store
+header Content-Length: 1461
 header Content-Type: application/octet-stream
 body: 1461 bytes, sha256 6351a34fb7a8cfab030e8e5c9f1c3d57d555f54aa002f142fe964d56aef95e8e
 00000000  f5 00 00 00 2d 05 00 00  7b 22 64 65 63 69 6d 61  |....-...{"decima|
