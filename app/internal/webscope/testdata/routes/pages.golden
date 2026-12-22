@@ -5,9 +5,9 @@ header Cache-Control: no-cache
 header Content-Length: 86554
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "244c4262e1a53140"
+header Etag: "472e91f2a475e33a"
 header Vary: Accept-Encoding
-body: 86554 bytes, sha256 df22f72a5e27d36160d1efb605e133d5ad30fd600b7c8ec55e4f0de8210e9461
+body: 86554 bytes, sha256 48c210525df9e932cc112d98f7106034d77d514b8dd20e81c4bf2033eaa4c7a9
 
 === GET /remote
 status 200
@@ -16,9 +16,9 @@ header Cache-Control: no-cache
 header Content-Length: 1665
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "b9fb73205ffd17ef"
+header Etag: "3bbb3cf4074aec65"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 5cffe3c009ce96c21a0feeff1379dc221abaceab31654099dd5c6438a22d0166
+body: 1665 bytes, sha256 31fe2f4df1743d517bb17fa621a496a45d99270442c296960595f00c8c175022
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -109,8 +109,8 @@ body: 1665 bytes, sha256 5cffe3c009ce96c21a0feeff1379dc221abaceab31654099dd5c643
 00000570  65 65 39 33 61 33 31 33  35 34 22 3e 3c 2f 73 63  |ee93a31354"></sc|
 00000580  72 69 70 74 3e 0a 3c 73  63 72 69 70 74 20 73 72  |ript>.<script sr|
 00000590  63 3d 22 73 6f 75 6e 64  5f 77 6f 72 6b 6c 65 74  |c="sound_worklet|
-000005a0  2e 6a 73 3f 76 3d 66 33  30 38 63 33 33 39 62 37  |.js?v=f308c339b7|
-000005b0  37 39 61 31 35 37 22 3e  3c 2f 73 63 72 69 70 74  |79a157"></script|
+000005a0  2e 6a 73 3f 76 3d 64 61  61 35 64 30 34 63 36 39  |.js?v=daa5d04c69|
+000005b0  33 33 36 62 65 34 22 3e  3c 2f 73 63 72 69 70 74  |336be4"></script|
 000005c0  3e 0a 3c 73 63 72 69 70  74 20 73 72 63 3d 22 73  |>.<script src="s|
 000005d0  6f 75 6e 64 5f 63 6c 69  65 6e 74 2e 6a 73 3f 76  |ound_client.js?v|
 000005e0  3d 61 63 37 30 62 62 31  63 63 31 32 63 65 62 39  |=ac70bb1cc12ceb9|
@@ -521,9 +521,9 @@ header Cache-Control: no-cache
 header Content-Length: 86554
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "244c4262e1a53140"
+header Etag: "472e91f2a475e33a"
 header Vary: Accept-Encoding
-body: 86554 bytes, sha256 df22f72a5e27d36160d1efb605e133d5ad30fd600b7c8ec55e4f0de8210e9461
+body: 86554 bytes, sha256 48c210525df9e932cc112d98f7106034d77d514b8dd20e81c4bf2033eaa4c7a9
 
 === GET /debug/pprof/
 status 200
