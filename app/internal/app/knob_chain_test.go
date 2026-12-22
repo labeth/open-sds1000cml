@@ -40,7 +40,7 @@ func (f *knobFabric) ReadPanel() (sramcapture.PanelFrame, error) {
 func (f *knobFabric) click(dir int, phase time.Duration) {
 	for range 4 {
 		f.mu.Lock()
-		f.count += uint8(dir) //nolint:gosec // G115: the fabric's counter wraps
+		f.count += uint8(dir) // the fabric's counter wraps
 		f.mu.Unlock()
 		_, _ = syscall.Write(f.irq, []byte{1})
 		time.Sleep(phase)
