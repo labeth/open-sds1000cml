@@ -66,6 +66,10 @@ func capsPage(t *testing.T, sc webserver.Scope) map[string]any {
 	if e, _ := r["errors"].([]any); len(e) > 0 {
 		t.Fatalf("page errors: %v", e)
 	}
+	// every text of the page has its room, also with a wider system font
+	if o, _ := r["paneOver"].([]any); len(o) > 0 {
+		t.Errorf("%d texts do not fit: %v", len(o), o)
+	}
 	return r
 }
 
