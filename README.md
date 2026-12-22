@@ -41,7 +41,8 @@ screen.</sub>
 
 Five task workspaces, one per printed F-key on the rail at the right. Pressing the shown workspace's key
 again switches to its next view: SCOPE Y-T and X-Y; BUS Packets, Eye diagram, Stream and Visual;
-SPECTRUM FFT, Spectrogram, Bode and Sound; MEASURE statistics and all values; COMPARE stacks a master.
+SPECTRUM FFT, Spectrogram, Bode and Sound; MEASURE statistics and all values; COMPARE opens a
+review from which Start stacks a master (F1 cancels and nothing is replaced).
 
 | | |
 |---|---|
@@ -58,7 +59,7 @@ SPECTRUM FFT, Spectrogram, Bode and Sound; MEASURE statistics and all values; CO
 | ![MEASURE: statistics of the chosen readouts, now, mean, min, max and sdev](docs/images/scope-measure.png) | ![MEASURE again: every value of both channels](docs/images/scope-measure-all.png) |
 | **MEASURE:** statistics of the chosen readouts | **MEASURE again:** every value of both channels |
 | ![COMPARE: a master stacked from 64 captures of a UART in REF A and its mask testing live captures](docs/images/scope-compare.png) | ![COMPARE again: Stacking, captures of a UART being averaged into a master, with the count so far](docs/images/scope-compare-stacking.png) |
-| **COMPARE:** a master stacked from 64 captures (REF A), its mask testing live captures (a 115,200-baud UART: a master wants a signal sampled many times a period) | **COMPARE again:** stacking the master |
+| **COMPARE:** a master stacked from 64 captures (REF A), its mask testing live captures (a 115,200-baud UART: a master wants a signal sampled many times a period) | **COMPARE again, then Start:** stacking the master |
 | ![The BUS settings sheet: the SPI decoder, the clock rate and data delay measured on the bus, and the match, with a live preview and help](docs/images/scope-sheet-bus.png) | |
 | **A settings sheet:** every option written out, with a live preview and help | |
 
