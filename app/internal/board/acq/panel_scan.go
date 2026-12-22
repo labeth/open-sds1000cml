@@ -55,6 +55,15 @@ type panelScanState struct {
 	knobs     panelKnobs
 	rejects   int       // implausible scan reads dropped
 	rejectLog time.Time // last logged reject
+	// the knob tally (diagnostic): what the fabric counted and what the
+	// reads reported since the last log line
+	tally struct {
+		at, last time.Time
+		reads    int
+		gap      time.Duration
+		counts   [8]int
+		steps    [8]int
+	}
 }
 
 // SetPanelScan stores the front-panel scan settings and applies them; image
@@ -128,7 +137,9 @@ func (b *Board) ReadMatrix() ([5]uint16, bool) {
 	}
 	b.scan.mu.Lock()
 	defer b.scan.mu.Unlock()
+	before := b.scan.knobs
 	m, ok := panelMatrix(f, &b.scan.knobs)
+	b.tallyKnobs(f, &before, m, ok)
 	if !ok {
 		// Rare and diagnostic: log the raw read, at most one a second.
 		b.scan.rejects++
@@ -227,4 +238,58 @@ func panelMatrix(f sramcapture.PanelFrame, k *panelKnobs) ([5]uint16, bool) {
 		break
 	}
 	return m, true
+}
+
+// tallyKnobs logs, at most once a second while a knob turns, what the
+// fabric counted on each knob's row against the steps the reads reported:
+// where a detent is lost shows as a difference, a late read as a long gap.
+// TRLC-LINKS: REQ-SDS-022
+func (b *Board) tallyKnobs(f sramcapture.PanelFrame, before *panelKnobs, m [5]uint16, ok bool) {
+	t := &b.scan.tally
+	now := b.now()
+	if !t.last.IsZero() {
+		t.gap = max(t.gap, now.Sub(t.last))
+	}
+	t.last = now
+	t.reads++
+	if before.primed {
+		for row := range 8 {
+			d := int(int8(uint8(f.Knobs[row/2]>>(8*uint(row%2))&0xff) - before.last[row])) //nolint:gosec // G115: the counter's signed step
+			if d < 0 {
+				d = -d
+			}
+			t.counts[row] += d
+		}
+	}
+	if ok && m[4] != 0 {
+		// the row reported: the one whose pending fell
+		for row := range 8 {
+			was := before.pending[row]
+			if before.primed {
+				was += panelKnobSign * int(int8(uint8(f.Knobs[row/2]>>(8*uint(row%2))&0xff)-before.last[row])) //nolint:gosec // G115: as above
+			}
+			if fell := was - b.scan.knobs.pending[row]; fell != 0 {
+				if fell < 0 {
+					fell = -fell
+				}
+				t.steps[row] += fell / panelCountsPerDetent
+			}
+		}
+	}
+	if t.at.IsZero() {
+		t.at = now
+	}
+	if now.Sub(t.at) < time.Second {
+		return
+	}
+	moved := false
+	for row := range 8 {
+		moved = moved || t.counts[row] != 0 || t.steps[row] != 0
+	}
+	if moved {
+		b.logf("panel: knob tally: counts %v (4 a detent) steps reported %v pending %v; %d reads, longest gap %dms, rejects %d",
+			t.counts, t.steps, b.scan.knobs.pending, t.reads, t.gap.Milliseconds(), b.scan.rejects)
+	}
+	t.at, t.reads, t.gap = now, 0, 0
+	t.counts, t.steps = [8]int{}, [8]int{}
 }
