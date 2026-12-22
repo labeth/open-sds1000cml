@@ -1216,7 +1216,7 @@ const softPushMax = 1 << 18
 // a stream the same.
 const softPushEdgesMax = 1 << 13
 
-// edgesEnd is the end of the samples of l from at on that hold at most most
+// edgesEnd is the end of the samples of l from at on that hold no more than most
 // edges, past at.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
 func edgesEnd(l *decode.EdgeLine, at, most int) int {
