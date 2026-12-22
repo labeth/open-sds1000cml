@@ -149,14 +149,14 @@ func (b *knobBench) read(gap time.Duration) bool {
 // reported twice, and the last read has them all.
 // TRLC-LINKS: REQ-SDS-022
 func TestPanelEveryDetentCountsOnce(t *testing.T) {
-	gaps := []time.Duration{6, 40, 130, 14, 250, 40, 90}
+	gapsMs := []int{6, 40, 130, 14, 250, 40, 90}
 	for row := range 8 {
 		for _, dir := range []int{1, -1} {
 			b := newKnobBench(row, 248)
 			const detents = 60 // 40 a second, faster than a hand clicks
 			turned := 0
 			for i := 0; turned < detents*panelCountsPerDetent; i++ {
-				gap := gaps[i%len(gaps)] * time.Millisecond
+				gap := time.Duration(gapsMs[i%len(gapsMs)]) * time.Millisecond
 				n := min(int(gap*160/time.Second), detents*panelCountsPerDetent-turned)
 				turned += n
 				b.turn(dir * n)
