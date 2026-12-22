@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/hal/prototrig"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
@@ -367,5 +368,40 @@ func TestQuadLanes(t *testing.T) {
 	x[7] = 131
 	if b.quadLanes(0, x, q) || q[7] != 131<<8 {
 		t.Fatalf("a short window: calibrated, or its codes changed (%d)", q[7])
+	}
+}
+
+// One channel shown at the two-channel rate says what reads the other: a
+// bus trigger, a trigger on the other channel; nothing in the one-channel
+// mode, with two channels, or on a decimated record.
+// TRLC-LINKS: REQ-SDS-293
+func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
+	bus := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: &prototrig.Bus{}}}}
+	for _, c := range []struct {
+		name  string
+		chans []int
+		tdiv  float64
+		trig  hal.TriggerSpec
+		want  string
+	}{
+		{"its own trigger", []int{0}, 50e-9, edgeOn(0), ""},
+		{"free run", []int{0}, 50e-9, hal.TriggerSpec{FreeRun: true}, ""},
+		{"trigger on the hidden channel", []int{0}, 50e-9, edgeOn(1), "trigger"},
+		{"bus trigger", []int{0}, 50e-9, bus, "bus trigger"},
+		{"both channels", []int{0, 1}, 50e-9, bus, ""},
+		{"decimated", []int{0}, 5e-3, edgeOn(1), ""},
+	} {
+		b, _ := quadBoard(0)
+		p, err := b.Planner().Plan(hal.Request{Channels: c.chans, TimePerDivS: c.tdiv})
+		if err == nil {
+			err = b.Acquirer().Configure(p)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		_ = b.Trigger().Program(c.trig) // the bare bus is refused; what it reads is noted first
+		if got := b.Acquirer().(hal.RateNoter).RateNote(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

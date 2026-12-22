@@ -5,9 +5,9 @@ header Cache-Control: no-cache
 header Content-Length: 86472
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "f7594bb95c65751e"
+header Etag: "8743d7cc07a24db4"
 header Vary: Accept-Encoding
-body: 86472 bytes, sha256 961587f8e7ec9db50159f874a41d1118bd0330a30b46aa236d2a454e6bf86a35
+body: 86472 bytes, sha256 2fa73e65e018fa414bef5ddc3bbca2533cf06e2dcf9dddbb3a95d05b20524e5b
 
 === GET /remote
 status 200
@@ -16,9 +16,9 @@ header Cache-Control: no-cache
 header Content-Length: 1665
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "cf4078771aa69301"
+header Etag: "b9fb73205ffd17ef"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 782992368dd2f091c75b5d7aa8c7ab6282472b0fcd62307e7d1b4508fce74fd5
+body: 1665 bytes, sha256 5cffe3c009ce96c21a0feeff1379dc221abaceab31654099dd5c6438a22d0166
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -82,8 +82,8 @@ body: 1665 bytes, sha256 782992368dd2f091c75b5d7aa8c7ab6282472b0fcd62307e7d1b450
 000003c0  69 63 6f 6e 2d 31 39 32  2e 70 6e 67 22 3e 0a 3c  |icon-192.png">.<|
 000003d0  6c 69 6e 6b 20 72 65 6c  3d 22 73 74 79 6c 65 73  |link rel="styles|
 000003e0  68 65 65 74 22 20 68 72  65 66 3d 22 74 6f 6b 65  |heet" href="toke|
-000003f0  6e 73 2e 63 73 73 3f 76  3d 34 30 31 38 64 39 39  |ns.css?v=4018d99|
-00000400  38 33 30 65 36 34 35 66  65 22 3e 3c 21 2d 2d 20  |830e645fe"><!-- |
+000003f0  6e 73 2e 63 73 73 3f 76  3d 61 32 63 63 33 33 39  |ns.css?v=a2cc339|
+00000400  37 30 39 34 65 31 30 33  66 22 3e 3c 21 2d 2d 20  |7094e103f"><!-- |
 00000410  74 68 65 20 70 61 6c 65  74 74 65 20 73 68 61 72  |the palette shar|
 00000420  65 64 20 77 69 74 68 20  74 68 65 20 6d 61 69 6e  |ed with the main|
 00000430  20 70 61 67 65 20 61 6e  64 20 74 68 65 20 4c 43  | page and the LC|
@@ -521,9 +521,9 @@ header Cache-Control: no-cache
 header Content-Length: 86472
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "f7594bb95c65751e"
+header Etag: "8743d7cc07a24db4"
 header Vary: Accept-Encoding
-body: 86472 bytes, sha256 961587f8e7ec9db50159f874a41d1118bd0330a30b46aa236d2a454e6bf86a35
+body: 86472 bytes, sha256 2fa73e65e018fa414bef5ddc3bbca2533cf06e2dcf9dddbb3a95d05b20524e5b
 
 === GET /debug/pprof/
 status 200

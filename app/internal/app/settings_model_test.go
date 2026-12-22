@@ -16,6 +16,7 @@ import (
 	scope "github.com/labeth/open-sds1000cml/app"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
+	"github.com/labeth/open-sds1000cml/app/internal/bus"
 	cmlpanel "github.com/labeth/open-sds1000cml/app/internal/panel"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
@@ -29,12 +30,19 @@ func (nullSPI) WriteRelay(uint32) error { return nil }
 // TRLC-LINKS: REQ-SDS-089
 func (nullSPI) WriteGain(_, _ uint8) error { return nil }
 
+// nullBus is the panel plane without hardware.
+type nullBus struct{ bus.Bus }
+
+// TRLC-LINKS: REQ-SDS-089
+func (nullBus) Write(uint8, uint16, uint16) error { return nil }
+
 // setupRig is a composition's controls, front end, levels, panel and
 // board extension: what a setup is collected from and applied through.
 type setupRig struct {
 	m      *instrument.Model
 	ctl    panel.Engine
 	afe    *modelAnalog
+	board  *acq.Board
 	levels *board.Levels
 	pc     *panel.Controller
 	x      core.Extension
@@ -61,7 +69,7 @@ func modelRig(tb testing.TB) setupRig {
 	c.attach(m)
 	ctl := panel.NewHALScope(m, c.acq, "").Engine()
 	pc := panel.New(ctl, c.afe, c.levels, cmlpanel.Hardware{}, engine.SupportedTdivs(), uiStartTdiv, tb.Logf)
-	return setupRig{m: m, ctl: ctl, afe: c.afe, levels: c.levels, pc: pc, x: board.SettingsExtension{Levels: c.levels}}
+	return setupRig{m: m, ctl: ctl, afe: c.afe, board: c.acq, levels: c.levels, pc: pc, x: board.SettingsExtension{Levels: c.levels}}
 }
 
 // deviceComposition is the device's composition as newBoard builds it,
@@ -71,7 +79,7 @@ func modelRig(tb testing.TB) setupRig {
 // TRLC-LINKS: REQ-SDS-089
 func deviceComposition(tb testing.TB) *composition {
 	tb.Helper()
-	b := acq.New(acq.Config{})
+	b := acq.New(acq.Config{Panel: nullBus{}})
 	c := &composition{acq: b, codes: board.NewModelCodes(nil)}
 	c.fe = analog.New(nullSPI{}, func(time.Duration) {}, nil)
 	c.fe.OnOffset(func(ch int, code uint16) {
@@ -85,7 +93,7 @@ func deviceComposition(tb testing.TB) *composition {
 		tb.Fatal(err)
 	}
 	b.SetProfile(prof)
-	b.SetFrontEnd(c.fe)
+	b.SetFrontEnd(&ownerAnalog{FrontEnd: c.fe, a: c.afe})
 	b.SetLevelGrid(c.levels.TrigLevelGrid)
 	return c
 }

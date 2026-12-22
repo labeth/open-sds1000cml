@@ -34,37 +34,19 @@ const knobPhaseMask = 0xC0C0 // encoder phase bits in every selector word
 // change — that misses sustained rotation).
 // TRLC-LINKS: REQ-SDS-135
 type knobDef struct {
-	name    string
-	selIdx  int
-	bitLo   uint // low → CW (+1)
-	bitHi   uint // low → CCW (−1)
-	stepped bool // stepped: 1/detent; continuous: accel-clamped 0x69
+	name   string
+	selIdx int
+	bitLo  uint // low → CW (+1)
+	bitHi  uint // low → CCW (−1)
 }
 
 var knobs = []knobDef{
-	{ui.KnobHorizPos, 3, 14, 15, false},
-	{ui.KnobCh2Pos, 3, 6, 7, false},
-	{ui.KnobTdiv, 2, 14, 15, true},
-	{ui.KnobCh2Vdiv, 2, 6, 7, true},
-	{ui.KnobCh1Vdiv, 1, 14, 15, true},
-	{ui.KnobAdjust, 1, 6, 7, false},
-	{ui.KnobTrigLevel, 0, 14, 15, false},
-	{ui.KnobCh1Pos, 0, 6, 7, false},
-}
-
-// accel maps the raw 0x69 magnitude to steps (continuous knobs): runaway
-// guard at 200 FIRST (must be ≥100 or the ≥20→100 row is unreachable).
-// TRLC-LINKS: REQ-SDS-135
-func accel(raw uint16) int {
-	if raw > 200 {
-		raw = 200
-	}
-	switch {
-	case raw >= 20:
-		return 100
-	case raw >= 10:
-		return 50
-	default:
-		return int(raw)
-	}
+	{ui.KnobHorizPos, 3, 14, 15},
+	{ui.KnobCh2Pos, 3, 6, 7},
+	{ui.KnobTdiv, 2, 14, 15},
+	{ui.KnobCh2Vdiv, 2, 6, 7},
+	{ui.KnobCh1Vdiv, 1, 14, 15},
+	{ui.KnobAdjust, 1, 6, 7},
+	{ui.KnobTrigLevel, 0, 14, 15},
+	{ui.KnobCh1Pos, 0, 6, 7},
 }

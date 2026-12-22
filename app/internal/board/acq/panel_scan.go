@@ -20,12 +20,9 @@ import (
 // the row's knob phases; the factory image turned them into a direction (bit
 // 6 low clockwise, bit 7 low counter-clockwise) and a shared magnitude word.
 // The fabric counts each knob's quadrature steps, and ReadMatrix rebuilds the
-// factory words from the counts, one knob per read in the decoder's order.
+// factory words from the counts, one knob per read in the decoder's order,
+// with every detent it turned since it was last reported.
 var panelPositionBit = [8]uint{6, 7, 5, 4, 3, 2, 1, 0}
-
-// panelSteppedRow marks the rows whose knobs step once per read (T/div,
-// CH2 V/div, CH1 V/div); the others take their whole pending count.
-var panelSteppedRow = [8]bool{false, false, true, true, true, false, false, false}
 
 const (
 	// panelCountsPerDetent is quadrature transitions per knob detent: five
@@ -33,16 +30,26 @@ const (
 	panelCountsPerDetent = 4
 	// panelKnobSign maps counting up to clockwise.
 	panelKnobSign = 1
-	// panelMagnitudeMax matches the panel decoder's runaway guard.
+	// panelMagnitudeMax is the most detents one read reports; the rest wait
+	// for the next.
 	panelMagnitudeMax = 200
 )
 
-// panelKnobs is the ReadMatrix state: the last counts read and the steps not
-// yet reported, per row.
+// panelDetentRow marks the knobs that click (T/div, CH2 V/div, CH1 V/div):
+// they rest with both phases high, four counts a click. The others (the
+// positions, the trigger level, Adjust) turn smoothly and rest anywhere;
+// four counts are one step of theirs.
+var panelDetentRow = [8]bool{false, false, true, true, true, false, false, false}
+
+// panelKnobs is the ReadMatrix state: the last counts read, when, and the
+// steps not yet reported, per row.
 type panelKnobs struct {
 	primed  bool
+	at      time.Time
 	last    [8]uint8
 	pending [8]int
+	turn    [8]int // the way a smooth knob last turned, ±1
+	back    [8]int // counts it has since gone the other way
 }
 
 // panelScanState is the scan's settings and the knob state ReadMatrix
@@ -105,11 +112,6 @@ func (b *Board) PanelScan() (sramcapture.PanelFrame, error) {
 	return b.mem.ReadPanel()
 }
 
-// MatrixSynthesized reports that ReadMatrix builds knob state from counts, so
-// every read may decode knobs (no mid-detent phase to misread).
-// TRLC-LINKS: REQ-SDS-022
-func (b *Board) MatrixSynthesized() bool { return b.mem != nil }
-
 // ReadMatrix is the panel's key-matrix request: the factory's five words
 // [0x64, 0x65, 0x66, 0x67, 0x69], rebuilt from the panel scan. ok is false
 // when the loaded image has no scan block. ANY: the read takes the
@@ -128,7 +130,7 @@ func (b *Board) ReadMatrix() ([5]uint16, bool) {
 	}
 	b.scan.mu.Lock()
 	defer b.scan.mu.Unlock()
-	m, ok := panelMatrix(f, &b.scan.knobs)
+	m, ok := panelMatrix(f, &b.scan.knobs, b.now())
 	if !ok {
 		// Rare and diagnostic: log the raw read, at most one a second.
 		b.scan.rejects++
@@ -141,7 +143,8 @@ func (b *Board) ReadMatrix() ([5]uint16, bool) {
 }
 
 // Plausibility limits for one scan read. A hand holds at most a few keys and
-// turns a knob a few detents between reads (40 ms or less apart). A read
+// turns a knob a few detents between reads 40 ms apart, and more between
+// reads further apart (a busy processor reads late): panelMaxCounts. A read
 // while the fabric loses power or restarts is garbage: zero words press all
 // 48 keys, and counters reading 0 or 0xff jump every knob by up to 31 detents.
 // Without these limits a power cycle can bring the scope up with the trigger
@@ -150,24 +153,77 @@ func (b *Board) ReadMatrix() ([5]uint16, bool) {
 const (
 	panelMaxKeysDown   = 3
 	panelMaxCountsRead = 6 * panelCountsPerDetent
+	// panelMaxCountsLate caps the limit of a late read: a counter reset to
+	// 0 or 0xff from most counts still shows as a jump, and the 8-bit
+	// difference keeps its sign.
+	panelMaxCountsLate = 24 * panelCountsPerDetent
+	// panelDetentsPerS is faster than a hand spins a knob.
+	panelDetentsPerS = 100
 )
 
-// panelMatrix converts one scan read into the factory words, advancing the
-// knob state. ok is false for an implausible read: it yields no keys or
+// panelMaxCounts is the most a knob may have counted in gap, the time since
+// the last read.
+// TRLC-LINKS: REQ-SDS-022
+func panelMaxCounts(gap time.Duration) int {
+	if gap <= 40*time.Millisecond {
+		return panelMaxCountsRead
+	}
+	late := int(min(gap-40*time.Millisecond, time.Second) * panelDetentsPerS / time.Second)
+	return min(panelMaxCountsRead+late*panelCountsPerDetent, panelMaxCountsLate)
+}
+
+// panelReverse is how many counts back are a smooth knob turned the other
+// way; one is its contact standing on an edge.
+const panelReverse = 2
+
+// count adds d counts of row's knob to its pending ones; high: both its
+// phases read high. A clicking knob at rest stands on a whole click, so a
+// count the scan missed there is made good and never shifts the clicks after
+// it. A smooth knob turned back starts from where it turned: the rest of a
+// step the other way would make the first step back take up to seven counts.
+// TRLC-LINKS: REQ-SDS-022
+func (k *panelKnobs) count(row, d int, high bool) {
+	k.pending[row] += d
+	if panelDetentRow[row] {
+		if high {
+			half := panelCountsPerDetent / 2
+			if k.pending[row] < 0 {
+				half = -half
+			}
+			k.pending[row] = (k.pending[row] + half) / panelCountsPerDetent * panelCountsPerDetent
+		}
+		return
+	}
+	switch way := max(min(d, 1), -1); {
+	case d == 0:
+	case way != -k.turn[row]:
+		k.turn[row], k.back[row] = way, max(k.back[row]-way*d, 0)
+	default:
+		if k.back[row] += way * d; k.back[row] >= panelReverse {
+			d = way * k.back[row]
+			k.pending[row] = (k.pending[row]-d)/panelCountsPerDetent*panelCountsPerDetent + d
+			k.turn[row], k.back[row] = way, 0
+		}
+	}
+}
+
+// panelMatrix converts the scan read at now into the factory words, advancing
+// the knob state. ok is false for an implausible read: it yields no keys or
 // steps, and the knob counts re-prime on the next read.
 // TRLC-LINKS: REQ-SDS-022
-func panelMatrix(f sramcapture.PanelFrame, k *panelKnobs) ([5]uint16, bool) {
+func panelMatrix(f sramcapture.PanelFrame, k *panelKnobs, now time.Time) ([5]uint16, bool) {
 	var m [5]uint16
 	for i := range m[:4] {
 		m[i] = 0xffff
 	}
-	down := 0
+	down, most := 0, panelMaxCounts(now.Sub(k.at))
+	k.at = now
 	for row := range 8 {
 		b := uint8(f.Words[row/2] >> (8 * uint(row%2)) & 0xff)
 		down += 6 - bits.OnesCount8(b&0xfc) // keys at positions 2..7 read low when down
 		if k.primed {
 			d := int(int8(uint8(f.Knobs[row/2]>>(8*uint(row%2))&0xff) - k.last[row])) //nolint:gosec // G115: the counter's 8-bit difference is a signed step
-			if d > panelMaxCountsRead || d < -panelMaxCountsRead {
+			if d > most || d < -most {
 				down = panelMaxKeysDown + 1
 			}
 		}
@@ -189,7 +245,7 @@ func panelMatrix(f sramcapture.PanelFrame, k *panelKnobs) ([5]uint16, bool) {
 		}
 		count := uint8(f.Knobs[row/2] >> (8 * uint(row%2)) & 0xff)
 		if k.primed {
-			k.pending[row] += panelKnobSign * int(int8(count-k.last[row])) //nolint:gosec // G115: the counter's 8-bit difference is a signed step
+			k.count(row, panelKnobSign*int(int8(count-k.last[row])), b&3 == 3) //nolint:gosec // G115: the counter's 8-bit difference is a signed step
 		}
 		k.last[row] = count
 	}
@@ -199,21 +255,9 @@ func panelMatrix(f sramcapture.PanelFrame, k *panelKnobs) ([5]uint16, bool) {
 		if steps == 0 {
 			continue
 		}
-		if panelSteppedRow[row] {
-			if steps > 0 {
-				steps = 1
-			} else {
-				steps = -1
-			}
-		}
+		steps = max(min(steps, panelMagnitudeMax), -panelMagnitudeMax)
 		k.pending[row] -= steps * panelCountsPerDetent
-		mag := steps
-		if mag < 0 {
-			mag = -mag
-		}
-		if mag > panelMagnitudeMax {
-			mag = panelMagnitudeMax
-		}
+		mag := max(steps, -steps)
 		word, shift := 3-row/2, uint(8)
 		if row%2 == 1 {
 			shift = 0
