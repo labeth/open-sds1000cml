@@ -170,7 +170,7 @@ func TestModelHoldsTheLevelCode(t *testing.T) {
 // The probe factor is applied once: at 10x the level and the offset read ten
 // times what they read at 1x for the same DAC codes, and only on the probe's
 // own channel.
-// TRLC-LINKS: REQ-SDS-098, REQ-DSO-318
+// TRLC-LINKS: REQ-SDS-098
 func TestProbeScalesLevelAndOffsetOnce(t *testing.T) {
 	eng := &fakeEngine{}
 	fe := analog.New(nil, func(time.Duration) {}, nil)

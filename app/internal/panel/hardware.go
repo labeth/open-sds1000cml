@@ -51,7 +51,7 @@ func (Hardware) StreamMode(proto, baud int, overdrive bool) string {
 
 // AbsentFeature is why this scope lacks a feature ("" none given): the
 // panel says it where the feature is looked for.
-// TRLC-LINKS: REQ-SDS-214, REQ-DSO-313
+// TRLC-LINKS: REQ-SDS-214
 func (h Hardware) AbsentFeature(name string) string { return h.Absent[name] }
 
 // Product is the firmware's name, version and build.
