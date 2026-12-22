@@ -2,12 +2,12 @@
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 73959
+header Content-Length: 85537
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "738e38869cd01cef"
+header Etag: "0e8992f234870b0b"
 header Vary: Accept-Encoding
-body: 73959 bytes, sha256 caa7446af4fd5db0b428797b1bafd641b0fe465b2bf29a28a9f80f35c81e8efb
+body: 85537 bytes, sha256 bc88326d017f7b63d792aa187270d6ae608d23975e985e07cc74cb5602b23224
 
 === GET /remote
 status 200
@@ -16,9 +16,9 @@ header Cache-Control: no-cache
 header Content-Length: 1665
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "6deb1ffd33556718"
+header Etag: "43d780b592fc5084"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 640619e7013a2fb7c978f5e077447651958190cd9363b8058af97c302868e1d7
+body: 1665 bytes, sha256 53595663a78fe6c7e329356dce57f8c2450c2b4678758fd351876349502a120d
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -82,8 +82,8 @@ body: 1665 bytes, sha256 640619e7013a2fb7c978f5e077447651958190cd9363b8058af97c3
 000003c0  69 63 6f 6e 2d 31 39 32  2e 70 6e 67 22 3e 0a 3c  |icon-192.png">.<|
 000003d0  6c 69 6e 6b 20 72 65 6c  3d 22 73 74 79 6c 65 73  |link rel="styles|
 000003e0  68 65 65 74 22 20 68 72  65 66 3d 22 74 6f 6b 65  |heet" href="toke|
-000003f0  6e 73 2e 63 73 73 3f 76  3d 64 33 64 38 39 31 30  |ns.css?v=d3d8910|
-00000400  33 62 30 64 63 34 64 63  37 22 3e 3c 21 2d 2d 20  |3b0dc4dc7"><!-- |
+000003f0  6e 73 2e 63 73 73 3f 76  3d 63 37 31 32 61 36 30  |ns.css?v=c712a60|
+00000400  36 61 38 34 32 62 38 61  62 22 3e 3c 21 2d 2d 20  |6a842b8ab"><!-- |
 00000410  74 68 65 20 70 61 6c 65  74 74 65 20 73 68 61 72  |the palette shar|
 00000420  65 64 20 77 69 74 68 20  74 68 65 20 6d 61 69 6e  |ed with the main|
 00000430  20 70 61 67 65 20 61 6e  64 20 74 68 65 20 4c 43  | page and the LC|
@@ -120,8 +120,8 @@ body: 1665 bytes, sha256 640619e7013a2fb7c978f5e077447651958190cd9363b8058af97c3
 00000620  65 38 39 32 33 39 39 62  33 30 64 35 22 3e 3c 2f  |e892399b30d5"></|
 00000630  73 63 72 69 70 74 3e 0a  3c 73 63 72 69 70 74 20  |script>.<script |
 00000640  73 72 63 3d 22 72 65 6d  6f 74 65 5f 61 70 70 2e  |src="remote_app.|
-00000650  6a 73 3f 76 3d 39 31 63  65 64 36 32 61 31 32 64  |js?v=91ced62a12d|
-00000660  66 65 66 65 65 22 3e 3c  2f 73 63 72 69 70 74 3e  |fefee"></script>|
+00000650  6a 73 3f 76 3d 31 61 33  64 35 66 30 37 63 64 39  |js?v=1a3d5f07cd9|
+00000660  36 33 31 63 34 22 3e 3c  2f 73 63 72 69 70 74 3e  |631c4"></script>|
 00000670  0a 3c 2f 62 6f 64 79 3e  0a 3c 2f 68 74 6d 6c 3e  |.</body>.</html>|
 00000680  0a                                                |.|
 
@@ -145,21 +145,21 @@ body: 30 bytes, sha256 b7419965e3b91642ef8efe43a592b3b4e0b6d4fb4c5eb416f8bc11ad4
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 42189
+header Content-Length: 46410
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "5176987c0400f536"
+header Etag: "a0eebb29263ac007"
 header Vary: Accept-Encoding
-body: 42189 bytes, sha256 f15f1031c94d9f9a4f33f5461d6a8ff0f6632a9f6863cf4ce788076aac91e994
+body: 46410 bytes, sha256 52c53eac97cf0da053edc0fcd4e579096a9b2f8bfd0c234d7f5d06767fa27a91
 
 === GET /base.css
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 30547
+header Content-Length: 40613
 header Content-Type: text/css; charset=utf-8
-header Etag: "2a6e9ca329b381a7"
+header Etag: "2ef3049dd580ea5d"
 header Vary: Accept-Encoding
-body: 30547 bytes, sha256 1abf195783631b947467d851705031b83147b66e1ce2beed990eb004cd0fc02c
+body: 40613 bytes, sha256 5f83f6f4e5d2c7900554bb9f81d43084cf471aeba0ff30fbad8e88674cbde479
 
 === GET /remote.webmanifest
 status 200
@@ -497,9 +497,9 @@ header Accept-Ranges: bytes
 header Cache-Control: no-cache
 header Content-Encoding: gzip
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "5176987c0400f536-gz"
+header Etag: "a0eebb29263ac007-gz"
 header Vary: Accept-Encoding
-gzip body: 42189 bytes, sha256 f15f1031c94d9f9a4f33f5461d6a8ff0f6632a9f6863cf4ce788076aac91e994
+gzip body: 46410 bytes, sha256 52c53eac97cf0da053edc0fcd4e579096a9b2f8bfd0c234d7f5d06767fa27a91
 
 === GET /remote-awake.mp4
 request header Range: bytes=0-15
@@ -518,12 +518,12 @@ request header If-None-Match: "x"
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 73959
+header Content-Length: 85537
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "738e38869cd01cef"
+header Etag: "0e8992f234870b0b"
 header Vary: Accept-Encoding
-body: 73959 bytes, sha256 caa7446af4fd5db0b428797b1bafd641b0fe465b2bf29a28a9f80f35c81e8efb
+body: 85537 bytes, sha256 bc88326d017f7b63d792aa187270d6ae608d23975e985e07cc74cb5602b23224
 
 === GET /debug/pprof/
 status 200

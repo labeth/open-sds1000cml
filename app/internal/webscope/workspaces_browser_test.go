@@ -307,7 +307,7 @@ func TestAllSettingsBrowser(t *testing.T) {
 	}
 }
 
-// TestBusBrowser: entering BUS with decoding off finds the UART and turns
+// TestBusBrowser: Auto-detect in BUS finds the UART and turns
 // decoding on; the packet table lists only complete packets in fixed columns
 // (hex, then a left-aligned string), holds still while the message repeats,
 // zooms onto a clicked packet; BUS again shows the eye with its figures.

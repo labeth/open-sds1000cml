@@ -70,7 +70,7 @@ func (s *soundScope) SoundTake() *engine.SoundTake {
 	defer s.mu.Unlock()
 	if s.take == nil {
 		b := s.SoundRead(1000, int(3*s.fs), nil, nil)
-		s.take = &engine.SoundTake{SoundBlock: b, ID: 7, Why: "single", HasTrig: true, Trig: 1000 + uint64(s.fs), TrigLevel: 128, TrigRising: true}
+		s.take = &engine.SoundTake{SoundBlock: b, ID: 7, Why: "single", HasTrig: true, Trig: b.First + uint64(s.fs), TrigLevel: 128, TrigRising: true}
 	}
 	return s.take
 }

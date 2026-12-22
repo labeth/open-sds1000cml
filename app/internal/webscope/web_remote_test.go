@@ -122,7 +122,7 @@ func TestRemotePageServed(t *testing.T) {
 		}
 	}
 	// the main page's top bar points at the remote
-	if !strings.Contains(get(s, "/").Body.String(), `id="remoteLink" class="tlink" href="remote"`) {
+	if !strings.Contains(get(s, "/").Body.String(), `id="remoteLink" class="btn flat sq" href="remote"`) {
 		t.Error("the main page has no Phone remote link")
 	}
 }
