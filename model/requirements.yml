@@ -391,9 +391,9 @@ requirements:
     as valid frame and false positive are not qualification claims: some fixtures share CRC helpers, omit complete
     trailers, permit decode failure, or assert only no panic. The USB tight-gap fixture merges packets, and the
     CRC-named fixture is accepted without an error; native passing status excludes those disabled assertions.
-    Decoders run on live time-ordered envelope frames (Ordered), so a decoding display leases no raw frames; the
-    decodeview web control is accepted and ignored. The LCD caches each decode per
-    frame content; Auto is no decoder (REQ-SDS-222) and detects only when asked or when the bus it found is lost.'
+    Decoders run on live time-ordered envelope frames (Ordered), so a decoding display leases no raw frames. The
+    LCD caches each decode per frame content; Auto is no decoder (REQ-SDS-222) and detects only when asked or
+    when the bus it found is lost.'
   verificationMethods:
   - inspection
   - test
@@ -468,7 +468,7 @@ requirements:
     require independently identified device evidence.
 - id: REQ-SDS-021
   title: LCD display
-  text: The instrument shall render instrument data with bitmap text and scaled readout labels on an 800 by 480
+  text: The instrument shall render instrument data with text and scaled readout labels on an 800 by 480
     RGB565 little-endian surface, export screen images, and present complete back buffers through the Linux framebuffer
     interface.
   status: implemented
@@ -1792,9 +1792,9 @@ requirements:
     1k and 1M. Nonfinite inputs can reach graphics operations; an infinite tick upper bound does not terminate within
     the bounded characterization. No instrument code repair is included.
 - id: REQ-SDS-126
-  title: Legacy uniformity status compatibility
-  text: The instrument shall retain the existing cross-frame uniformity fields in its status document with
-    neutral values when the active acquisition loop does not calculate them.
+  title: Cross-frame uniformity in the status
+  text: The instrument shall serve the cross-frame uniformity fields in its status document with neutral values
+    when the active acquisition loop does not calculate them.
   status: implemented
   realizes:
   - CAP-SDS-ACQUISITION
@@ -1948,8 +1948,8 @@ requirements:
     28 ms over 40 presses during 2 s recalls (led_lag_ms status).
 - id: REQ-SDS-136
   title: Panel menus and shared display state
-  text: The instrument shall expose softkey menus, bounded control ladders, cursor and decode settings, and shared
-    display state for rendering and setup restoration.
+  text: The instrument shall expose settings sheets, bounded control ladders, cursor and decode settings, and
+    shared display state for rendering and setup restoration.
   status: implemented
   realizes:
   - CAP-SDS-FRONT-PANEL
@@ -1962,9 +1962,9 @@ requirements:
   - test
   verificationCriteria: 'Source presence and fake controls do not establish full clause coverage or physical
     qualification.'
-  notes: Superseded by REQ-SDS-211 and REQ-SDS-212 (ADR-TASK-WORKSPACES). Source-domain bounds are not full
-    input validation. Restored UART role equality can survive a later protocol
-    change; qualifier ordering and snapshot atomicity are not guaranteed.
+  notes: The workspaces and sheets are REQ-SDS-211 and REQ-SDS-212. Source-domain bounds are not full input
+    validation. Restored UART role equality can survive a later protocol change; qualifier ordering and snapshot
+    atomicity are not guaranteed.
 - id: REQ-SDS-137
   title: Panel autoset sweep
   text: The instrument shall offer a cancellable autoset sweep using live-frame measurements to select timebase,
@@ -2585,10 +2585,11 @@ requirements:
 - id: REQ-SDS-211
   title: LCD task workspaces
   text: The instrument shall switch between the SCOPE, BUS, SPECTRUM, MEASURE and COMPARE workspaces with F1-F5
-    while no settings sheet is open, show them as a pictogram rail at most 30 px wide at the right edge of the
-    LCD with the active one highlighted, and show the active workspace's next view when its key is pressed
-    again, except that F5 pressed again in COMPARE opens the master review of REQ-SDS-218 and changes no view,
-    and a key held down counts as one press, its auto-repeat ignored.
+    while no settings sheet is open, show them as a rail of their names at most 36 px wide at the right edge of
+    the LCD with the active one highlighted, and when the active workspace's key is pressed again show its other
+    view in SCOPE and MEASURE and, in BUS and SPECTRUM, open a list of its views from which F1-F4 show the one
+    they name, except that F5 pressed again in COMPARE opens the master review of REQ-SDS-218 and changes no
+    view, and a key held down counts as one press, its auto-repeat ignored.
   status: approved
   realizes:
   - CAP-SDS-FRONT-PANEL
@@ -2599,9 +2600,9 @@ requirements:
   verificationMethods:
   - test
   verificationCriteria: Panel state-machine tests and LCD goldens of every workspace; a held F1-F5 with auto-repeat
-    events advances one view; F5 again in COMPARE opens the review and writes nothing; on the device, captures of
-    each workspace after F1-F5.
-  notes: Amended with core::REQ-DSO-211 for the CML+ and DL+ GUI design (core ADR-GUI-CML-DL-DESIGN).
+    events counts once; F5 again in COMPARE opens the review and writes nothing; on the device, captures of each
+    workspace after F1-F5.
+  notes: Follows core::REQ-DSO-211 (core ADR-GUI-CML-DL-DESIGN).
 - id: REQ-SDS-212
   title: Full-screen settings sheets
   text: The instrument shall open a full-screen settings sheet on Menu On/Off or a menu key, with tabs that
@@ -2643,7 +2644,7 @@ requirements:
     route when a detection finds no bus, keep BUS's dedicated AUTO (REQ-SDS-223), list complete packets with their
     bytes as hex and as a separate left-aligned string column in fixed columns that hold still while the same
     messages repeat, default the decode strip to hex, let the user select packets and pick bytes to trigger on,
-    and cycle the packets, an eye diagram and a decoded stream when F2 is pressed again.
+    and offer the packets, an eye diagram, a decoded stream and the picture of the bus when F2 is pressed again.
   status: approved
   realizes:
   - CAP-SDS-PROTOCOL-DECODE
@@ -2658,11 +2659,11 @@ requirements:
     decoding off and on and see no detection request and the timebase unchanged, see the Auto-detect warning before
     its search, and see a failed search restore the timebase and name the manual route; on the device, the FPGA UART,
     SPI and I2C sources decoded after Auto-detect and after manual setup.
-  notes: Amended with core::REQ-DSO-214 for the CML+ and DL+ GUI design (core ADR-GUI-CML-DL-DESIGN); entry used to
-    detect when decoding was off, which could step the timebase. The search reads a decimated record first and keeps a bus whose shortest feature spans 8 of its samples,
-    else a full-rate record; each lease ends with its phase. A reading of one byte, a UART with a fifth of its bytes
-    misframed or an I2C clock faster than 5 MHz is no bus, and a SENT reading of one distinct CRC-valid frame weighs
-    less than a clean UART at a standard rate.
+  notes: Follows core::REQ-DSO-214 (core ADR-GUI-CML-DL-DESIGN). The search reads a decimated record first and
+    keeps a bus whose shortest feature spans 8 of its samples, else a full-rate record; each lease ends with its
+    phase. A reading of one byte, a UART with a fifth of its bytes misframed or an I2C clock faster than 5 MHz
+    is no bus, and a SENT reading of one distinct CRC-valid frame weighs less than a clean UART at a standard
+    rate.
 - id: REQ-SDS-215
   title: Eye diagram and jitter on both surfaces
   text: The instrument shall fold the decoded data line at the recovered bit period into a two-UI eye and report bit
@@ -2733,13 +2734,11 @@ requirements:
   verificationCriteria: Master-stacking tests with a repeating and a free-running source; panel and browser tests
     repeat F5 and Alt+5 (held, auto-repeated and pressed twice) and see the review with zero reference or mask writes,
     Cancel with zero writes, and Start stack only after a release; device mask test on the FPGA square wave.
-  notes: Amended with core::REQ-DSO-218 for the CML+ and DL+ GUI design (core ADR-GUI-CML-DL-DESIGN); a repeated F5
-    used to start the master at once.
+  notes: Follows core::REQ-DSO-218 (core ADR-GUI-CML-DL-DESIGN).
 - id: REQ-SDS-219
   title: Web task workspaces
   text: The instrument shall offer in its web app the same five workspaces with keyboard switching, a fixed
-    instrument strip for run control, timebase, channels and trigger, and an all-settings view, replacing the
-    single dock of cards.
+    instrument strip for run control, timebase, channels and trigger, and an all-settings view.
   status: implemented
   realizes:
   - CAP-SDS-WEB-UI
@@ -2748,7 +2747,7 @@ requirements:
   - FU-APP-WEB
   verificationMethods:
   - test
-  verificationCriteria: Browser tests drive every workspace and setting through the new layout.
+  verificationCriteria: Browser tests drive every workspace and setting.
 - id: REQ-SDS-220
   title: Phone remote
   text: The instrument shall serve a phone remote page that changes every setting through the sheet model without
