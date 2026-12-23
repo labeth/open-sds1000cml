@@ -298,7 +298,7 @@ argument returns the §3.4 error token.
 | Acquire | `ACQW <mode>` `AVGA <n>` `SAST?` `SARA?` `SANU?` `XYDS ON\|OFF` | acq mode (sample/peak/average/eres); `AVGA` average count; X-Y display |
 | Waveform | `WFSU <pairs>` `Cn:WF? DAT2\|DESC` | §4 / §3.5 |
 | Measure / cursor | `PACU` `PAVA?` `CRMS` `CRVA?` `CRST` `MEAD?` | parameter/cursor measurement |
-| Display | `GRDS` `INTS` `PESU` `MENU` | grid / intensity / persistence / menu (`MENU ON` opens the workspace's settings sheet as Menu On/Off does, `OFF` closes a sheet or the byte picker; spec 08 §7.2) |
+| Display | `GRDS` `INTS` `PESU` `MENU` | grid / intensity / persistence / menu (`MENU ON` opens the workspace's settings sheet as Menu On/Off does, `OFF` closes a sheet, the byte picker or the view list; spec 08 §7.2) |
 | Save / recall | `*SAV` `*RCL` `PNSU` `STPN` `RCPN` | setups & panel memory |
 | Pass/Fail | `PFDD` `PFDS` `PFCT` `PFST` `PFSL` `PFCM` | mask test display/source/control/state/select/compare |
 | Hardcopy | `SCDP` `HCSU` | screen dump (§6), hardcopy setup |
@@ -439,8 +439,8 @@ code→volts and the time axis uses the four scaling fields and the counts above
 ### 5.1 Reconstruction
 
 For sample index `n`, the DAT2 payload byte `raw_n` is a **signed two's-complement** code about the grid
-centre, the code the descriptor scales (`MAX_VALUE = +127`, `MIN_VALUE = −128`). An earlier revision sent
-the unsigned display code (0 V at 128); a standard host then read every sample 5.12 div off and wrapped.
+centre, the code the descriptor scales (`MAX_VALUE = +127`, `MIN_VALUE = −128`). It is not the
+unsigned display code (0 V at 128), which a standard host would read 5.12 div off and wrapped.
 
 ```
 signed_n = raw_n > 127 ? raw_n − 256 : raw_n        # −128 … +127
@@ -515,13 +515,13 @@ readouts. It loads nothing from outside the scope (system fonts, no CDN), under 
 | `GET /api/sheets` | every tab and row: id, label, kind, value and text, availability and `Why` (what puts a row in use while it is not), the `Section` header drawn above it, options, unit, range, step or ladder, `Presets` (a number row's labelled values), actions; and `SheetsSeq`, the sheet values' count when it was read |
 | `POST /api/sheets/set {row, value\|text}` | set a row; `{ok, value, text, error, changed, notice, sheetsSeq}`, the device's own error text (below) |
 | `POST /api/sheets/action {row, action}` | run an action, or a number row's preset by its label (`{"row":"trig.holdoff","action":"1 ms"}`); the same answer, plus `autoset`, the Autoset sweep it started |
-| `POST /api/panel {button}` / `{knob, dir, steps}` | a key or a knob by its physical name (spec 08 §6), answered `{ok}` once queued |
+| `POST /api/panel {button}` / `{knob, dir, steps}` | a key or a knob by its core name (spec 08 §7), answered `{ok}` once queued |
 | `POST /api/panel {"button":"auto","for":"bus"}` | AUTO for the workspace a page shows (its id, name or tag), whichever the LCD shows: the web page's AUTO button sends the workspace it shows, so the page on BUS gets BUS's AUTO with the LCD on SCOPE. The LCD stays where it is; the AUTO key and the phone's Auto tile frame for the LCD's workspace (the phone shows the LCD's workspace) |
 | `GET /api/refs` | the scope's REF A and REF B: `{has, show, gen, at, cols, c1, c2, vdiv, off, probe, tdiv_s, pos_frac, setup}` each (the 800 screen columns as display codes, the tip volts per division and offset they were stored at, the probes then, and the setup AUTO in COMPARE restores). The web page shows these as its REF A/B and keeps none of its own; it reads them again when the snapshot's `Refs` (each slot's `Has`, `Show` and `Gen`, which a store changes) moves |
 | `POST /api/refs {slot, op}` | `slot` `A` or `B`, `op` `store` (the scope stores its screen), `show`, `hide` or `clear`, as the COMPARE rows do: `{ok, error, notice, refs}` with both slots after it. The LCD, the page and the phone show the same references |
-| `POST /api/panel {button\|knob, "remote":true, "nomenu"}` | the phone's keys and knobs: answered once run, `{ok, error, changed, notice, sheetsSeq}`. Refused with the Autoset text while a sweep runs (but `auto`, which cancels it), and wherever they would open, move or close a menu on the LCD: the menu keys and F-keys always; the S/DIV, Adjust and Position turns and the Adjust and Position pushes (any key or knob with `"nomenu":true`) while a menu is open there (the S/DIV push only zooms, so it runs); the Adjust push where it opens one (SCOPE's row sheet, BUS's byte picker), a job the phone does itself |
+| `POST /api/panel {button\|knob, "remote":true, "nomenu"}` | the phone's keys and knobs: answered once run, `{ok, error, changed, notice, sheetsSeq}`. Refused with the Autoset text while a sweep runs (but `auto`, which cancels it), and wherever they would open, move or close a menu on the LCD: the menu keys and F-keys always; the S/DIV, Adjust and Position turns and the Adjust and Position pushes (any key or knob with `"nomenu":true`) while a menu is open there (the S/DIV push only zooms, so it runs); the Adjust push where it opens one (BUS's byte picker), a job the phone does itself |
 | `POST /api/panel {"workspace":"bus"}` | switch the workspace (its id, name or tag, any case) **whatever the LCD shows**: a sheet open there, its edit or the match editor stay exactly as they are, where F1..F5 would pick the sheet's choices. Leaving BUS closes the BUS pane's own byte picker. Answers `{ok, error, workspace, name, view, next, notice, changed, sheetsSeq, seq}` (`notice` only when the switch itself raised one; later notices come with the snapshot). |
-| `POST /api/panel {"again":true, "workspace":"bus"}` | the active workspace's again (its next view; COMPARE stacks a master or cancels it), the LCD's sheet left as it is; the same answer, or the reason a master is refused. With `workspace` it is refused unless that workspace is active (`BUS again: the scope shows SPECTRUM now`): a phone that has not yet seen a switch on the scope does not run the wrong again |
+| `POST /api/panel {"again":true, "workspace":"bus"}` | the active workspace's again: its next view, with no list opened on the LCD; in COMPARE it starts a master or cancels it (the phone opens its own review first), the LCD's sheet left as it is; the same answer, or the reason a master is refused. With `workspace` it is refused unless that workspace is active (`BUS again: the scope shows SPECTRUM now`): a phone that has not yet seen a switch on the scope does not run the wrong again |
 | `GET /remote/` | redirects to `/remote` |
 | `GET /remote.webmanifest`, `/remote-icon-{180,192,512}.png` | the web app manifest (`display: standalone`, from `/remote`, scope `/remote`) and the home-screen icons |
 | `GET /remote-awake.mp4`, `/remote-awake.webm` | the keep-awake videos (a few KB) |
@@ -558,8 +558,8 @@ nothing. Only Autoset itself runs, where a second press cancels the sweep (the r
   shape are dropped when it loads): it diffs the rows and the workspace of each read. A change is the phone's
   only where the answer to one of its calls lists the row (an Autoset it started: the rows its sweep changed,
   once the snapshot says it ended); nothing is booked while a call has not answered. Every other change is
-  another remote's where the LCD's REMOTE line names the row, else the scope's (the BUS search's decode, turned
-  on a moment after a switch, is the scope's). Undo sets the old values back through `/api/sheets/set`; an entry
+  another remote's where the LCD's REMOTE line names the row, else the scope's (the settings a bus
+  detection fills in are the scope's). Undo sets the old values back through `/api/sheets/set`; an entry
   counts as undone only where its rows went back, and a refusal is shown in the scope's words. Undoing an undo
   is a redo. The History tab's badge counts the entries added since History was last shown.
 - **Keeping the phone awake:** the Screen Wake Lock API needs a secure context, which the scope's plain HTTP is
