@@ -296,9 +296,10 @@ Every knob has a push switch in addition to rotation.
 ### 6.4 Menu / mode buttons
 
 Active-low `(sel,bit)`; press is a 1→0 edge. Each printed menu key opens its tab of the settings
-sheet (§7.2) and, pressed again on that tab, closes it. The CH1 and CH2 keys are the exception: each
-switches its channel on or off (a notice says which) and leaves any sheet as it is; the channel's
-tab is its V/DIV push (§7.3). The lamp column is the CS3-latch bit
+sheet (§7.2) and, pressed again on that tab, closes it. Two kinds of key differ. The CH1 and CH2 keys
+switch their channel on or off (a notice says which) and leave any sheet as it is; the channel's tab is
+its V/DIV push (§7.3). The DISPLAY key switches the focus view on and off (§7.1) while a Y-T plot shows
+and no sheet is open, and is the VIEW tab's key everywhere else. The lamp column is the CS3-latch bit
 (§8.2, the map is spec 02 §7.5) the key's lamp is driven on; "none" marks a key without a lamp.
 
 | Control | Selector | Bit | Opens | Lamp |
@@ -307,7 +308,7 @@ tab is its V/DIV push (§7.3). The lamp column is the CS3-latch bit
 | ACQUIRE | `0x64` | 11 | ACQ tab | `0x0200` — acquisition not Normal, or super-res on |
 | CURSORS | `0x64` | 12 | CURS tab | `0x0002` — the cursors are on |
 | MENU (on/off) | `0x64` | 13 | the workspace's sheet (§7.2) | none |
-| DISPLAY | `0x65` | 3 | VIEW tab | `0x0400` — a view other than Y-T, or persistence |
+| DISPLAY | `0x65` | 3 | the focus view, else the VIEW tab | `0x0400` — a view other than Y-T, or persistence |
 | MEASURE | `0x65` | 4 | MEAS tab | `0x0100` — readouts on, one or more chosen |
 | SAVE/RECALL | `0x65` | 11 | FILE tab | `0x0800` — the settings are those last saved or recalled |
 | HORIZONTAL MENU | `0x65` | 12 | TIME tab | none |
@@ -323,7 +324,7 @@ tab is its V/DIV push (§7.3). The lamp column is the CS3-latch bit
 | Control | Selector | Bit | Action |
 |---|---|---|---|
 | SET TO 50% | `0x66` | 2 | trigger level at the midpoint of the source channel's frame; without a signal there a notice says so and the level stays |
-| DEFAULT SETUP | `0x66` | 10 | factory settings, the mask and the serial trigger's match bytes cleared; any menu closes; the workspace stays (§7.1) |
+| DEFAULT SETUP | `0x66` | 10 | factory settings, the mask and the serial trigger's match bytes cleared; any menu closes and SCOPE shows; pressed again within 10 s it puts the settings back (§7.1) |
 | FORCE | `0x67` | 2 | one untriggered capture (`ForceTrigger`) |
 | PRINT | `0x67` | 13 | the screen as `SDSnnnn.png` on the U-disk, named in a notice |
 
@@ -337,110 +338,135 @@ tab is its V/DIV push (§7.3). The lamp column is the CS3-latch bit
 ## 7. Control wiring (event → instrument action)
 
 The panel is driven by **task workspaces** (ADR-TASK-WORKSPACES): five screens for the jobs the
-instrument is used for, each re-laying the LCD (spec 07 §10.3) and giving the two tool knobs (Adjust
-and Horizontal Position) a job named on the screen, over one declarative settings model whose rows
-the sheets, the knobs, the F-keys and the remote all change through the same setter. Every key is
-wired; none is claim-and-ignore.
+instrument is used for, each laying out the LCD (spec 07 §10.3) and giving Adjust and its push a job
+named on the screen, over one declarative settings model whose rows the sheets, the knobs, the F-keys
+and the remote all change through the same setter. Every key is wired; none is claim-and-ignore.
+
+A key or knob has one core name (`uimodel/panel/keys.go`), used by the panel and by the injection
+API (§7.4). Keys: `run`, `single`, `auto`, `defaultsetup`, `set50`, `force`, `print`, `help`, `menu`,
+`ch1`, `ch2`, `math`, `ref`, `trigmenu`, `acquire`, `display`, `horizmenu`, `measure`, `cursors`,
+`utility`, `saverecall`, `f1`–`f5`, and the pushes `ch1vdivpush`, `ch2vdivpush`, `ch1pospush`,
+`ch2pospush`, `triglvlpush`, `tdivpush`, `horizpospush`, `adjustpush`. Knobs: `tdiv`, `ch1vdiv`,
+`ch2vdiv`, `ch1pos`, `ch2pos`, `triglevel`, `adjust`, `horizpos`.
 
 ### 7.1 Workspaces (no menu open)
 
-F1..F5 select the workspaces on a pictogram rail beside the keys; the active workspace's key again
-shows its next view. Entering a workspace shows a short label beside its key for 1.6 s
-(`F3 SPECTRUM   again: FFT / Spectrogram / Bode`).
+F1..F5 select the workspaces on the rail beside the keys. The active workspace's key pressed again
+shows its other view, opens the list of its views, or in COMPARE opens the master review. A held key
+counts as one press. Entering a workspace names it and what its key does again beside the key for 1.6 s.
 
-| Key | Workspace | Pane | Key again |
+| Key | Workspace | Shows | Key again |
 |---|---|---|---|
-| F1 | SCOPE | none: the full trace | Y-T ↔ X-Y |
-| F2 | BUS | the decoded packets: a fixed-column hex dump, a separate string box, the match | Packets → eye diagram → Stream |
-| F3 | SPECTRUM | the FFT large, a small time trace, a peak table, marker, THD | FFT → spectrogram → Bode |
-| F4 | MEASURE | statistics (now, mean, min, max, sdev, N) of the chosen readouts, cursors | statistics ↔ all values |
-| F5 | COMPARE | MASTER, REF A, REF B, MASK, MATH rows, live difference | stack a master (again: cancel) |
+| F1 | SCOPE | the full trace, readings in the plot | Y-T ↔ X-Y |
+| F2 | BUS | the decoded packets in fixed columns (hex and text), the bus's facts, the trace with the decode strip | the view list: Packets, Eye diagram, Stream, Visual |
+| F3 | SPECTRUM | the FFT large, a small time trace, a peak table, marker, THD | the view list: FFT, Waterfall, Bode, Sound |
+| F4 | MEASURE | statistics (now, mean, min, max, σ, N) of the chosen readouts, cursors | statistics ↔ all values |
+| F5 | COMPARE | Master, REF A, REF B, Mask, Math rows, live difference | the master review; while a master is averaging: cancel it |
 
-BUS's third view, Stream, streams the bus in hardware (ADR-PANEL-DECODED-STREAM, REQ-SDS-228): entering
-it starts the stream on the bus as the decoder settings name it (no detection) with the BUS sheet's stop (on
-a decode error, on the Stream value, by hand), and the plot shows the live transcript; the pane says what
-the stream does (STARTING, STREAMING, STOPPED ON THE TRIGGER, STOPPED, NOT STREAMING with the reason), its
-units, rate, errors and losses, and what stops it. Leaving the view (F2 again to the packets, another
-workspace, the Stream row Off) ends the stream; its record goes to the display as a stopped stream's does,
-and the scope runs again, so the packets list live. With no bus decoded the view says so and the Adjust
-push detects one; the stream then starts on it. Its tools: Adjust picks the stop (a stream under way starts
-again with it), its push stops and restarts the stream, as RUN/STOP does; Position moves the trigger
-position, its push turns it to scrolling the transcript (a running transcript holds where it is scrolled to;
-the push back follows the newest lines again); Zoom shows a stopped stream's transcript list or its
-record's waveform with the lines around the trigger. Changing the protocol streams the new bus; a detection
-or AUTO ends the stream while it sweeps and the view streams the bus it leaves. The BUS sheet's Stream row
-is the view's: On (on the LCD, the phone or the web page) puts BUS on its Stream view, Off back on the
-packets. The web page's BUS view follows the scope's: the scope entering its Stream view shows the page's
-Stream view, leaving it the packets; the page's own Stream view puts the scope on its Stream view.
+**View list.** The list stands in the F-key column with the view shown marked. F1..F4 show the view
+they name, F5 runs the shown view's own action, and either closes the list. Menu, or 10 s without a
+press, closes it and leaves the view as it was. F5's action is, on the packets: Adjust selects each
+packet / only the packets holding the match; on the eye: clear it and fold again; on FFT and Waterfall:
+the delta reference at the marker, on / off; on Sound: the tuner to the other channel. The other views
+have none.
 
-Auto: the BUS sheet's Protocol = Auto is no decoding mode but a detection. It finds the bus on CH1/CH2
-once and fills the protocol, channel roles, baud or bit rate, SPI mode and bit order into the decoder
-settings, as if typed in; the Protocol row then reads the protocol found, and the strip, the BUS list,
-Stream, the serial trigger, the web page and the phone all decode with those settings. Auto again
-detects again; settings typed in are used as they are. When the settings Auto filled in decode
-nothing for about 2 s of captures (at least three, a capture's units nearly all errors counting as
-nothing) after decoding the bus, Auto detects once more by itself; one bad capture does not, nor
-does a capture the live envelope cannot resolve or one with no edges on either line (a probe off, a
-pause in the traffic), nor one at another timebase than the bus last decoded at (turned closer, a
-screen holds a few bits of one character), nor a scope that captures nothing. A measured bit rate within 3 % of a Bit
-rate row step fills in as that step (a 500 kbit/s CAN bus measured at 509 kb/s). With no bus found
-the settings in use stay. A setup saved while Auto was a decoding mode holds Protocol = Auto: it loads
-as one detection. Stream starts at once from the settings (the threshold, an SPI clock rate and SENT's
-tick read off their decode of the frame on screen, else of a decimated record; ARINC 429's slicer levels
-the engine learns from a sampled record once the settings name it, which Stream waits up to 5 s for);
-the serial trigger arms on them as they stand. A detection waits out an FPGA image load: no capture
-comes during one, and the frame on screen from before it is no sample of the bus now.
+**Focus view.** The DISPLAY key gives the Y-T plot the whole screen (spec 07 §10.3) and again brings the
+frame back. It changes no acquisition setting. An F1..F5 key ends it too; the key of the workspace it
+hides does nothing more than that.
 
-AUTO in BUS frames the bus for reading instead of the autoset: it forgets the bus decoded, fits the
-vertical as the autoset does (the threshold midway), runs Auto and puts the hardware trigger on the start
-of the bus's frames, the trigger a tenth of the screen from the left and the timebase on whole messages
-with every bit resolved. The frame start is the FPGA's: I2C's own matcher with no bytes (the address byte
-after every START); the sequence trigger on SOF then any unit for SPI (the first word after its idle),
-Manchester, SENT, CAN, USB and FlexRay; any word for ARINC 429 (each is a frame); a MIL-1553 command word
-(CMD); for UART, whose matcher fires on every character, the pulse qualifier on a high time longer than
-any inside a message (midway to the idle between messages), firing on the first start bit after it, or
-the edge trigger when the messages have no idle. AUTO starts from a clean setup: a match stored before (a
-recalled setup's bytes) goes, and a cancelled AUTO puts it back; entering BUS keeps a match the user set
-(the serial trigger arms on it). The notice says what was chosen ("TRIG: I2C START (address byte)", "TRIG: UART first byte (idle >
-200us)"). Software places the trigger point on the frame the FPGA fired in: at its SYNC, SOF or START,
-back over the frame's units (the line image fires a few units into a Manchester or USB frame); an
-ARINC 429 or MIL-1553 word at its label or sync. Until a placement has been learned the record keeps
-before the trigger what the match covers: a frame start's four units (a SENT frame's SYNC and first
-nibble), else the matched units, which end at the trigger (an ARINC 429 word of 320 us). The BUS header counts the packets the match holds ("TRIG ON SOF ??: 2 packets"; SOF is a
-packet's start, CMD a MIL-1553 message's command word) and the trigger read-out writes the match as
-typed ("T SER SOF ??"). SPI, UART and I2C past the general image's receivers on 125 MHz line levels load
-the fast image, whose receivers work on the samples (ADR-SAMPLE-DOMAIN-SPI): SPI past a clock of about
-20 MHz (to 125 MHz), a UART past 5 MBd 8N1 (the general receiver never re-times, so a whole-tick bit and a
-transmitter's 2 % must keep the stop bit's sample inside it) or in any other format (5 to 9 data bits,
-parity; to 62.5 MBd), I2C whose SCL is measured past 1.5 MHz (high-speed mode). The BUS sheet's Receiver
-row = Samples takes them there at any rate. The SPI clock is measured from a capture that resolves it (a
-full-rate timebase, 1 us/div or faster for 50 MHz and up) and kept at slower ones, or set on the BUS sheet's
-Clock rate row; one that has not triggered for 2 s is measured again from one untriggered capture, so a bus
-that slowed is learned anew. The BUS sheet's Data delay row sets where SPI's data line is read after the
-clock's sampling edge (-8 to 9 ns; the receiver's register holds 8 ns with the channels' phase): a device's
-data settles late (a flash read at 104 MHz, 6 to 8 ns after the edge that launches it). Auto reads it at
-the middle of the data's eye on the last full-rate record (an SPI bus BUS entry or AUTO in BUS finds starts
-with Auto; a delay set by hand on the bus in use stays): every data transition between sampling edges
-gives its phase, the eye is the widest phase interval holding none; whether the middle lies after the edge
-(data settling late) or before it (data a little early) is told from the bursts' ends, where a device that
-settles late launches once more after the last sampling edge. The row reads the delay and the margin left
-each side of it ("Auto -1.8 ns, margin +3.7 ns"); the software decoders read the data at the same delay.
-Every trigger fires at every timebase (ADR-TRIGGER-ANY-TIMEBASE): the packet, frame, line and fast images
-(CAN, FlexRay, ARINC 429; MIL-1553, SENT, USB; Manchester; fast SPI, UART and I2C) decimate by box averages
-(the fast image by picking every 2^n-th sample) while their receivers read the full-rate samples, and the qualify image's pulse width, slope and video
-qualifier fires on decimated records as on full-rate ones (Average, ERES and Precision on them run on
-decimated captures). An image that records raw samples only would hold the timebase at 200us/div ("200us/div
-at most on this trigger: its image records raw samples only, 2.1ms"); none ships. BUS entry's detection sets the same trigger. AUTO in the other workspaces is the autoset framed
-for the workspace's job (REQ-SDS-224). Either sweep first puts the trigger back to an edge and waits for the
-general image: measured on the qualifier or a protocol image, or while the image went back, the vertical fit
-went wrong. AUTO in BUS holds a loaded qualifier image instead (an edge triggers and captures there as on the
-general image, decimation too): a UART framed before keeps it through the fit and the detection and is framed
-on it again, about 5 s with no image load where the load to the general image and back took 12 s. A bus
-framed on the packet, frame or line image loads the general image for the fit and its own again (11 to 15 s
-on SENT, CAN and ARINC 429). A stream that needs
-another image (a UART's stream the general image's receiver, after AUTO left the qualifier image) starts
-with the note "loading the general FPGA image, about 1 s: the qualifier image has no UART receiver" on the
-LCD's stream line and the web page's.
+**Reviews.** Two writes from the panel open a review that names what they replace: a master (REF A and the
+mask), and a save into a setup slot that is occupied or whose contents are not known. F1 or MENU cancels and
+writes nothing. F5 writes, but only once the key that opened the review has been released; a held key and
+its auto-repeat do nothing. In the master review F3 clears a mask that is set. Another F-key says that F1
+cancels and F5 confirms; a key that opens a menu, and AUTO, cancel the review and do their own job. The web
+page and the phone remote open a review of their own; the scope runs their call at once. Storing over an
+occupied reference opens no review: it writes at once, and the same key pressed again within 10 s puts the
+old reference back.
+
+BUS's Stream view streams the bus in hardware (ADR-PANEL-DECODED-STREAM, REQ-SDS-228): entering it starts
+the stream on the bus as the decoder settings name it (no detection) with the BUS sheet's stop (on a decode
+error, on the Stream value, by hand), and the plot shows the live transcript; the pane says what the stream
+does (starting, streaming, stopped on the trigger, stopped, not streaming and why), its units, rate, errors
+and losses, and what stops it. Leaving the view (another view, another workspace, the Stream row Off) ends
+the stream; its record goes to the display as a stopped stream's does, and the scope runs again, so the
+packets list live. With no bus decoded the view says so and the Adjust push detects one; the stream then
+starts on it. Its tools: Adjust picks the stop (a stream under way starts again with it), its push turns it
+to scrolling the transcript (a running transcript holds where it is scrolled to; the push back follows the
+newest lines again); RUN/STOP stops and restarts the stream; Zoom shows a stopped stream's transcript list
+or its record's waveform with the lines around the trigger. Changing the protocol streams the new bus; a
+detection or AUTO ends the stream while it sweeps and the view streams the bus it leaves. The BUS sheet's
+Stream row is the view's: On (on the LCD, the phone or the web page) puts BUS on its Stream view, Off back
+on the packets. The web page's BUS view follows the scope's: the scope entering its Stream view shows the
+page's Stream view, leaving it the packets; the page's own Stream view puts the scope on its Stream view.
+
+Auto: the BUS sheet's Protocol = Auto is no decoding mode but a detection. It finds the bus on CH1/CH2 once
+and fills the protocol, channel roles, baud or bit rate, SPI mode and bit order into the decoder settings,
+as if typed in; the Protocol row then reads the protocol found, and the strip, the BUS list, Stream, the
+serial trigger, the web page and the phone all decode with those settings. Auto again detects again;
+settings typed in are used as they are. When the settings Auto filled in decode nothing for about 2 s of
+captures (at least three, a capture's units nearly all errors counting as nothing) after decoding the bus,
+Auto detects once more by itself; one bad capture does not, nor does a capture the live envelope cannot
+resolve or one with no edges on either line (a probe off, a pause in the traffic), nor one at another
+timebase than the bus last decoded at (turned closer, a screen holds a few bits of one character), nor a
+scope that captures nothing. A measured bit rate within 3 % of a Bit rate row step fills in as that step (a
+500 kbit/s CAN bus measured at 509 kb/s). With no bus found the settings in use stay. Stream starts at once
+from the settings (the threshold, an SPI clock rate and SENT's tick read off their decode of the frame on
+screen, else of a decimated record; ARINC 429's slicer levels the engine learns from a sampled record once
+the settings name it, which Stream waits up to 5 s for); the serial trigger arms on them as they stand. A
+detection waits out an FPGA image load: no capture comes during one, and the frame on screen from before it
+is no sample of the bus now.
+
+AUTO in BUS frames the bus for reading instead of the autoset: it forgets the bus decoded, fits the vertical
+as the autoset does (the threshold midway), runs Auto and puts the hardware trigger on the start of the
+bus's frames, the trigger a tenth of the screen from the left and the timebase on whole messages with every
+bit resolved. The frame start is the FPGA's: I2C's own matcher with no bytes (the address byte after every
+START); the sequence trigger on SOF then any unit for SPI (the first word after its idle), Manchester, SENT,
+CAN, USB and FlexRay; any word for ARINC 429 (each is a frame); a MIL-1553 command word (CMD); for UART,
+whose matcher fires on every character, the pulse qualifier on a high time longer than any inside a message
+(midway to the idle between messages), firing on the first start bit after it, or the edge trigger when the
+messages have no idle. AUTO starts from a clean setup: a match stored before (a recalled setup's bytes)
+goes, and a cancelled AUTO puts it back; entering BUS keeps a match the user set (the serial trigger arms on
+it). The notice says what was chosen ("TRIG: I2C START (address byte)", "TRIG: UART first byte (idle >
+200us)"). Software places the trigger point on the frame the FPGA fired in: at its SYNC, SOF or START, back
+over the frame's units (the line image fires a few units into a Manchester or USB frame); an ARINC 429 or
+MIL-1553 word at its label or sync. Until a placement has been learned the record keeps before the trigger
+what the match covers: a frame start's four units (a SENT frame's SYNC and first nibble), else the matched
+units, which end at the trigger (an ARINC 429 word of 320 us). The BUS header counts the packets the match
+holds ("TRIG ON SOF ??: 2 packets"; SOF is a packet's start, CMD a MIL-1553 message's command word) and the
+trigger read-out writes the match as typed ("T SER SOF ??"). SPI, UART and I2C past the general image's
+receivers on 125 MHz line levels load the fast image, whose receivers work on the samples
+(ADR-SAMPLE-DOMAIN-SPI): SPI past a clock of about 20 MHz (to 125 MHz), a UART past 5 MBd 8N1 (the general
+receiver never re-times, so a whole-tick bit and a transmitter's 2 % must keep the stop bit's sample inside
+it) or in any other format (5 to 9 data bits, parity; to 62.5 MBd), I2C whose SCL is measured past 1.5 MHz
+(high-speed mode). The BUS sheet's Receiver row = Samples takes them there at any rate. The SPI clock is
+measured from a capture that resolves it (a full-rate timebase, 1 us/div or faster for 50 MHz and up) and
+kept at slower ones, or set on the BUS sheet's Clock rate row; one that has not triggered for 2 s is
+measured again from one untriggered capture, so a bus that slowed is learned anew. The BUS sheet's Data
+delay row sets where SPI's data line is read after the clock's sampling edge (-8 to 9 ns; the receiver's
+register holds 8 ns with the channels' phase): a device's data settles late (a flash read at 104 MHz, 6 to 8
+ns after the edge that launches it). Auto reads it at the middle of the data's eye on the last full-rate
+record (an SPI bus that Auto or AUTO in BUS finds starts with Auto; a delay set by hand on the bus in use
+stays): every data transition between sampling edges gives its phase, the eye is the widest phase interval
+holding none; whether the middle lies after the edge (data settling late) or before it (data a little early)
+is told from the bursts' ends, where a device that settles late launches once more after the last sampling
+edge. The row reads the delay and the margin left each side of it ("Auto -1.8 ns, margin +3.7 ns"); the
+software decoders read the data at the same delay. Every trigger fires at every timebase
+(ADR-TRIGGER-ANY-TIMEBASE): the packet, frame, line and fast images (CAN, FlexRay, ARINC 429; MIL-1553,
+SENT, USB; Manchester; fast SPI, UART and I2C) decimate by box averages (the fast image by picking every
+2^n-th sample) while their receivers read the full-rate samples, and the qualify image's pulse width, slope
+and video qualifier fires on decimated records as on full-rate ones (Average, ERES and Precision on them run
+on decimated captures). An image that records raw samples only would hold the timebase at 200us/div
+("200us/div at most on this trigger: its image records raw samples only, 2.1ms"); none ships. AUTO in the
+other workspaces is the autoset framed for the workspace's job (REQ-SDS-224). Either sweep first puts the
+trigger back to an edge and waits for the general image: measured on the qualifier or a protocol image, or
+while the image went back, the vertical fit went wrong. AUTO in BUS holds a loaded qualifier image instead
+(an edge triggers and captures there as on the general image, decimation too): a UART framed before keeps it
+through the fit and the detection and is framed on it again, about 5 s with no image load where the load to
+the general image and back took 12 s. A bus framed on the packet, frame or line image loads the general
+image for the fit and its own again (11 to 15 s on SENT, CAN and ARINC 429). A stream that needs another
+image (a UART's stream the general image's receiver, after AUTO left the qualifier image) starts with the
+note "loading the general FPGA image, about 1 s: the qualifier image has no UART receiver" on the LCD's
+stream line and the web page's.
 
 The autoset finds the signal on a fast-to-slow timebase sweep at 2 V/div at the probe tip (the detent
 nearest 2 V over the probe factor: with 10x probes at the BNC it read a 3.3 V logic swing as four codes and
@@ -462,141 +488,166 @@ a change (a frame captured before it read a wrong midpoint). Then each workspace
 |---|---|---|---|
 | SCOPE | the ladder step nearest two cycles | the swing on at most 7.2 of the 8 divisions (about six: 3.3 V logic at 500 mV/div) | rising edge, trigger at mid-screen |
 | MEASURE | the fastest step holding at least ten cycles | the swing on at most 7.5 divisions: the finest volts per code that stays on the screen | as SCOPE; the cursors set up for a measurement by hand: the time cursors one period apart from the trigger's rising edge, the voltage cursors on the trigger source's top and base (a cursor with no period or level to take, or on a zoomed screen, stays) |
-| SPECTRUM (FFT, spectrogram) | the fastest step holding at least 50 cycles of the FFT source, at most 2 ms/div (the envelope bands from 5 ms/div hold no spectrum) | as MEASURE | timed and triggered on the FFT source, the marker on its fundamental; the span is what the sample rate there allows |
+| SPECTRUM (FFT, waterfall) | the fastest step holding at least 50 cycles of the FFT source, at most 2 ms/div (the envelope bands from 5 ms/div hold no spectrum) | as MEASURE | timed and triggered on the FFT source, the marker on its fundamental; the span is what the sample rate there allows |
 | COMPARE | the setup the mask built on the scope was installed at, else REF A's, else REF B's (timebase, trigger position, each channel's V/div and offset, trigger source, slope, level and hardware type) | | without a mask or reference, as SCOPE |
 | BUS | the bus's own framing (above) | the swing on at most 6 divisions, the threshold midway | |
 
-Clipping (REQ-SDS-225): after the fit, and again on three captures of the screen AUTO leaves, a channel whose
-capture runs past the screen's top or bottom for four samples or more steps to the next coarser V/div and is
-centred again on
-the widest swing seen (the capture that clipped counts, its rail a bound): at most twice on the final screen,
-or on until it is off the ADC's rail and spans no more than the screen. On the final screen a clipped trace
-whose own span fits is centred on its codes first (it ran off centre, not too large). A capture at the fit's timebase can miss part of the swing (a bus's rare
-level, a burst), and the swing counts every capture of the sweep. A filtered decimated capture rings past a
-square's levels on every edge, so there a two-level signal clips when a level itself lies past the screen (or
-a stretch is at the ADC's rail).
+Clipping (REQ-SDS-225): after the fit, and again on three captures of the screen AUTO leaves, a channel
+whose capture runs past the screen's top or bottom for four samples or more steps to the next coarser V/div
+and is centred again on the widest swing seen (the capture that clipped counts, its rail a bound): at most
+twice on the final screen, or on until it is off the ADC's rail and spans no more than the screen. On the
+final screen a clipped trace whose own span fits is centred on its codes first (it ran off centre, not too
+large). A capture at the fit's timebase can miss part of the swing (a bus's rare level, a burst), and the
+swing counts every capture of the sweep. A filtered decimated capture rings past a square's levels on every
+edge, so there a two-level signal clips when a level itself lies past the screen (or a stretch is at the
+ADC's rail).
 
 The notice says what AUTO did: "AUTO: 2 cycles, C1 500mV/div, C2 1V/div", "AUTO (MEASURE): 10 cycles, ...",
 "AUTO (SPECTRUM): 50 cycles, span 83.3MHz, marker 1MHz", "AUTO (COMPARE): REF A's setup, 1us/div, ...", with
-"coarser: it clipped" when the check stepped. The web page and the phone remote show the scope's notice
-when the sweep they started ends. AUTO pressed on the web page frames for the workspace the page shows, whichever
-the LCD shows (the page on BUS with the LCD on SCOPE gets BUS's AUTO; the LCD stays on SCOPE); the AUTO key and
-the phone's Auto tile frame for the LCD's workspace (REQ-SDS-226). The web eye's Optimize fits with SCOPE's AUTO
-from BUS too: it needs an edge trigger on the signal, not BUS's frame-start trigger.
+"coarser: it clipped" when the check stepped. The web page and the phone remote show the scope's notice when
+the sweep they started ends. AUTO pressed on the web page frames for the workspace the page shows, whichever
+the LCD shows (the page on BUS with the LCD on SCOPE gets BUS's AUTO; the LCD stays on SCOPE); the AUTO key
+and the phone's Auto tile frame for the LCD's workspace (REQ-SDS-226). The web eye's Optimize fits with
+SCOPE's AUTO from BUS too: it needs an edge trigger on the signal, not BUS's frame-start trigger.
 
-Entry behaviour: BUS with decode off runs Auto, with a notice (decoding stays on after leaving BUS).
-The search reads a decimated record first (a few thousand
-filtered samples a screen, tens of milliseconds) and keeps a bus whose shortest feature spans 8 of
-its samples (6 for CAN and FlexRay, whose CRCs a misread record does not pass; a UART only at a rate
-UARTs use); else a full-rate record of the timebase on screen, unless the decimated record was the
-full-rate one already, resolves every edge it holds, or the timebase is slower than the short record
-below (a megasample at 200 us/div takes seconds). Each lease ends with its phase. A reading of one byte, a UART with a fifth of its bytes misframed or an I2C clock faster than
-5 MHz is no bus. With no bus, or only a UART of under 4 bytes or at a rate no UART uses (as likely part
-of another bus's frame), the search looks again at the slowest timebase sampled at the full rate: its
-decimated record, then a full-rate record a quarter as long (a fast bus's short frames, in under a
-second), then its whole record. The timebase the bus is found at stays (found on the short record,
-BUS steps to the slowest timebase up to the full-rate one whose live view reads it); with nothing
-found the timebase goes back and the scant UART, if any, is named. A web page decodes with the scope's
-decoder settings and sets them (its controls are the BUS sheet's rows); its Auto-detect and its BUS
-entry with decode off run the scope's Auto. On a capture the FPGA's UART matcher triggered, the decode frames the characters back
-to back with the matched one from where the matcher received it: a record opening inside back-to-back
-traffic holds no idle to frame by. SPECTRUM starts on the FFT; MEASURE with nothing chosen picks
-Vpp and frequency of the shown channels. Each workspace remembers its view. A master (COMPARE again)
-averages N captures of the trigger source (the engine's Average, N = 64 by default; under a serial
-trigger aligned on the match's own edge, as the live captures are), stores the result as REF A,
-restores the acquisition, builds the mask from the live raw captures after it as the MASK row does
-(the average is the reference, not the mask: averaging captures that jitter by a fraction of a sample
-flattens a probe's ringing that every raw capture shows), and turns the test on with zeroed counters; it is refused, saying how to fix the trigger, while the trigger source does not
-repeat from capture to capture. COMPARE's MASK row push, once a mask
-exists: a mask built with its test off starts counting, counting stops on a fail, and after stop on
-fail the push clears the mask (the sheet's Mask test turns a test off and keeps the mask; its Clear
-mask row removes it at any time, as does a web page's Clear mask). Clearing turns the test off, zeroes
-its counts and captured failures, and stops a mask build or master under way. AUTO and DEFAULT SETUP
-close any menu and keep the workspace, which re-applies its entry behaviour; DEFAULT SETUP also clears
-the mask and the serial trigger's match bytes (no bytes, any I2C address and direction), puts the mask
-build's frames and tolerance, super-res's channel, grid, stop and target, the averaging count (16),
-ERES length (1), precision rate (31.25 MSa/s), roll mode (chunked), the FFT source (C1), the master
-depth (64) and the stream's stop (on an error) back, chooses no measurement (MEASURE then measures Vpp
-and Freq), and turns the frequency response off on C1 / C2 with its points forgotten. The screen saver,
-screen off and remote notices are the instrument's preferences and stay. The VIEW tab chooses the frequency
-response's reference and DUT channels (picking the other's channel swaps them) and clears its points.
+Entry behaviour: entering a workspace changes no acquisition setting (BUS left on its Stream view starts
+its stream again). BUS runs no detection, whether a
+bus is decoded or not: with none decoded it offers Auto-detect (the Adjust push, the BUS sheet's
+Protocol = Auto) and says that it can change the timebase, beside the manual route through the sheet.
+MEASURE with nothing chosen picks Vpp and frequency of the shown channels. Each workspace remembers its
+view, and SPECTRUM keeps a zoom of its own.
+
+The search reads a decimated record first (a few thousand filtered samples a screen, tens of milliseconds)
+and keeps a bus whose shortest feature spans 8 of its samples (6 for CAN and FlexRay, whose CRCs a misread
+record does not pass; a UART only at a rate UARTs use); else a full-rate record of the timebase on screen,
+unless the decimated record was the full-rate one already, resolves every edge it holds, or the timebase is
+slower than the short record below (a megasample at 200 us/div takes seconds). Each lease ends with its
+phase. A reading of one byte, a UART with a fifth of its bytes misframed or an I2C clock faster than 5 MHz
+is no bus. With no bus, or only a UART of under 4 bytes or at a rate no UART uses (as likely part of another
+bus's frame), the search looks again at the slowest timebase sampled at the full rate: its decimated record,
+then a full-rate record a quarter as long (a fast bus's short frames, in under a second), then its whole
+record. The timebase the bus is found at stays (found on the short record, BUS steps to the slowest timebase
+up to the full-rate one whose live view reads it); with nothing found the timebase goes back and the scant
+UART, if any, is named. A web page decodes with the scope's decoder settings and sets them (its controls are
+the BUS sheet's rows); its Auto-detect runs the scope's Auto, and opening its BUS page runs none. On a
+capture the FPGA's UART matcher triggered, the decode frames the characters back to back with the matched
+one from where the matcher received it: a record opening inside back-to-back traffic holds no idle to frame
+by.
+
+A master (Start in the master review) averages N captures of the trigger source (the engine's Average, N =
+64 by default; under a serial trigger aligned on the match's own edge, as the live captures are), stores the
+result as REF A, restores the acquisition, builds the mask from the live raw captures after it as the MASK
+row does (the average is the reference, not the mask: averaging captures that jitter by a fraction of a
+sample flattens a probe's ringing that every raw capture shows), and turns the test on with zeroed counters;
+it is refused, saying how to fix the trigger, while the trigger source does not repeat from capture to
+capture.
+
+COMPARE's Mask row push builds a mask from the live captures where there is none; once there is one it
+steps the test: off, counting, stop on the first fail. The push never removes the mask: the sheet's Clear
+mask row, the master review's F3 and a web page's Clear mask do. Clearing turns the test off, zeroes
+its counts and captured failures, and stops a mask build or master under way.
+
+AUTO closes any menu and keeps the workspace. DEFAULT SETUP closes any menu and the focus view and shows
+SCOPE; pressed again within 10 s it puts back the settings it changed (Recall, and storing or clearing a
+reference, can be undone alike). It clears the mask and the serial trigger's match bytes (no bytes, any I2C
+address and direction), puts the mask build's frames and tolerance, super-res's channel, grid, stop and
+target, the averaging count (16), ERES length (1), precision rate (31.25 MSa/s), roll mode (chunked), the
+FFT source (C1), the master depth (64) and the stream's stop (on an error) back, chooses no measurement
+(MEASURE then measures Vpp and Freq), and turns the frequency response off on C1 / C2 with its points
+forgotten. The screen saver, screen off, remote notices, colours and typeface are the instrument's
+preferences and stay; the SYS tab's Factory reset puts the colours and typeface back too. The VIEW tab
+chooses the frequency response's reference and DUT channels (picking the other's channel swaps them) and
+clears its points.
 
 ### 7.2 Settings sheets (a menu open)
 
 MENU opens the workspace's sheet where it was left (the first time on its own first tab); the printed
-keys (§6.4) open their tabs. A sheet is full screen with every option written out; the workspace's
-own tabs come first. While a sheet (or the BUS byte picker) is open, F1..F5 pick the choices written
-beside them in the 116 px F-key column; actions run only from their labelled F-key.
+keys (§6.4) open their tabs. A sheet fills the frame between its head and foot; the workspace's own
+tabs come first. While a sheet, a review, the view list or the BUS byte picker is open, F1..F5 pick the
+choices written beside them in the F-key column (spec 07 §10.4); actions run only from their labelled
+F-key.
 
 | Control | In a sheet |
 |---|---|
 | TIME/DIV | the previous / next tab (wrapping); leaves an edit or a sub-mode |
-| ADJUST | the row (wrapping); in an edit: the value; in the match editor: the key |
-| ADJUST push | edit the row (again: done); on Match bytes: the match editor; in the editor: type the key; in the byte picker: trigger on the highlighted byte |
-| HORIZ POSITION | the row's value: the next option, or a knob step; in the editor: the cursor |
-| HORIZ POSITION push | the row's factory value; in the editor: clear |
+| ADJUST | the row (wrapping, over the rows not shown); in an edit: the value, or the selected digit; in the match editor: the key |
+| ADJUST push | edit the row (again: done; digit by digit: the next digit); on Match bytes: the match editor; in the editor: type the key; in the byte picker: trigger on the picked bytes |
+| HORIZ POSITION | the row's value: the next option, or a knob step; in a digit edit: the digit; in the editor: the cursor |
+| HORIZ POSITION push | the trigger to the centre, as everywhere |
 | F1..F5 | the row's choices; a number row: Down, Up and presets; an action row: its actions |
 | MENU / the tab's key | close the sheet (a sub-mode: discard it) |
 
-The BUS tab's Match bytes row opens the match editor (a full-screen keyboard of Hex, Text and Special
-keys, 32 units at most: F1 key set, F2 type, F3 delete, F4 OK, F5 cancel) or the byte picker (the
-bytes decoded on screen, the first complete message's first byte highlighted; F1..F4 trigger on 1..4
-bytes from it and set the trigger type Serial; F5 cancel).
+**Editing.** F1 cancels and brings back the value the row had, F4 sets its factory value, F5 ends the
+edit. A number whose values are no ladder is edited digit by digit: Adjust turns the selected digit,
+carrying as a counter does; the push goes on to the next finer digit and round to the largest; F2, F3
+and Position move along the digits. So any value in the range is set exactly.
 
-The byte picker (from BUS Packets' ADJUST push or the Match bytes row's From screen): ADJUST and HORIZ
-POSITION move the highlighted byte (the HORIZ POSITION push: back to where it opened); the ADJUST push
-triggers on the highlighted byte, as F1 does: it sets the match, arms the hardware serial trigger (type
-Serial) and closes the picker with the notice `TRIG ON 4F`. F2..F4 trigger on 2..4 bytes from it. F5,
-MENU and any key that leaves the picker (a workspace, a sheet key, AUTO) back out with the notice
-`Pick cancelled: the trigger is as it was`, the match unchanged; the F-keys are then the workspace's
-or the sheet's again. Its tool line: `Adjust: byte  push: trigger on it  Position: byte  push: back to
-start  Menu: back`. On MIL-1553 the picker steps and counts whole
-words (two bytes each), on ARINC 429 it offers the one word (three bytes) a match can be: each ARINC word
-is a frame of its own, and a longer ARINC match is refused with that reason, the matcher not armed.
+A row that the other settings leave without use is changed by no key; a press on it says what it needs.
+
+The BUS tab's Match bytes row opens the **match editor** (a keyboard of Hex, Text and Special keys, 32
+units at most): F1 cancels, F2 changes the key set, F3 types the highlighted key, as the ADJUST push
+does, F4 deletes, F5 sets the match and arms the serial trigger on it. With no bus decoded that the
+trigger can arm on, the match is kept and the notice says that it is not armed.
+
+The **byte picker** opens from BUS Packets' ADJUST push or from the Match bytes row's From screen, on the
+bytes decoded on the screen, the first complete message's first byte picked. ADJUST and HORIZ POSITION
+move the first byte; F2 and F3 pick one fewer or one more; F5 or the ADJUST push triggers on the picked
+bytes: it sets the match, arms the hardware serial trigger (type Serial) and closes the picker with a
+notice of the match. F1, MENU and any key that leaves the picker (a workspace, a sheet key, AUTO) back
+out with the notice `Pick cancelled: the trigger is as it was`, the match unchanged. On MIL-1553 the
+picker steps and counts whole words (two bytes each), on ARINC 429 it offers the one word (three bytes) a
+match can be: each ARINC word is a frame of its own, and a longer ARINC match is refused with that
+reason, the matcher not armed.
 
 ### 7.3 Knobs and pushes
 
 V/DIV, vertical POSITION, TRIG LEVEL and TIME/DIV keep their printed jobs in every workspace, and the
-pushes theirs (the channel's tab, Zero, Zoom). ADJUST and its push are each workspace's tool. HORIZ POSITION
-moves the trigger position (zoomed: the zoom window) in every workspace and view. Where a workspace
-has a second Position job (BUS, SPECTRUM, MEASURE), the HORIZ POSITION push switches the knob to it
-and a second push back to the trigger position; switching the workspace or its view, or opening a sheet
-or the byte picker, puts it back on the trigger position. SCOPE and COMPARE have no second job: their
-push is Zero (the trigger to the centre). The tool line names the knob's job now and the push's
-(`Position: trigger position  push: next match`, then `Position: next match  push: trigger position`);
-the phone remote reads its knob jobs from the scope's tool line in `/api/status`.
+pushes theirs. ADJUST and its push are each workspace's tool. HORIZ POSITION moves the trigger position
+(zoomed: the zoom window) and its push always puts the trigger back to the centre. The foot of the LCD
+names the knobs' jobs at the moment; the phone remote reads them from `/api/status`.
 
 | Control | Source | Action |
 |---|---|---|
-| TIME/DIV knob | `0x66`:14/15 | step the injected tdiv ladder → `SetTdiv`; zoomed: the zoom factor; a sheet: its tab |
-| TIME/DIV push (Zoom) | `0x66`:9 | zoom on (the last factor, 10× the first time) / off; BUS Packets: zoom onto the selected packet |
+| TIME/DIV knob | `0x66`:14/15 | step the injected tdiv ladder → `SetTdiv`; zoomed (Y-T and FFT): the zoom factor; a sheet: its tab |
+| TIME/DIV push (Zoom) | `0x66`:9 | zoom on (the last factor, 10× the first time) / off; BUS Packets: zoom onto the selected packet; FFT: zoom onto the marker; a stopped stream: its transcript / its record. A view without a zoom says so |
 | CH1 / CH2 V/DIV knob | `0x65`:14/15, `0x66`:6/7 | step `vIdx` → analog front-end `SetVdiv` (§9), off-bus |
-| CH1 / CH2 V/DIV push | `0x65`:9, `0x66`:1 | the channel's tab of the settings sheet (coupling, probe, offset, on / off); again closes it. The front end has no fine V/div (its 12 calibrated steps), so the push has no Variable job |
+| CH1 / CH2 V/DIV push | `0x65`:9, `0x66`:1 | the channel's tab of the settings sheet (coupling, probe, offset, on / off); again closes it. The front end has no fine V/div (its 12 calibrated steps) |
 | CH1 / CH2 POSITION knob | `0x64`:6/7, `0x67`:6/7 | step the offset → `SetOffsetDAC(ch, code)` (owner-flushed **with run-word re-assert**, §8.3) |
 | CH1 / CH2 POSITION push (Zero) | `0x64`:1, `0x67`:1 | offset back to 0 V |
-| TRIG LEVEL knob | `0x64`:14/15 | step the level code → `SetTrigLevel(code)` (the **4-write quad + re-arm** at the Arm boundary, §8.4) |
-| TRIG LEVEL push (Zero) | `0x64`:9 | the level to 0 V |
+| TRIG LEVEL knob | `0x64`:14/15 | the level to the next round multiple of a 1-2-5 step of at most a twentieth of the source's V/div → `SetTrigLevel(code)` (the **4-write quad + re-arm** at the Arm boundary, §8.4) |
+| TRIG LEVEL push | `0x64`:9 | the level to 50 % of the source's signal, as the SET TO 50% key |
+| HORIZ POSITION knob | `0x67`:14/15 | the trigger position, 1 % of the screen a step; zoomed: the window, 2 % of the record a step; Sound: the cycles drawn, or along a take |
+| HORIZ POSITION push | `0x67`:9 | the trigger to the centre, with a zoom window, the packet list's selection and a Sound take back on the trigger |
 | RUN/STOP | `0x65`:2 | toggle running → `SetRunning` (a decoded stream: stop / restart it; a web page's decoded capture: end it first) |
 | SINGLE | `0x65`:10 | Normal, one triggered capture, then stop (a web page's decoded capture ends first) |
-| AUTO | `0x67`:10 | autoset framed for the workspace (SCOPE two cycles, MEASURE ten, SPECTRUM 50 of the FFT source, COMPARE the mask's or reference's setup); in BUS a new bus scan framed for reading (a second press cancels the sweep and puts back what it changed - timebase, V/div, offsets, trigger, run mode, BUS's decoder - with the notice "AUTO cancelled: the settings are as before"; a web page's decoded capture ends first) |
+| AUTO | `0x67`:10 | autoset framed for the workspace (SCOPE two cycles, MEASURE ten, SPECTRUM 50 of the FFT source, COMPARE the mask's or reference's setup); in BUS a bus scan framed for reading (a second press cancels the sweep and puts back what it changed - timebase, V/div, offsets, trigger, run mode, BUS's decoder - with the notice "AUTO cancelled: the settings are as before"; a web page's decoded capture ends first) |
 
 Workspace tools (no menu open):
 
-| Workspace | ADJUST | ADJUST push | HORIZ POSITION | HORIZ POSITION push | Position's second job (after the push) |
-|---|---|---|---|---|---|
-| SCOPE | the last number set in a sheet (tagged in the bottom row), else the active cursor | open the sheet at that row | trigger position (zoomed: the zoom window) | centre | none |
-| BUS Packets | select a packet (zoomed: pan to it) | the byte picker (no bus: detect again) | trigger position | next match | the next / previous packet holding the match (zoomed: the window follows); the push back to the trigger position also returns the list's selection (and a zoom window) to the trigger |
-| BUS eye | the threshold cursor | clear the eye, the sample point to the eye centre and the threshold to the crossing | trigger position | sample point | the sample-point cursor |
-| SPECTRUM | the marker peak to peak (Bode: point to point) | a delta reference at the marker (again: off) | trigger position | fine marker (Bode: point) | the marker bin by bin (Bode: point to point) |
-| MEASURE | cursor A | cursors off / time / volts | trigger position | cursor B | cursor B |
-| COMPARE | the row | the row's action (written at its right end) | trigger position | centre | none |
+| Workspace, view | ADJUST | ADJUST push |
+|---|---|---|
+| SCOPE, cursors on | the cursor chosen | the other cursor |
+| SCOPE, cursors off | nothing, until its push has taken a value | take the number set last in a sheet (within the last minute); again, or 10 s without use: let it go |
+| BUS Packets | select a packet, or only those holding the match (zoomed: the window follows) | the byte picker; with no bus decoded: Auto-detect |
+| BUS Eye diagram | the threshold, or the sample point (1/64 UI a step) | the other of the two |
+| BUS Stream | what stops the stream, or the transcript's lines | the other of the two; with no bus decoded: Auto-detect |
+| BUS Visual | none (a notice says where the packets are) | none |
+| FFT, Waterfall | the marker from peak to peak, or bin by bin | the other of the two |
+| Bode | the marker from point to point | the delta reference, on / off |
+| Sound | the readout's page | the page's action |
+| MEASURE | the cursor chosen | the other cursor; cursors off: the time cursors on |
+| COMPARE | the row | the row's action, written on the row |
+
+Adjust starts on a view's first job whenever the workspace or view changes and when a sheet has been
+open.
 
 MEASURE's cursors stay on the signal: a time cursor keeps its time from the trigger, a volts
 cursor its volts at the tip (spec 07 §10.2), so changing TIME/DIV, V/DIV, the offset, the trigger
 position or the zoom (in BUS or anywhere else) and coming back finds them on the same edges and
-levels, `dt` and `dV` unchanged. A knob step is a hundredth of the screen at the scale shown; a
-cursor off the screen shows as an arrow at its side and the first step brings it in from there.
-Leaving the BUS eye (F2 again, or another workspace) ends its full-rate lease at once: the raw read
+levels, `Δt` and `ΔV` unchanged. A single slow detent (150 ms or more after the last) moves a cursor a
+thousandth of the screen at the scale shown, a quick turn a hundredth a detent; a cursor off the screen
+shows as an arrow at its side and the first step brings it in from there.
+Leaving the BUS eye (another view, or another workspace) ends its full-rate lease at once: the raw read
 in flight for it is abandoned and the packet list comes from the next live capture.
 
 The marker back to the largest peak (Bode: following the sweep) is the VIEW sheet's Marker row
@@ -606,9 +657,8 @@ Statistics row (`meas.stats`, action Zero).
 Stepping conventions and constants:
 
 - **TIME/DIV / V/DIV are stepped knobs**: one detent = one ladder index, several in one read as many. CW
-  (dir=+1) → faster tdiv / smaller V/div, as the printed arcs show ("S ... nS", "V ... mV"; the
-  opposite was a bug). The tdiv ladder + boot band are injected via the constructor (§2); the V/div
-  ladder is in §9.
+  (dir=+1) → faster tdiv / smaller V/div, as the printed arcs show ("S ... nS", "V ... mV").
+  The tdiv ladder + boot band are injected via the constructor (§2); the V/div ladder is in §9.
 - **POSITION / TRIG LEVEL / ADJUST / HORIZ POSITION are continuous**: apply `dir * step * magnitude`
   (§5.3), clamped to the setting's range.
 
@@ -626,7 +676,7 @@ Stepping conventions and constants:
   | Constant | Value | Meaning |
   |---|---|---|
   | `trigCenter` | `31437` | 0 V threshold |
-  | `trigStep` | `40` codes / step at 1 V/div, scaled by the source's V/div (at least 1 code) | ≈ 0.044 V/step @1 V/div |
+  | `trigStep` | `40` codes at 1 V/div, scaled by the source's V/div (at least 1 code) | ≈ 0.044 V @1 V/div: a detent where the 1-2-5 step would be finer than two steps of the level's grid |
   | `TrigCodeMin` | `1` | ≈ +34.5 V (the full 16 bits: the SRAM images trigger on sample codes) |
   | `TrigCodeMax` | `65535` | ≈ −37.4 V |
   | slope | `−911` codes/V | **higher threshold → lower code** |
@@ -641,32 +691,32 @@ Stepping conventions and constants:
 
 ### 7.4 Remote control
 
-`/api/panel` injects a button or knob event by its physical name (§6, unchanged) and also takes typed
-entry into the LCD's current context (`{"type":{"text":"1.25V"}}`: the highlighted row, the byte
-picker or the match editor) or into a row by id (`{"set":{"row":"trig.level","text":"1.25V"}}`).
-`GET /api/sheets` is the whole settings model (tabs, rows with stable ids, kinds, options or ranges,
-values, availability, help); `POST /api/sheets/set` and `/api/sheets/action` change a row or run an
-action through the same setter as the knobs and F-keys, validated and clamped alike, answering
-`{ok, value, text, error}` with a readable error. A remote change never opens, moves or closes
-anything on the LCD; a one-line `REMOTE` note confirms it for 1.5 s (the SYS tab turns these off).
-`/api/status` carries the panel snapshot (workspace, view, sheet, F-key labels as drawn, tool line,
-notice, picker, lamp word, `Seq`) and `GET /api/panel/wait?seq=N&timeout_ms=T` long-polls it (at most
-10 s). `{"workspace":"bus"}` and `{"again":true}` on `/api/panel` are the workspace keys for the phone
-remote: they switch the workspace or run its again whatever the LCD shows, a sheet open there staying as
-it is (spec 11 §8). A number row's presets run through `/api/sheets/action` by their labels.
+`/api/panel` injects a button or knob event by its core name (§7) and also takes typed entry into the LCD's
+current context (`{"type":{"text":"1.25V"}}`: the highlighted row, the byte picker or the match editor) or
+into a row by id (`{"set":{"row":"trig.level","text":"1.25V"}}`). `GET /api/sheets` is the whole settings
+model (tabs, rows with stable ids, kinds, options or ranges, values, availability, help); `POST
+/api/sheets/set` and `/api/sheets/action` change a row or run an action through the same setter as the knobs
+and F-keys, validated and clamped alike, answering `{ok, value, text, error}` with a readable error. A
+remote change never opens, moves or closes anything on the LCD; a one-line `REMOTE` note confirms it for 1.5
+s (the SYS tab turns these off). `/api/status` carries the panel snapshot (workspace, view, sheet, F-key
+labels as drawn, tool line, notice, picker, view list, review, lamp word, `Seq`) and `GET
+/api/panel/wait?seq=N&timeout_ms=T` long-polls it (at most 10 s). `{"workspace":"bus"}` and `{"again":true}`
+on `/api/panel` are the workspace keys for the phone remote: they switch the workspace or show its next view
+whatever the LCD shows, a sheet open there staying as it is (spec 11 §8). A number row's presets run through
+`/api/sheets/action` by their labels.
 
 A remote's change runs on the panel goroutine, ordered with the knobs and keys, and its answer says what it
 did, measured there: the ids of the rows whose value it changed (a timebase counts at once, though the
 engine applies it at its next capture; `workspace` when it switched the workspace), the notice it raised and
-the sheet values' count after it (`SheetsSeq`). An Autoset it starts is named; when the sweep ends the snapshot names it as the last one done
-with the rows it changed. A key or knob sent with `"remote":true` runs the same way and is answered once it
-has run; it waits while Autoset sweeps (as the panel's own keys do), and it never works the LCD's menus: the
-menu keys and F-keys are refused, the S/DIV, Adjust and Position turns and the Adjust and Position pushes
-(any key or knob with `"nomenu":true`) wait while a menu is open there (the S/DIV push only zooms, so it
-runs), and the Adjust push is refused where it would open one
-(SCOPE's row sheet, BUS's byte picker; the phone does that job itself). The snapshot leaves out
-live texts, so a remote is not woken on every frame: the highlighted row of an action is sent without its
-status text (a mask test's counts), and COMPARE's again names the key's job, not the trigger's stability.
+the sheet values' count after it (`SheetsSeq`). An Autoset it starts is named; when the sweep ends the
+snapshot names it as the last one done with the rows it changed. A key or knob sent with `"remote":true`
+runs the same way and is answered once it has run; it waits while Autoset sweeps (as the panel's own keys
+do), and it never works the LCD's menus: the menu keys and F-keys are refused, the S/DIV, Adjust and
+Position turns and the Adjust and Position pushes (any key or knob with `"nomenu":true`) wait while a menu
+is open there (the S/DIV push only zooms, so it runs), and the Adjust push is refused where it would open
+one (BUS's byte picker; the phone does that job itself). The snapshot leaves out live texts, so a remote is
+not woken on every frame: the highlighted row of an action is sent without its status text (a mask test's
+counts), and COMPARE's again names the key's job, not the trigger's stability.
 
 ### 7.5 Screen saver
 

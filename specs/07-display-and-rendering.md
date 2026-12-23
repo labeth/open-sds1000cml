@@ -802,8 +802,9 @@ width:
   X-Y, FFT or Bode view being shown; under it the **help box** (`info-bg`, a 2-pixel edge in `info-edge`):
   what the row does, its range and what it needs. On the Help page the guide takes the place of both.
 
-The foot's row (ground `lcd-bar2`, line `tool-line`) names the keys that work here instead (`Adjust · row ⤓ edit`, `Position · change ⤓ default`,
-`S/DIV · tab`, `F1–F5 · choose`, `Menu · close`).
+The foot's row (ground `lcd-bar2`, line `tool-line`) names the controls that work here instead: Adjust
+for the row and its push for the edit, Position to change the row, S/DIV for the tab, F1–F5 for the
+choices, Menu to close.
 
 **F-key column.** 92 pixels wide, shown while a sheet, a review, the match editor, the byte picker or
 the view list is open: on each key's row its name, its choice in `Sans13B` (on two lines when it is
