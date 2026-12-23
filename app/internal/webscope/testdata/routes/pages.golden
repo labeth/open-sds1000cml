@@ -5,9 +5,9 @@ header Cache-Control: no-cache
 header Content-Length: 87050
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "1362bc3a149f854e"
+header Etag: "55d42bd75a8fa8bc"
 header Vary: Accept-Encoding
-body: 87050 bytes, sha256 5f78c4fcf09ffec7ad57ff468de14932372f4f83384b038e42abe02fe6a94658
+body: 87050 bytes, sha256 87f87411b7e921831beb5d813bfdcd908935da666e418106c93596484248e336
 
 === GET /remote
 status 200
@@ -145,21 +145,21 @@ body: 30 bytes, sha256 b7419965e3b91642ef8efe43a592b3b4e0b6d4fb4c5eb416f8bc11ad4
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 52412
+header Content-Length: 52576
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "279f0a464d301b46"
+header Etag: "dd038d74cd1589e2"
 header Vary: Accept-Encoding
-body: 52412 bytes, sha256 e868aaca23fe7e54dafba3e673c0d8e88982d56f81a0bb643706ab18fa186e1d
+body: 52576 bytes, sha256 8ff8437af56aeec0bf4b5a94b2aebd3120cfa43fbb571009a9e12f14ae77a4fc
 
 === GET /base.css
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 44618
+header Content-Length: 44670
 header Content-Type: text/css; charset=utf-8
-header Etag: "18c10e9c0370b208"
+header Etag: "bd80bc7f2d167592"
 header Vary: Accept-Encoding
-body: 44618 bytes, sha256 f898849fb83669deb6e770460369390f466fd0c6e0daba805db08e32c5c5695c
+body: 44670 bytes, sha256 b8cf786bb25b478d41b8b3ebd6e7bf088ab9609e243a2e2d6669952e526c2731
 
 === GET /remote.webmanifest
 status 200
@@ -497,9 +497,9 @@ header Accept-Ranges: bytes
 header Cache-Control: no-cache
 header Content-Encoding: gzip
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "279f0a464d301b46-gz"
+header Etag: "dd038d74cd1589e2-gz"
 header Vary: Accept-Encoding
-gzip body: 52412 bytes, sha256 e868aaca23fe7e54dafba3e673c0d8e88982d56f81a0bb643706ab18fa186e1d
+gzip body: 52576 bytes, sha256 8ff8437af56aeec0bf4b5a94b2aebd3120cfa43fbb571009a9e12f14ae77a4fc
 
 === GET /remote-awake.mp4
 request header Range: bytes=0-15
@@ -521,9 +521,9 @@ header Cache-Control: no-cache
 header Content-Length: 87050
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "1362bc3a149f854e"
+header Etag: "55d42bd75a8fa8bc"
 header Vary: Accept-Encoding
-body: 87050 bytes, sha256 5f78c4fcf09ffec7ad57ff468de14932372f4f83384b038e42abe02fe6a94658
+body: 87050 bytes, sha256 87f87411b7e921831beb5d813bfdcd908935da666e418106c93596484248e336
 
 === GET /debug/pprof/
 status 200
