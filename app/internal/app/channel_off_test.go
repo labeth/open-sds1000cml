@@ -40,15 +40,22 @@ type liveRig struct {
 // TRLC-LINKS: REQ-SDS-293
 func newLiveRig(t *testing.T) liveRig {
 	t.Helper()
-	prof, err := scope.Profile(scope.Identity())
-	if err != nil {
-		t.Fatal(err)
-	}
 	bank := siggen.NewBank(2)
 	if err := bank.SetBus(siggen.Bus{
 		Kind: "spi", Lines: map[string]int{"clk": 1, "mosi": 0}, Rate: 1e6, Vpp: 3.3, Offset: 1.65,
 		Opts: map[string]string{"data": "a53c"},
 	}); err != nil {
+		t.Fatal(err)
+	}
+	return newLiveRigOf(t, bank)
+}
+
+// newLiveRigOf is newLiveRig with bank's signals on its inputs.
+// TRLC-LINKS: REQ-SDS-293
+func newLiveRigOf(t *testing.T, bank *siggen.Bank) liveRig {
+	t.Helper()
+	prof, err := scope.Profile(scope.Identity())
+	if err != nil {
 		t.Fatal(err)
 	}
 	sim, err := simboard.New(simboard.Config{Profile: prof, Signals: bank})
@@ -59,7 +66,8 @@ func newLiveRig(t *testing.T) liveRig {
 	m := instrument.New(board.PowerOn(2), nil)
 	m.SetTimebases(scopeapi.SupportedTdivs())
 	c.attach(m)
-	env := &scopeapp.Env{Board: sim, Model: m, HALScope: panel.NewHALScope(m, sim, "")}
+	mask := engine.NewFrameMask() // scopeapp.Options.SoftwareMask
+	env := &scopeapp.Env{Mask: mask, Board: sim, Model: m, HALScope: panel.NewHALScope(m, sim, "").WithMask(mask)}
 	pc, err := c.ui(env)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +75,7 @@ func newLiveRig(t *testing.T) liveRig {
 	last := &atomic.Pointer[sample.Frame]{}
 	pc.SetFrameSource(func(fn func(*sample.Frame)) { fn(last.Load()) })
 	loop, _ := engine.NewHALLoop(engine.HALConfig{
-		Board: sim, Instrument: m, IdleWait: time.Millisecond, WaitSlice: time.Millisecond,
+		Board: sim, Instrument: m, IdleWait: time.Millisecond, WaitSlice: time.Millisecond, Mask: mask,
 		Publish: func(f *sample.Frame) { last.Store(f) },
 	})
 	ctx, cancel := context.WithCancel(t.Context())
