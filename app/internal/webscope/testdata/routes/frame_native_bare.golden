@@ -1,10 +1,10 @@
 === GET /api/frame.bin?cols=128
 status 200
 header Cache-Control: no-store
-header Content-Length: 1581
+header Content-Length: 1617
 header Content-Type: application/octet-stream
-body: 1581 bytes, sha256 7df78dd9dbaac8f619a2e45a675751b418121ac31f37b533a261d2096d4147ed
-00000000  f5 00 00 00 25 05 00 00  7b 22 64 65 63 69 6d 61  |....%...{"decima|
+body: 1617 bytes, sha256 73f0d7a89a406374692bbc1139c56d7cff8b22d43b47b4f1bf2909db197c3f38
+00000000  f5 00 00 00 49 05 00 00  7b 22 64 65 63 69 6d 61  |....I...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -79,30 +79,33 @@ body: 1581 bytes, sha256 7df78dd9dbaac8f619a2e45a675751b418121ac31f37b533a261d20
 00000480  30 30 30 30 30 30 30 30  30 34 65 2d 37 2c 22 6e  |0000000004e-7,"n|
 00000490  65 67 5f 77 69 64 74 68  5f 73 22 3a 32 2e 35 30  |eg_width_s":2.50|
 000004a0  30 30 30 30 30 30 30 30  30 30 30 30 30 34 65 2d  |00000000000004e-|
-000004b0  37 2c 22 68 61 73 5f 74  69 6d 69 6e 67 22 3a 74  |7,"has_timing":t|
-000004c0  72 75 65 2c 22 65 6e 76  5f 74 69 6d 69 6e 67 22  |rue,"env_timing"|
-000004d0  3a 66 61 6c 73 65 2c 22  65 64 67 65 5f 73 68 61  |:false,"edge_sha|
-000004e0  70 65 22 3a 66 61 6c 73  65 2c 22 65 6e 76 5f 61  |pe":false,"env_a|
-000004f0  6c 69 61 73 65 64 22 3a  66 61 6c 73 65 7d 2c 22  |liased":false},"|
-00000500  6d 65 61 73 5f 73 65 71  22 3a 33 31 2c 22 73 61  |meas_seq":31,"sa|
-00000510  6d 70 6c 65 5f 73 22 3a  32 65 2d 39 2c 22 77 69  |mple_s":2e-9,"wi|
-00000520  6e 5f 63 6f 6c 73 22 3a  31 30 30 30 7d bc bb b6  |n_cols":1000}...|
-00000530  ae a4 97 89 7a 6c 5f 54  4b 46 44 46 4b 53 5e 6c  |....zl_TKFDFKS^l|
-00000540  79 89 97 a3 ae b6 bb bc  ba b4 aa 9f 92 84 75 66  |y.............uf|
-00000550  5a 50 49 45 44 48 4e 57  63 71 80 8e 9c a8 b2 b8  |ZPIEDHNWcq......|
-00000560  bc bc b8 b1 a6 9a 8c 7d  6f 61 56 4c 47 44 45 4a  |.......}oaVLGDEJ|
-00000570  52 5c 69 77 86 94 a1 ac  b5 ba bc ba b5 ad a2 94  |R\iw............|
-00000580  87 78 69 5d 52 4a 45 44  46 4c 56 61 6e 7d 8b 9a  |.xi]RJEDFLVan}..|
-00000590  a6 b0 b7 bb bc b8 b2 a9  9d 8f 80 72 64 58 4e 48  |...........rdXNH|
-000005a0  44 45 48 4f 5a 66 74 83  91 9f aa b4 b9 be be be  |DEHOZft.........|
-000005b0  be be be be be be be 46  46 46 46 46 46 46 46 46  |.......FFFFFFFFF|
-000005c0  46 46 46 46 46 46 46 be  be be be be be be be be  |FFFFFFF.........|
-000005d0  be be be be be be be 46  46 46 46 46 46 46 46 46  |.......FFFFFFFFF|
-000005e0  46 46 46 46 46 46 46 be  be be be be be be be be  |FFFFFFF.........|
-000005f0  be be be be be be be 46  46 46 46 46 46 46 46 46  |.......FFFFFFFFF|
-00000600  46 46 46 46 46 46 46 be  be be be be be be be be  |FFFFFFF.........|
-00000610  be be be be be be be 46  46 46 46 46 46 46 46 46  |.......FFFFFFFFF|
-00000620  46 46 46 46 46 46 46 be  be be be be be           |FFFFFFF......|
+000004b0  37 2c 22 72 69 73 65 5f  6c 69 6d 5f 73 22 3a 32  |7,"rise_lim_s":2|
+000004c0  65 2d 39 2c 22 66 61 6c  6c 5f 6c 69 6d 5f 73 22  |e-9,"fall_lim_s"|
+000004d0  3a 32 65 2d 39 2c 22 68  61 73 5f 74 69 6d 69 6e  |:2e-9,"has_timin|
+000004e0  67 22 3a 74 72 75 65 2c  22 65 6e 76 5f 74 69 6d  |g":true,"env_tim|
+000004f0  69 6e 67 22 3a 66 61 6c  73 65 2c 22 65 64 67 65  |ing":false,"edge|
+00000500  5f 73 68 61 70 65 22 3a  66 61 6c 73 65 2c 22 65  |_shape":false,"e|
+00000510  6e 76 5f 61 6c 69 61 73  65 64 22 3a 66 61 6c 73  |nv_aliased":fals|
+00000520  65 7d 2c 22 6d 65 61 73  5f 73 65 71 22 3a 33 31  |e},"meas_seq":31|
+00000530  2c 22 73 61 6d 70 6c 65  5f 73 22 3a 32 65 2d 39  |,"sample_s":2e-9|
+00000540  2c 22 77 69 6e 5f 63 6f  6c 73 22 3a 31 30 30 30  |,"win_cols":1000|
+00000550  7d bc bb b6 ae a4 97 89  7a 6c 5f 54 4b 46 44 46  |}.......zl_TKFDF|
+00000560  4b 53 5e 6c 79 89 97 a3  ae b6 bb bc ba b4 aa 9f  |KS^ly...........|
+00000570  92 84 75 66 5a 50 49 45  44 48 4e 57 63 71 80 8e  |..ufZPIEDHNWcq..|
+00000580  9c a8 b2 b8 bc bc b8 b1  a6 9a 8c 7d 6f 61 56 4c  |...........}oaVL|
+00000590  47 44 45 4a 52 5c 69 77  86 94 a1 ac b5 ba bc ba  |GDEJR\iw........|
+000005a0  b5 ad a2 94 87 78 69 5d  52 4a 45 44 46 4c 56 61  |.....xi]RJEDFLVa|
+000005b0  6e 7d 8b 9a a6 b0 b7 bb  bc b8 b2 a9 9d 8f 80 72  |n}.............r|
+000005c0  64 58 4e 48 44 45 48 4f  5a 66 74 83 91 9f aa b4  |dXNHDEHOZft.....|
+000005d0  b9 be be be be be be be  be be be 46 46 46 46 46  |...........FFFFF|
+000005e0  46 46 46 46 46 46 46 46  46 46 46 be be be be be  |FFFFFFFFFFF.....|
+000005f0  be be be be be be be be  be be be 46 46 46 46 46  |...........FFFFF|
+00000600  46 46 46 46 46 46 46 46  46 46 46 be be be be be  |FFFFFFFFFFF.....|
+00000610  be be be be be be be be  be be be 46 46 46 46 46  |...........FFFFF|
+00000620  46 46 46 46 46 46 46 46  46 46 46 be be be be be  |FFFFFFFFFFF.....|
+00000630  be be be be be be be be  be be be 46 46 46 46 46  |...........FFFFF|
+00000640  46 46 46 46 46 46 46 46  46 46 46 be be be be be  |FFFFFFFFFFF.....|
+00000650  be                                                |.|
 
 === GET /api/frame.bin?raw=1
 status 200

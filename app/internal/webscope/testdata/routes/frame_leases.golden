@@ -1,10 +1,10 @@
 === GET /api/frame.bin?lease=raw&cols=64
 status 200
 header Cache-Control: no-store
-header Content-Length: 1462
+header Content-Length: 1498
 header Content-Type: application/octet-stream
-body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
-00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
+body: 1498 bytes, sha256 a6ffa6aa2b55de6d612c235737dc722c899770b46982bc917315facf99551bac
+00000000  f5 00 00 00 52 05 00 00  7b 22 64 65 63 69 6d 61  |....R...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -79,23 +79,25 @@ body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f
 00000480  3a 32 2e 35 30 30 30 30  30 30 30 30 30 30 30 30  |:2.5000000000000|
 00000490  30 30 34 65 2d 37 2c 22  6e 65 67 5f 77 69 64 74  |004e-7,"neg_widt|
 000004a0  68 5f 73 22 3a 32 2e 35  30 30 30 30 30 30 30 30  |h_s":2.500000000|
-000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 68 61 73 5f  |0000004e-7,"has_|
-000004c0  74 69 6d 69 6e 67 22 3a  74 72 75 65 2c 22 65 6e  |timing":true,"en|
-000004d0  76 5f 74 69 6d 69 6e 67  22 3a 66 61 6c 73 65 2c  |v_timing":false,|
-000004e0  22 65 64 67 65 5f 73 68  61 70 65 22 3a 66 61 6c  |"edge_shape":fal|
-000004f0  73 65 2c 22 65 6e 76 5f  61 6c 69 61 73 65 64 22  |se,"env_aliased"|
-00000500  3a 66 61 6c 73 65 7d 2c  22 6d 65 61 73 5f 73 65  |:false},"meas_se|
-00000510  71 22 3a 33 31 2c 22 73  61 6d 70 6c 65 5f 73 22  |q":31,"sample_s"|
-00000520  3a 32 65 2d 39 2c 22 77  69 6e 5f 63 6f 6c 73 22  |:2e-9,"win_cols"|
-00000530  3a 31 30 30 30 7d 44 4a  5c 77 94 ac ba ba ad 94  |:1000}DJ\w......|
-00000540  78 5d 4a 44 4c 61 7d 9a  b0 bb b8 a9 8f 72 58 48  |x]JDLa}......rXH|
-00000550  45 4f 66 83 9f b4 bc b6  a4 89 6c 54 46 46 53 6c  |EOf.......lTFFSl|
-00000560  89 a3 b6 bc b4 9f 84 66  50 45 48 57 71 8e a8 b8  |.......fPEHWq...|
-00000570  bc b1 9a 7d 61 4c bb bb  bb bb bb 43 43 43 43 43  |...}aL.....CCCCC|
-00000580  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-00000590  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005a0  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005b0  43 43 43 bb bb bb                                 |CCC...|
+000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 72 69 73 65  |0000004e-7,"rise|
+000004c0  5f 6c 69 6d 5f 73 22 3a  32 65 2d 39 2c 22 66 61  |_lim_s":2e-9,"fa|
+000004d0  6c 6c 5f 6c 69 6d 5f 73  22 3a 32 65 2d 39 2c 22  |ll_lim_s":2e-9,"|
+000004e0  68 61 73 5f 74 69 6d 69  6e 67 22 3a 74 72 75 65  |has_timing":true|
+000004f0  2c 22 65 6e 76 5f 74 69  6d 69 6e 67 22 3a 66 61  |,"env_timing":fa|
+00000500  6c 73 65 2c 22 65 64 67  65 5f 73 68 61 70 65 22  |lse,"edge_shape"|
+00000510  3a 66 61 6c 73 65 2c 22  65 6e 76 5f 61 6c 69 61  |:false,"env_alia|
+00000520  73 65 64 22 3a 66 61 6c  73 65 7d 2c 22 6d 65 61  |sed":false},"mea|
+00000530  73 5f 73 65 71 22 3a 33  31 2c 22 73 61 6d 70 6c  |s_seq":31,"sampl|
+00000540  65 5f 73 22 3a 32 65 2d  39 2c 22 77 69 6e 5f 63  |e_s":2e-9,"win_c|
+00000550  6f 6c 73 22 3a 31 30 30  30 7d 44 4a 5c 77 94 ac  |ols":1000}DJ\w..|
+00000560  ba ba ad 94 78 5d 4a 44  4c 61 7d 9a b0 bb b8 a9  |....x]JDLa}.....|
+00000570  8f 72 58 48 45 4f 66 83  9f b4 bc b6 a4 89 6c 54  |.rXHEOf.......lT|
+00000580  46 46 53 6c 89 a3 b6 bc  b4 9f 84 66 50 45 48 57  |FFSl.......fPEHW|
+00000590  71 8e a8 b8 bc b1 9a 7d  61 4c bb bb bb bb bb 43  |q......}aL.....C|
+000005a0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005b0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005c0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005d0  43 43 43 43 43 43 43 bb  bb bb                    |CCCCCCC...|
 
 === GET /api/frame.bin?lease=raw&end=1
 status 204
@@ -104,10 +106,10 @@ body: 0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78
 === GET /api/frame.bin?lease=spectrum&cols=64
 status 200
 header Cache-Control: no-store
-header Content-Length: 1462
+header Content-Length: 1498
 header Content-Type: application/octet-stream
-body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
-00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
+body: 1498 bytes, sha256 a6ffa6aa2b55de6d612c235737dc722c899770b46982bc917315facf99551bac
+00000000  f5 00 00 00 52 05 00 00  7b 22 64 65 63 69 6d 61  |....R...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -182,23 +184,25 @@ body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f
 00000480  3a 32 2e 35 30 30 30 30  30 30 30 30 30 30 30 30  |:2.5000000000000|
 00000490  30 30 34 65 2d 37 2c 22  6e 65 67 5f 77 69 64 74  |004e-7,"neg_widt|
 000004a0  68 5f 73 22 3a 32 2e 35  30 30 30 30 30 30 30 30  |h_s":2.500000000|
-000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 68 61 73 5f  |0000004e-7,"has_|
-000004c0  74 69 6d 69 6e 67 22 3a  74 72 75 65 2c 22 65 6e  |timing":true,"en|
-000004d0  76 5f 74 69 6d 69 6e 67  22 3a 66 61 6c 73 65 2c  |v_timing":false,|
-000004e0  22 65 64 67 65 5f 73 68  61 70 65 22 3a 66 61 6c  |"edge_shape":fal|
-000004f0  73 65 2c 22 65 6e 76 5f  61 6c 69 61 73 65 64 22  |se,"env_aliased"|
-00000500  3a 66 61 6c 73 65 7d 2c  22 6d 65 61 73 5f 73 65  |:false},"meas_se|
-00000510  71 22 3a 33 31 2c 22 73  61 6d 70 6c 65 5f 73 22  |q":31,"sample_s"|
-00000520  3a 32 65 2d 39 2c 22 77  69 6e 5f 63 6f 6c 73 22  |:2e-9,"win_cols"|
-00000530  3a 31 30 30 30 7d 44 4a  5c 77 94 ac ba ba ad 94  |:1000}DJ\w......|
-00000540  78 5d 4a 44 4c 61 7d 9a  b0 bb b8 a9 8f 72 58 48  |x]JDLa}......rXH|
-00000550  45 4f 66 83 9f b4 bc b6  a4 89 6c 54 46 46 53 6c  |EOf.......lTFFSl|
-00000560  89 a3 b6 bc b4 9f 84 66  50 45 48 57 71 8e a8 b8  |.......fPEHWq...|
-00000570  bc b1 9a 7d 61 4c bb bb  bb bb bb 43 43 43 43 43  |...}aL.....CCCCC|
-00000580  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-00000590  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005a0  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005b0  43 43 43 bb bb bb                                 |CCC...|
+000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 72 69 73 65  |0000004e-7,"rise|
+000004c0  5f 6c 69 6d 5f 73 22 3a  32 65 2d 39 2c 22 66 61  |_lim_s":2e-9,"fa|
+000004d0  6c 6c 5f 6c 69 6d 5f 73  22 3a 32 65 2d 39 2c 22  |ll_lim_s":2e-9,"|
+000004e0  68 61 73 5f 74 69 6d 69  6e 67 22 3a 74 72 75 65  |has_timing":true|
+000004f0  2c 22 65 6e 76 5f 74 69  6d 69 6e 67 22 3a 66 61  |,"env_timing":fa|
+00000500  6c 73 65 2c 22 65 64 67  65 5f 73 68 61 70 65 22  |lse,"edge_shape"|
+00000510  3a 66 61 6c 73 65 2c 22  65 6e 76 5f 61 6c 69 61  |:false,"env_alia|
+00000520  73 65 64 22 3a 66 61 6c  73 65 7d 2c 22 6d 65 61  |sed":false},"mea|
+00000530  73 5f 73 65 71 22 3a 33  31 2c 22 73 61 6d 70 6c  |s_seq":31,"sampl|
+00000540  65 5f 73 22 3a 32 65 2d  39 2c 22 77 69 6e 5f 63  |e_s":2e-9,"win_c|
+00000550  6f 6c 73 22 3a 31 30 30  30 7d 44 4a 5c 77 94 ac  |ols":1000}DJ\w..|
+00000560  ba ba ad 94 78 5d 4a 44  4c 61 7d 9a b0 bb b8 a9  |....x]JDLa}.....|
+00000570  8f 72 58 48 45 4f 66 83  9f b4 bc b6 a4 89 6c 54  |.rXHEOf.......lT|
+00000580  46 46 53 6c 89 a3 b6 bc  b4 9f 84 66 50 45 48 57  |FFSl.......fPEHW|
+00000590  71 8e a8 b8 bc b1 9a 7d  61 4c bb bb bb bb bb 43  |q......}aL.....C|
+000005a0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005b0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005c0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005d0  43 43 43 43 43 43 43 bb  bb bb                    |CCCCCCC...|
 
 === GET /api/frame.bin?lease=spectrum&end=1
 status 204
@@ -215,10 +219,10 @@ body: 0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78
 === GET /api/frame.bin?view=0.1,0.2,1200&cols=64
 status 200
 header Cache-Control: no-store
-header Content-Length: 1462
+header Content-Length: 1498
 header Content-Type: application/octet-stream
-body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
-00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
+body: 1498 bytes, sha256 a6ffa6aa2b55de6d612c235737dc722c899770b46982bc917315facf99551bac
+00000000  f5 00 00 00 52 05 00 00  7b 22 64 65 63 69 6d 61  |....R...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -293,31 +297,33 @@ body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f
 00000480  3a 32 2e 35 30 30 30 30  30 30 30 30 30 30 30 30  |:2.5000000000000|
 00000490  30 30 34 65 2d 37 2c 22  6e 65 67 5f 77 69 64 74  |004e-7,"neg_widt|
 000004a0  68 5f 73 22 3a 32 2e 35  30 30 30 30 30 30 30 30  |h_s":2.500000000|
-000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 68 61 73 5f  |0000004e-7,"has_|
-000004c0  74 69 6d 69 6e 67 22 3a  74 72 75 65 2c 22 65 6e  |timing":true,"en|
-000004d0  76 5f 74 69 6d 69 6e 67  22 3a 66 61 6c 73 65 2c  |v_timing":false,|
-000004e0  22 65 64 67 65 5f 73 68  61 70 65 22 3a 66 61 6c  |"edge_shape":fal|
-000004f0  73 65 2c 22 65 6e 76 5f  61 6c 69 61 73 65 64 22  |se,"env_aliased"|
-00000500  3a 66 61 6c 73 65 7d 2c  22 6d 65 61 73 5f 73 65  |:false},"meas_se|
-00000510  71 22 3a 33 31 2c 22 73  61 6d 70 6c 65 5f 73 22  |q":31,"sample_s"|
-00000520  3a 32 65 2d 39 2c 22 77  69 6e 5f 63 6f 6c 73 22  |:2e-9,"win_cols"|
-00000530  3a 31 30 30 30 7d 44 4a  5c 77 94 ac ba ba ad 94  |:1000}DJ\w......|
-00000540  78 5d 4a 44 4c 61 7d 9a  b0 bb b8 a9 8f 72 58 48  |x]JDLa}......rXH|
-00000550  45 4f 66 83 9f b4 bc b6  a4 89 6c 54 46 46 53 6c  |EOf.......lTFFSl|
-00000560  89 a3 b6 bc b4 9f 84 66  50 45 48 57 71 8e a8 b8  |.......fPEHWq...|
-00000570  bc b1 9a 7d 61 4c bb bb  bb bb bb 43 43 43 43 43  |...}aL.....CCCCC|
-00000580  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-00000590  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005a0  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005b0  43 43 43 bb bb bb                                 |CCC...|
+000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 72 69 73 65  |0000004e-7,"rise|
+000004c0  5f 6c 69 6d 5f 73 22 3a  32 65 2d 39 2c 22 66 61  |_lim_s":2e-9,"fa|
+000004d0  6c 6c 5f 6c 69 6d 5f 73  22 3a 32 65 2d 39 2c 22  |ll_lim_s":2e-9,"|
+000004e0  68 61 73 5f 74 69 6d 69  6e 67 22 3a 74 72 75 65  |has_timing":true|
+000004f0  2c 22 65 6e 76 5f 74 69  6d 69 6e 67 22 3a 66 61  |,"env_timing":fa|
+00000500  6c 73 65 2c 22 65 64 67  65 5f 73 68 61 70 65 22  |lse,"edge_shape"|
+00000510  3a 66 61 6c 73 65 2c 22  65 6e 76 5f 61 6c 69 61  |:false,"env_alia|
+00000520  73 65 64 22 3a 66 61 6c  73 65 7d 2c 22 6d 65 61  |sed":false},"mea|
+00000530  73 5f 73 65 71 22 3a 33  31 2c 22 73 61 6d 70 6c  |s_seq":31,"sampl|
+00000540  65 5f 73 22 3a 32 65 2d  39 2c 22 77 69 6e 5f 63  |e_s":2e-9,"win_c|
+00000550  6f 6c 73 22 3a 31 30 30  30 7d 44 4a 5c 77 94 ac  |ols":1000}DJ\w..|
+00000560  ba ba ad 94 78 5d 4a 44  4c 61 7d 9a b0 bb b8 a9  |....x]JDLa}.....|
+00000570  8f 72 58 48 45 4f 66 83  9f b4 bc b6 a4 89 6c 54  |.rXHEOf.......lT|
+00000580  46 46 53 6c 89 a3 b6 bc  b4 9f 84 66 50 45 48 57  |FFSl.......fPEHW|
+00000590  71 8e a8 b8 bc b1 9a 7d  61 4c bb bb bb bb bb 43  |q......}aL.....C|
+000005a0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005b0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005c0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005d0  43 43 43 43 43 43 43 bb  bb bb                    |CCCCCCC...|
 
 === GET /api/frame.bin?view=off&cols=64
 status 200
 header Cache-Control: no-store
-header Content-Length: 1462
+header Content-Length: 1498
 header Content-Type: application/octet-stream
-body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
-00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
+body: 1498 bytes, sha256 a6ffa6aa2b55de6d612c235737dc722c899770b46982bc917315facf99551bac
+00000000  f5 00 00 00 52 05 00 00  7b 22 64 65 63 69 6d 61  |....R...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -392,21 +398,23 @@ body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f
 00000480  3a 32 2e 35 30 30 30 30  30 30 30 30 30 30 30 30  |:2.5000000000000|
 00000490  30 30 34 65 2d 37 2c 22  6e 65 67 5f 77 69 64 74  |004e-7,"neg_widt|
 000004a0  68 5f 73 22 3a 32 2e 35  30 30 30 30 30 30 30 30  |h_s":2.500000000|
-000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 68 61 73 5f  |0000004e-7,"has_|
-000004c0  74 69 6d 69 6e 67 22 3a  74 72 75 65 2c 22 65 6e  |timing":true,"en|
-000004d0  76 5f 74 69 6d 69 6e 67  22 3a 66 61 6c 73 65 2c  |v_timing":false,|
-000004e0  22 65 64 67 65 5f 73 68  61 70 65 22 3a 66 61 6c  |"edge_shape":fal|
-000004f0  73 65 2c 22 65 6e 76 5f  61 6c 69 61 73 65 64 22  |se,"env_aliased"|
-00000500  3a 66 61 6c 73 65 7d 2c  22 6d 65 61 73 5f 73 65  |:false},"meas_se|
-00000510  71 22 3a 33 31 2c 22 73  61 6d 70 6c 65 5f 73 22  |q":31,"sample_s"|
-00000520  3a 32 65 2d 39 2c 22 77  69 6e 5f 63 6f 6c 73 22  |:2e-9,"win_cols"|
-00000530  3a 31 30 30 30 7d 44 4a  5c 77 94 ac ba ba ad 94  |:1000}DJ\w......|
-00000540  78 5d 4a 44 4c 61 7d 9a  b0 bb b8 a9 8f 72 58 48  |x]JDLa}......rXH|
-00000550  45 4f 66 83 9f b4 bc b6  a4 89 6c 54 46 46 53 6c  |EOf.......lTFFSl|
-00000560  89 a3 b6 bc b4 9f 84 66  50 45 48 57 71 8e a8 b8  |.......fPEHWq...|
-00000570  bc b1 9a 7d 61 4c bb bb  bb bb bb 43 43 43 43 43  |...}aL.....CCCCC|
-00000580  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-00000590  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005a0  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005b0  43 43 43 bb bb bb                                 |CCC...|
+000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 72 69 73 65  |0000004e-7,"rise|
+000004c0  5f 6c 69 6d 5f 73 22 3a  32 65 2d 39 2c 22 66 61  |_lim_s":2e-9,"fa|
+000004d0  6c 6c 5f 6c 69 6d 5f 73  22 3a 32 65 2d 39 2c 22  |ll_lim_s":2e-9,"|
+000004e0  68 61 73 5f 74 69 6d 69  6e 67 22 3a 74 72 75 65  |has_timing":true|
+000004f0  2c 22 65 6e 76 5f 74 69  6d 69 6e 67 22 3a 66 61  |,"env_timing":fa|
+00000500  6c 73 65 2c 22 65 64 67  65 5f 73 68 61 70 65 22  |lse,"edge_shape"|
+00000510  3a 66 61 6c 73 65 2c 22  65 6e 76 5f 61 6c 69 61  |:false,"env_alia|
+00000520  73 65 64 22 3a 66 61 6c  73 65 7d 2c 22 6d 65 61  |sed":false},"mea|
+00000530  73 5f 73 65 71 22 3a 33  31 2c 22 73 61 6d 70 6c  |s_seq":31,"sampl|
+00000540  65 5f 73 22 3a 32 65 2d  39 2c 22 77 69 6e 5f 63  |e_s":2e-9,"win_c|
+00000550  6f 6c 73 22 3a 31 30 30  30 7d 44 4a 5c 77 94 ac  |ols":1000}DJ\w..|
+00000560  ba ba ad 94 78 5d 4a 44  4c 61 7d 9a b0 bb b8 a9  |....x]JDLa}.....|
+00000570  8f 72 58 48 45 4f 66 83  9f b4 bc b6 a4 89 6c 54  |.rXHEOf.......lT|
+00000580  46 46 53 6c 89 a3 b6 bc  b4 9f 84 66 50 45 48 57  |FFSl.......fPEHW|
+00000590  71 8e a8 b8 bc b1 9a 7d  61 4c bb bb bb bb bb 43  |q......}aL.....C|
+000005a0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005b0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005c0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005d0  43 43 43 43 43 43 43 bb  bb bb                    |CCCCCCC...|
 

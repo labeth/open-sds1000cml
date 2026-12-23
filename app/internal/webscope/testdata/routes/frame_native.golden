@@ -1,10 +1,10 @@
 === GET /api/frame.bin
 status 200
 header Cache-Control: no-store
-header Content-Length: 2935
+header Content-Length: 2971
 header Content-Type: application/octet-stream
-body: 2935 bytes, sha256 cfcf07c15575fec1fdaf4149cd2f0124fdd656b1cd4cd7d4e41c1c84e77e0caa
-00000000  f5 00 00 00 2f 05 00 00  7b 22 64 65 63 69 6d 61  |..../...{"decima|
+body: 2971 bytes, sha256 85357fb6c6f4d772f8abaeb002b319a869b21ff2611eb18b82c2602a6dc6faac
+00000000  f5 00 00 00 53 05 00 00  7b 22 64 65 63 69 6d 61  |....S...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -79,123 +79,125 @@ body: 2935 bytes, sha256 cfcf07c15575fec1fdaf4149cd2f0124fdd656b1cd4cd7d4e41c1c8
 00000480  22 3a 32 2e 35 30 30 30  30 30 30 30 30 30 30 30  |":2.500000000000|
 00000490  30 30 30 34 65 2d 37 2c  22 6e 65 67 5f 77 69 64  |0004e-7,"neg_wid|
 000004a0  74 68 5f 73 22 3a 32 2e  35 30 30 30 30 30 30 30  |th_s":2.50000000|
-000004b0  30 30 30 30 30 30 30 34  65 2d 37 2c 22 68 61 73  |00000004e-7,"has|
-000004c0  5f 74 69 6d 69 6e 67 22  3a 74 72 75 65 2c 22 65  |_timing":true,"e|
-000004d0  6e 76 5f 74 69 6d 69 6e  67 22 3a 66 61 6c 73 65  |nv_timing":false|
-000004e0  2c 22 65 64 67 65 5f 73  68 61 70 65 22 3a 66 61  |,"edge_shape":fa|
-000004f0  6c 73 65 2c 22 65 6e 76  5f 61 6c 69 61 73 65 64  |lse,"env_aliased|
-00000500  22 3a 66 61 6c 73 65 7d  2c 22 6d 65 61 73 5f 73  |":false},"meas_s|
-00000510  65 71 22 3a 33 31 2c 22  73 61 6d 70 6c 65 5f 73  |eq":31,"sample_s|
-00000520  22 3a 32 65 2d 39 2c 22  77 69 6e 5f 63 6f 6c 73  |":2e-9,"win_cols|
-00000530  22 3a 31 30 30 30 7d 44  44 44 44 44 45 45 45 46  |":1000}DDDDDEEEF|
-00000540  47 48 48 49 4b 4b 4c 4d  4f 51 52 53 55 57 58 5a  |GHHIKKLMOQRSUWXZ|
-00000550  5c 5e 60 62 64 66 68 6b  6d 6f 71 74 76 78 7a 7d  |\^`bdfhkmoqtvxz}|
-00000560  7f 82 84 87 89 8b 8d 90  92 94 96 99 9b 9d 9f a1  |................|
-00000570  a3 a5 a6 a8 aa ac ad ae  b0 b2 b3 b4 b5 b6 b7 b8  |................|
-00000580  b9 ba ba bb bb bc bc bc  bc bc bc bc bc bb bb ba  |................|
-00000590  ba b8 b8 b7 b6 b5 b4 b3  b2 b0 ae ad ab a9 a8 a6  |................|
-000005a0  a4 a2 a0 9f 9c 9a 98 96  94 92 8f 8d 8a 88 86 84  |................|
-000005b0  81 7f 7c 7a 78 76 73 71  6e 6c 6a 68 66 64 61 60  |..|zxvsqnljhfda`|
-000005c0  5e 5c 5a 58 57 55 53 52  50 4e 4d 4c 4b 4a 49 48  |^\ZXWUSRPNMLKJIH|
-000005d0  48 46 46 45 45 44 44 44  44 44 44 44 45 45 45 46  |HFFEEDDDDDDDEEEF|
-000005e0  47 48 48 49 4b 4b 4c 4d  4f 51 52 53 55 57 58 5a  |GHHIKKLMOQRSUWXZ|
-000005f0  5c 5e 60 62 64 66 68 6b  6d 6f 71 74 76 78 7a 7d  |\^`bdfhkmoqtvxz}|
-00000600  7f 82 84 87 89 8b 8d 90  92 94 96 99 9b 9d 9f a1  |................|
-00000610  a3 a5 a6 a8 aa ac ad ae  b0 b2 b3 b4 b5 b6 b7 b8  |................|
-00000620  b9 ba ba bb bb bc bc bc  bc bc bc bc bc bb bb ba  |................|
-00000630  ba b8 b8 b7 b6 b5 b4 b3  b2 b0 ae ad ab a9 a8 a6  |................|
-00000640  a4 a2 a0 9f 9c 9a 98 96  94 92 8f 8d 8a 88 86 84  |................|
-00000650  81 7f 7c 7a 78 76 73 71  6e 6c 6a 68 66 64 61 60  |..|zxvsqnljhfda`|
-00000660  5e 5c 5a 58 57 55 53 52  50 4e 4d 4c 4b 4a 49 48  |^\ZXWUSRPNMLKJIH|
-00000670  48 46 46 45 45 44 44 44  44 44 44 44 45 45 45 46  |HFFEEDDDDDDDEEEF|
-00000680  47 48 48 49 4b 4b 4c 4d  4f 51 52 53 55 57 58 5a  |GHHIKKLMOQRSUWXZ|
-00000690  5c 5e 60 62 64 66 68 6b  6d 6f 71 74 76 78 7a 7d  |\^`bdfhkmoqtvxz}|
-000006a0  7f 82 84 87 89 8b 8d 90  92 94 96 99 9b 9d 9f a1  |................|
-000006b0  a3 a5 a6 a8 aa ac ad ae  b0 b2 b3 b4 b5 b6 b7 b8  |................|
-000006c0  b9 ba ba bb bb bc bc bc  bc bc bc bc bc bb bb ba  |................|
-000006d0  ba b8 b8 b7 b6 b5 b4 b3  b2 b0 ae ad ab a9 a8 a6  |................|
-000006e0  a4 a2 a0 9f 9c 9a 98 96  94 92 8f 8d 8a 88 86 84  |................|
-000006f0  81 7f 7c 7a 78 76 73 71  6e 6c 6a 68 66 64 61 60  |..|zxvsqnljhfda`|
-00000700  5e 5c 5a 58 57 55 53 52  50 4e 4d 4c 4b 4a 49 48  |^\ZXWUSRPNMLKJIH|
-00000710  48 46 46 45 45 44 44 44  44 44 44 44 45 45 45 46  |HFFEEDDDDDDDEEEF|
-00000720  47 48 48 49 4b 4b 4c 4d  4f 51 52 53 55 57 58 5a  |GHHIKKLMOQRSUWXZ|
-00000730  5c 5e 60 62 64 66 68 6b  6d 6f 71 74 76 78 7a 7d  |\^`bdfhkmoqtvxz}|
-00000740  7f 82 84 87 89 8b 8d 90  92 94 96 99 9b 9d 9f a1  |................|
-00000750  a3 a5 a6 a8 aa ac ad ae  b0 b2 b3 b4 b5 b6 b7 b8  |................|
-00000760  b9 ba ba bb bb bc bc bc  bc bc bc bc bc bb bb ba  |................|
-00000770  ba b8 b8 b7 b6 b5 b4 b3  b2 b0 ae ad ab a9 a8 a6  |................|
-00000780  a4 a2 a0 9f 9c 9a 98 96  94 92 8f 8d 8a 88 86 84  |................|
-00000790  81 7f 7c 7a 78 76 73 71  6e 6c 6a 68 66 64 61 60  |..|zxvsqnljhfda`|
-000007a0  5e 5c 5a 58 57 55 53 52  50 4e 4d 4c 4b 4a 49 48  |^\ZXWUSRPNMLKJIH|
-000007b0  48 46 46 45 45 44 44 44  44 44 44 44 45 45 45 46  |HFFEEDDDDDDDEEEF|
-000007c0  47 48 48 49 4b 4b 4c 4d  4f 51 52 53 55 57 58 5a  |GHHIKKLMOQRSUWXZ|
-000007d0  5c 5e 60 62 64 66 68 6b  6d 6f 71 74 76 78 7a 7d  |\^`bdfhkmoqtvxz}|
-000007e0  7f 82 84 87 89 8b 8d 90  92 94 96 99 9b 9d 9f a1  |................|
-000007f0  a3 a5 a6 a8 aa ac ad ae  b0 b2 b3 b4 b5 b6 b7 b8  |................|
-00000800  b9 ba ba bb bb bc bc bc  bc bc bc bc bc bb bb ba  |................|
-00000810  ba b8 b8 b7 b6 b5 b4 b3  b2 b0 ae ad ab a9 a8 a6  |................|
-00000820  a4 a2 a0 9f 9c 9a 98 96  94 92 8f 8d 8a 88 86 84  |................|
-00000830  81 7f 7c 7a 78 76 73 71  6e 6c 6a 68 66 64 61 60  |..|zxvsqnljhfda`|
-00000840  5e 5c 5a 58 57 55 53 52  50 4e 4d 4c 4b 4a 49 48  |^\ZXWUSRPNMLKJIH|
-00000850  48 46 46 45 45 44 44 bb  bb bb bb bb bb bb bb bb  |HFFEEDD.........|
-00000860  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000870  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000004b0  30 30 30 30 30 30 30 34  65 2d 37 2c 22 72 69 73  |00000004e-7,"ris|
+000004c0  65 5f 6c 69 6d 5f 73 22  3a 32 65 2d 39 2c 22 66  |e_lim_s":2e-9,"f|
+000004d0  61 6c 6c 5f 6c 69 6d 5f  73 22 3a 32 65 2d 39 2c  |all_lim_s":2e-9,|
+000004e0  22 68 61 73 5f 74 69 6d  69 6e 67 22 3a 74 72 75  |"has_timing":tru|
+000004f0  65 2c 22 65 6e 76 5f 74  69 6d 69 6e 67 22 3a 66  |e,"env_timing":f|
+00000500  61 6c 73 65 2c 22 65 64  67 65 5f 73 68 61 70 65  |alse,"edge_shape|
+00000510  22 3a 66 61 6c 73 65 2c  22 65 6e 76 5f 61 6c 69  |":false,"env_ali|
+00000520  61 73 65 64 22 3a 66 61  6c 73 65 7d 2c 22 6d 65  |ased":false},"me|
+00000530  61 73 5f 73 65 71 22 3a  33 31 2c 22 73 61 6d 70  |as_seq":31,"samp|
+00000540  6c 65 5f 73 22 3a 32 65  2d 39 2c 22 77 69 6e 5f  |le_s":2e-9,"win_|
+00000550  63 6f 6c 73 22 3a 31 30  30 30 7d 44 44 44 44 44  |cols":1000}DDDDD|
+00000560  45 45 45 46 47 48 48 49  4b 4b 4c 4d 4f 51 52 53  |EEEFGHHIKKLMOQRS|
+00000570  55 57 58 5a 5c 5e 60 62  64 66 68 6b 6d 6f 71 74  |UWXZ\^`bdfhkmoqt|
+00000580  76 78 7a 7d 7f 82 84 87  89 8b 8d 90 92 94 96 99  |vxz}............|
+00000590  9b 9d 9f a1 a3 a5 a6 a8  aa ac ad ae b0 b2 b3 b4  |................|
+000005a0  b5 b6 b7 b8 b9 ba ba bb  bb bc bc bc bc bc bc bc  |................|
+000005b0  bc bb bb ba ba b8 b8 b7  b6 b5 b4 b3 b2 b0 ae ad  |................|
+000005c0  ab a9 a8 a6 a4 a2 a0 9f  9c 9a 98 96 94 92 8f 8d  |................|
+000005d0  8a 88 86 84 81 7f 7c 7a  78 76 73 71 6e 6c 6a 68  |......|zxvsqnljh|
+000005e0  66 64 61 60 5e 5c 5a 58  57 55 53 52 50 4e 4d 4c  |fda`^\ZXWUSRPNML|
+000005f0  4b 4a 49 48 48 46 46 45  45 44 44 44 44 44 44 44  |KJIHHFFEEDDDDDDD|
+00000600  45 45 45 46 47 48 48 49  4b 4b 4c 4d 4f 51 52 53  |EEEFGHHIKKLMOQRS|
+00000610  55 57 58 5a 5c 5e 60 62  64 66 68 6b 6d 6f 71 74  |UWXZ\^`bdfhkmoqt|
+00000620  76 78 7a 7d 7f 82 84 87  89 8b 8d 90 92 94 96 99  |vxz}............|
+00000630  9b 9d 9f a1 a3 a5 a6 a8  aa ac ad ae b0 b2 b3 b4  |................|
+00000640  b5 b6 b7 b8 b9 ba ba bb  bb bc bc bc bc bc bc bc  |................|
+00000650  bc bb bb ba ba b8 b8 b7  b6 b5 b4 b3 b2 b0 ae ad  |................|
+00000660  ab a9 a8 a6 a4 a2 a0 9f  9c 9a 98 96 94 92 8f 8d  |................|
+00000670  8a 88 86 84 81 7f 7c 7a  78 76 73 71 6e 6c 6a 68  |......|zxvsqnljh|
+00000680  66 64 61 60 5e 5c 5a 58  57 55 53 52 50 4e 4d 4c  |fda`^\ZXWUSRPNML|
+00000690  4b 4a 49 48 48 46 46 45  45 44 44 44 44 44 44 44  |KJIHHFFEEDDDDDDD|
+000006a0  45 45 45 46 47 48 48 49  4b 4b 4c 4d 4f 51 52 53  |EEEFGHHIKKLMOQRS|
+000006b0  55 57 58 5a 5c 5e 60 62  64 66 68 6b 6d 6f 71 74  |UWXZ\^`bdfhkmoqt|
+000006c0  76 78 7a 7d 7f 82 84 87  89 8b 8d 90 92 94 96 99  |vxz}............|
+000006d0  9b 9d 9f a1 a3 a5 a6 a8  aa ac ad ae b0 b2 b3 b4  |................|
+000006e0  b5 b6 b7 b8 b9 ba ba bb  bb bc bc bc bc bc bc bc  |................|
+000006f0  bc bb bb ba ba b8 b8 b7  b6 b5 b4 b3 b2 b0 ae ad  |................|
+00000700  ab a9 a8 a6 a4 a2 a0 9f  9c 9a 98 96 94 92 8f 8d  |................|
+00000710  8a 88 86 84 81 7f 7c 7a  78 76 73 71 6e 6c 6a 68  |......|zxvsqnljh|
+00000720  66 64 61 60 5e 5c 5a 58  57 55 53 52 50 4e 4d 4c  |fda`^\ZXWUSRPNML|
+00000730  4b 4a 49 48 48 46 46 45  45 44 44 44 44 44 44 44  |KJIHHFFEEDDDDDDD|
+00000740  45 45 45 46 47 48 48 49  4b 4b 4c 4d 4f 51 52 53  |EEEFGHHIKKLMOQRS|
+00000750  55 57 58 5a 5c 5e 60 62  64 66 68 6b 6d 6f 71 74  |UWXZ\^`bdfhkmoqt|
+00000760  76 78 7a 7d 7f 82 84 87  89 8b 8d 90 92 94 96 99  |vxz}............|
+00000770  9b 9d 9f a1 a3 a5 a6 a8  aa ac ad ae b0 b2 b3 b4  |................|
+00000780  b5 b6 b7 b8 b9 ba ba bb  bb bc bc bc bc bc bc bc  |................|
+00000790  bc bb bb ba ba b8 b8 b7  b6 b5 b4 b3 b2 b0 ae ad  |................|
+000007a0  ab a9 a8 a6 a4 a2 a0 9f  9c 9a 98 96 94 92 8f 8d  |................|
+000007b0  8a 88 86 84 81 7f 7c 7a  78 76 73 71 6e 6c 6a 68  |......|zxvsqnljh|
+000007c0  66 64 61 60 5e 5c 5a 58  57 55 53 52 50 4e 4d 4c  |fda`^\ZXWUSRPNML|
+000007d0  4b 4a 49 48 48 46 46 45  45 44 44 44 44 44 44 44  |KJIHHFFEEDDDDDDD|
+000007e0  45 45 45 46 47 48 48 49  4b 4b 4c 4d 4f 51 52 53  |EEEFGHHIKKLMOQRS|
+000007f0  55 57 58 5a 5c 5e 60 62  64 66 68 6b 6d 6f 71 74  |UWXZ\^`bdfhkmoqt|
+00000800  76 78 7a 7d 7f 82 84 87  89 8b 8d 90 92 94 96 99  |vxz}............|
+00000810  9b 9d 9f a1 a3 a5 a6 a8  aa ac ad ae b0 b2 b3 b4  |................|
+00000820  b5 b6 b7 b8 b9 ba ba bb  bb bc bc bc bc bc bc bc  |................|
+00000830  bc bb bb ba ba b8 b8 b7  b6 b5 b4 b3 b2 b0 ae ad  |................|
+00000840  ab a9 a8 a6 a4 a2 a0 9f  9c 9a 98 96 94 92 8f 8d  |................|
+00000850  8a 88 86 84 81 7f 7c 7a  78 76 73 71 6e 6c 6a 68  |......|zxvsqnljh|
+00000860  66 64 61 60 5e 5c 5a 58  57 55 53 52 50 4e 4d 4c  |fda`^\ZXWUSRPNML|
+00000870  4b 4a 49 48 48 46 46 45  45 44 44 bb bb bb bb bb  |KJIHHFFEEDD.....|
 00000880  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000890  bb bb bb bb 7f 43 43 43  43 43 43 43 43 43 43 43  |.....CCCCCCCCCCC|
-000008a0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-000008b0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000890  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000008a0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000008b0  bb bb bb bb bb bb bb bb  7f 43 43 43 43 43 43 43  |.........CCCCCCC|
 000008c0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 000008d0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 000008e0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-000008f0  43 43 43 43 43 43 43 43  7f bb bb bb bb bb bb bb  |CCCCCCCC........|
-00000900  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000910  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000008f0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000900  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000910  43 43 43 43 43 43 43 43  43 43 43 43 7f bb bb bb  |CCCCCCCCCCCC....|
 00000920  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000930  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000940  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000950  bb bb bb bb bb bb bb bb  bb bb bb bb 7f 43 43 43  |.............CCC|
-00000960  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000970  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000980  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000950  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000960  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000970  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000980  7f 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |.CCCCCCCCCCCCCCC|
 00000990  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 000009a0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 000009b0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-000009c0  7f bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-000009d0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-000009e0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000009c0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+000009d0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+000009e0  43 43 43 43 7f bb bb bb  bb bb bb bb bb bb bb bb  |CCCC............|
 000009f0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000a00  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000a10  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000a20  bb bb bb bb 7f 43 43 43  43 43 43 43 43 43 43 43  |.....CCCCCCCCCCC|
-00000a30  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000a40  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000a20  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000a30  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000a40  bb bb bb bb bb bb bb bb  7f 43 43 43 43 43 43 43  |.........CCCCCCC|
 00000a50  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000a60  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000a70  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000a80  43 43 43 43 43 43 43 43  7f bb bb bb bb bb bb bb  |CCCCCCCC........|
-00000a90  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000aa0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000a80  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000a90  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000aa0  43 43 43 43 43 43 43 43  43 43 43 43 7f bb bb bb  |CCCCCCCCCCCC....|
 00000ab0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000ac0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000ad0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000ae0  bb bb bb bb bb bb bb bb  bb bb bb bb 7f 43 43 43  |.............CCC|
-00000af0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000b00  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000b10  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000ae0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000af0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000b00  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000b10  7f 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |.CCCCCCCCCCCCCCC|
 00000b20  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000b30  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000b40  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000b50  7f bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000b60  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000b70  bb bb bb bb bb bb bb                              |.......|
+00000b50  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000b60  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000b70  43 43 43 43 7f bb bb bb  bb bb bb bb bb bb bb bb  |CCCC............|
+00000b80  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000b90  bb bb bb bb bb bb bb bb  bb bb bb                 |...........|
 
 === GET /api/frame.bin?cols=10
 status 200
 header Cache-Control: no-store
-header Content-Length: 1462
+header Content-Length: 1498
 header Content-Type: application/octet-stream
-body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f27a91899c
-00000000  f5 00 00 00 2e 05 00 00  7b 22 64 65 63 69 6d 61  |........{"decima|
+body: 1498 bytes, sha256 a6ffa6aa2b55de6d612c235737dc722c899770b46982bc917315facf99551bac
+00000000  f5 00 00 00 52 05 00 00  7b 22 64 65 63 69 6d 61  |....R...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -270,30 +272,32 @@ body: 1462 bytes, sha256 8c4fc7fe70cc9355a9ed9442f9d97b87556c1090942d97b1eabdb4f
 00000480  3a 32 2e 35 30 30 30 30  30 30 30 30 30 30 30 30  |:2.5000000000000|
 00000490  30 30 34 65 2d 37 2c 22  6e 65 67 5f 77 69 64 74  |004e-7,"neg_widt|
 000004a0  68 5f 73 22 3a 32 2e 35  30 30 30 30 30 30 30 30  |h_s":2.500000000|
-000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 68 61 73 5f  |0000004e-7,"has_|
-000004c0  74 69 6d 69 6e 67 22 3a  74 72 75 65 2c 22 65 6e  |timing":true,"en|
-000004d0  76 5f 74 69 6d 69 6e 67  22 3a 66 61 6c 73 65 2c  |v_timing":false,|
-000004e0  22 65 64 67 65 5f 73 68  61 70 65 22 3a 66 61 6c  |"edge_shape":fal|
-000004f0  73 65 2c 22 65 6e 76 5f  61 6c 69 61 73 65 64 22  |se,"env_aliased"|
-00000500  3a 66 61 6c 73 65 7d 2c  22 6d 65 61 73 5f 73 65  |:false},"meas_se|
-00000510  71 22 3a 33 31 2c 22 73  61 6d 70 6c 65 5f 73 22  |q":31,"sample_s"|
-00000520  3a 32 65 2d 39 2c 22 77  69 6e 5f 63 6f 6c 73 22  |:2e-9,"win_cols"|
-00000530  3a 31 30 30 30 7d 44 4a  5c 77 94 ac ba ba ad 94  |:1000}DJ\w......|
-00000540  78 5d 4a 44 4c 61 7d 9a  b0 bb b8 a9 8f 72 58 48  |x]JDLa}......rXH|
-00000550  45 4f 66 83 9f b4 bc b6  a4 89 6c 54 46 46 53 6c  |EOf.......lTFFSl|
-00000560  89 a3 b6 bc b4 9f 84 66  50 45 48 57 71 8e a8 b8  |.......fPEHWq...|
-00000570  bc b1 9a 7d 61 4c bb bb  bb bb bb 43 43 43 43 43  |...}aL.....CCCCC|
-00000580  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-00000590  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005a0  43 43 43 bb bb bb bb bb  bb bb bb 43 43 43 43 43  |CCC........CCCCC|
-000005b0  43 43 43 bb bb bb                                 |CCC...|
+000004b0  30 30 30 30 30 30 34 65  2d 37 2c 22 72 69 73 65  |0000004e-7,"rise|
+000004c0  5f 6c 69 6d 5f 73 22 3a  32 65 2d 39 2c 22 66 61  |_lim_s":2e-9,"fa|
+000004d0  6c 6c 5f 6c 69 6d 5f 73  22 3a 32 65 2d 39 2c 22  |ll_lim_s":2e-9,"|
+000004e0  68 61 73 5f 74 69 6d 69  6e 67 22 3a 74 72 75 65  |has_timing":true|
+000004f0  2c 22 65 6e 76 5f 74 69  6d 69 6e 67 22 3a 66 61  |,"env_timing":fa|
+00000500  6c 73 65 2c 22 65 64 67  65 5f 73 68 61 70 65 22  |lse,"edge_shape"|
+00000510  3a 66 61 6c 73 65 2c 22  65 6e 76 5f 61 6c 69 61  |:false,"env_alia|
+00000520  73 65 64 22 3a 66 61 6c  73 65 7d 2c 22 6d 65 61  |sed":false},"mea|
+00000530  73 5f 73 65 71 22 3a 33  31 2c 22 73 61 6d 70 6c  |s_seq":31,"sampl|
+00000540  65 5f 73 22 3a 32 65 2d  39 2c 22 77 69 6e 5f 63  |e_s":2e-9,"win_c|
+00000550  6f 6c 73 22 3a 31 30 30  30 7d 44 4a 5c 77 94 ac  |ols":1000}DJ\w..|
+00000560  ba ba ad 94 78 5d 4a 44  4c 61 7d 9a b0 bb b8 a9  |....x]JDLa}.....|
+00000570  8f 72 58 48 45 4f 66 83  9f b4 bc b6 a4 89 6c 54  |.rXHEOf.......lT|
+00000580  46 46 53 6c 89 a3 b6 bc  b4 9f 84 66 50 45 48 57  |FFSl.......fPEHW|
+00000590  71 8e a8 b8 bc b1 9a 7d  61 4c bb bb bb bb bb 43  |q......}aL.....C|
+000005a0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005b0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005c0  43 43 43 43 43 43 43 bb  bb bb bb bb bb bb bb 43  |CCCCCCC........C|
+000005d0  43 43 43 43 43 43 43 bb  bb bb                    |CCCCCCC...|
 
 === GET /api/frame.bin?cols=99999&since=3&waitms=5
 status 200
 header Cache-Control: no-store
-header Content-Length: 9528
+header Content-Length: 9564
 header Content-Type: application/octet-stream
-body: 9528 bytes, sha256 efae9a01f4496bf3fdd49529de3455bd36fa7166f9591a89ac8b3faf35c98576
+body: 9564 bytes, sha256 a2e8452cef62b7e46b1c8ff9064f89f58a31f0e166d9b229dd65a026ce926709
 
 === GET /api/frame.bin?since=31
 status 200
@@ -320,10 +324,10 @@ body: 237 bytes, sha256 3b9b46f8f12bf1fc254b4a73b9df70827a268ea7662c89af95733f00
 === GET /api/frame.bin?full=1&cols=640
 status 200
 header Cache-Control: no-store
-header Content-Length: 2615
+header Content-Length: 2651
 header Content-Type: application/octet-stream
-body: 2615 bytes, sha256 a338cd083f39faceb25cc910ea6cbc70210f1667972d4653a2dcd316da0ca29d
-00000000  f5 00 00 00 2f 05 00 00  7b 22 64 65 63 69 6d 61  |..../...{"decima|
+body: 2651 bytes, sha256 b560dafc290683a6b6d083dd4eaffd05e5e56b5ef4a6949d0d7a46ed5268c99d
+00000000  f5 00 00 00 53 05 00 00  7b 22 64 65 63 69 6d 61  |....S...{"decima|
 00000010  74 69 6f 6e 22 3a 31 2c  22 74 72 69 67 67 65 72  |tion":1,"trigger|
 00000020  5f 6b 69 6e 64 22 3a 22  68 61 72 64 77 61 72 65  |_kind":"hardware|
 00000030  2d 65 64 67 65 22 2c 22  73 65 71 22 3a 33 31 2c  |-edge","seq":31,|
@@ -398,93 +402,95 @@ body: 2615 bytes, sha256 a338cd083f39faceb25cc910ea6cbc70210f1667972d4653a2dcd31
 00000480  22 3a 32 2e 35 30 30 30  30 30 30 30 30 30 30 30  |":2.500000000000|
 00000490  30 30 30 34 65 2d 37 2c  22 6e 65 67 5f 77 69 64  |0004e-7,"neg_wid|
 000004a0  74 68 5f 73 22 3a 32 2e  35 30 30 30 30 30 30 30  |th_s":2.50000000|
-000004b0  30 30 30 30 30 30 30 34  65 2d 37 2c 22 68 61 73  |00000004e-7,"has|
-000004c0  5f 74 69 6d 69 6e 67 22  3a 74 72 75 65 2c 22 65  |_timing":true,"e|
-000004d0  6e 76 5f 74 69 6d 69 6e  67 22 3a 66 61 6c 73 65  |nv_timing":false|
-000004e0  2c 22 65 64 67 65 5f 73  68 61 70 65 22 3a 66 61  |,"edge_shape":fa|
-000004f0  6c 73 65 2c 22 65 6e 76  5f 61 6c 69 61 73 65 64  |lse,"env_aliased|
-00000500  22 3a 66 61 6c 73 65 7d  2c 22 6d 65 61 73 5f 73  |":false},"meas_s|
-00000510  65 71 22 3a 33 31 2c 22  73 61 6d 70 6c 65 5f 73  |eq":31,"sample_s|
-00000520  22 3a 32 65 2d 39 2c 22  77 69 6e 5f 63 6f 6c 73  |":2e-9,"win_cols|
-00000530  22 3a 31 30 30 30 7d 44  44 44 44 45 45 46 46 48  |":1000}DDDDEEFFH|
-00000540  48 4a 4b 4c 4e 4f 52 53  56 57 5a 5c 5e 61 63 66  |HJKLNORSVWZ\^acf|
-00000550  69 6c 6e 71 74 77 79 7d  80 83 86 89 8b 8e 91 94  |ilnqtwy}........|
-00000560  97 9a 9c 9f a1 a3 a6 a8  aa ac ae b0 b2 b4 b5 b6  |................|
-00000570  b7 b8 b9 ba bb bb bc bc  bc bc bc bc bb ba ba b8  |................|
-00000580  b8 b6 b5 b4 b2 b1 ae ad  aa a9 a6 a4 a2 9f 9d 9a  |................|
-00000590  97 94 92 8f 8c 89 87 84  80 7d 7a 78 75 72 6f 6c  |.........}zxurol|
-000005a0  69 66 64 61 5f 5d 5a 58  56 54 52 50 4e 4c 4b 4a  |ifda_]ZXVTRPNLKJ|
-000005b0  49 48 47 46 45 45 44 44  44 44 44 45 45 46 46 48  |IHGFEEDDDDDEEFFH|
-000005c0  48 4a 4b 4c 4e 4f 52 53  56 57 5a 5c 5e 61 63 66  |HJKLNORSVWZ\^acf|
-000005d0  69 6c 6e 71 74 77 79 7d  80 83 86 89 8b 8e 91 94  |ilnqtwy}........|
-000005e0  97 9a 9c 9f a1 a3 a6 a8  aa ac ae b0 b2 b4 b5 b6  |................|
-000005f0  b7 b8 b9 ba bb bb bc bc  bc bc bc bc bb ba ba b8  |................|
-00000600  b8 b6 b5 b4 b2 b1 ae ad  aa a9 a6 a4 a2 9f 9d 9a  |................|
-00000610  97 94 92 8f 8c 89 87 84  80 7d 7a 78 75 72 6f 6c  |.........}zxurol|
-00000620  69 66 64 61 5f 5d 5a 58  56 54 52 50 4e 4c 4b 4a  |ifda_]ZXVTRPNLKJ|
-00000630  49 48 47 46 45 45 44 44  44 44 44 45 45 46 46 48  |IHGFEEDDDDDEEFFH|
-00000640  48 4a 4b 4c 4e 4f 52 53  56 57 5a 5c 5e 61 63 66  |HJKLNORSVWZ\^acf|
-00000650  69 6c 6e 71 74 77 79 7d  80 83 86 89 8b 8e 91 94  |ilnqtwy}........|
-00000660  97 9a 9c 9f a1 a3 a6 a8  aa ac ae b0 b2 b4 b5 b6  |................|
-00000670  b7 b8 b9 ba bb bb bc bc  bc bc bc bc bb ba ba b8  |................|
-00000680  b8 b6 b5 b4 b2 b1 ae ad  aa a9 a6 a4 a2 9f 9d 9a  |................|
-00000690  97 94 92 8f 8c 89 87 84  80 7d 7a 78 75 72 6f 6c  |.........}zxurol|
-000006a0  69 66 64 61 5f 5d 5a 58  56 54 52 50 4e 4c 4b 4a  |ifda_]ZXVTRPNLKJ|
-000006b0  49 48 47 46 45 45 44 44  44 44 44 45 45 46 46 48  |IHGFEEDDDDDEEFFH|
-000006c0  48 4a 4b 4c 4e 4f 52 53  56 57 5a 5c 5e 61 63 66  |HJKLNORSVWZ\^acf|
-000006d0  69 6c 6e 71 74 77 79 7d  80 83 86 89 8b 8e 91 94  |ilnqtwy}........|
-000006e0  97 9a 9c 9f a1 a3 a6 a8  aa ac ae b0 b2 b4 b5 b6  |................|
-000006f0  b7 b8 b9 ba bb bb bc bc  bc bc bc bc bb ba ba b8  |................|
-00000700  b8 b6 b5 b4 b2 b1 ae ad  aa a9 a6 a4 a2 9f 9d 9a  |................|
-00000710  97 94 92 8f 8c 89 87 84  80 7d 7a 78 75 72 6f 6c  |.........}zxurol|
-00000720  69 66 64 61 5f 5d 5a 58  56 54 52 50 4e 4c 4b 4a  |ifda_]ZXVTRPNLKJ|
-00000730  49 48 47 46 45 45 44 44  44 44 44 45 45 46 46 48  |IHGFEEDDDDDEEFFH|
-00000740  48 4a 4b 4c 4e 4f 52 53  56 57 5a 5c 5e 61 63 66  |HJKLNORSVWZ\^acf|
-00000750  69 6c 6e 71 74 77 79 7d  80 83 86 89 8b 8e 91 94  |ilnqtwy}........|
-00000760  97 9a 9c 9f a1 a3 a6 a8  aa ac ae b0 b2 b4 b5 b6  |................|
-00000770  b7 b8 b9 ba bb bb bc bc  bc bc bc bc bb ba ba b8  |................|
-00000780  b8 b6 b5 b4 b2 b1 ae ad  aa a9 a6 a4 a2 9f 9d 9a  |................|
-00000790  97 94 92 8f 8c 89 87 84  80 7d 7a 78 75 72 6f 6c  |.........}zxurol|
-000007a0  69 66 64 61 5f 5d 5a 58  56 54 52 50 4e 4c 4b 4a  |ifda_]ZXVTRPNLKJ|
-000007b0  49 48 47 46 45 45 44 bb  bb bb bb bb bb bb bb bb  |IHGFEED.........|
-000007c0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-000007d0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-000007e0  bb bb bb bb bb bb bb bb  5a 43 43 43 43 43 43 43  |........ZCCCCCCC|
-000007f0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000800  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+000004b0  30 30 30 30 30 30 30 34  65 2d 37 2c 22 72 69 73  |00000004e-7,"ris|
+000004c0  65 5f 6c 69 6d 5f 73 22  3a 32 65 2d 39 2c 22 66  |e_lim_s":2e-9,"f|
+000004d0  61 6c 6c 5f 6c 69 6d 5f  73 22 3a 32 65 2d 39 2c  |all_lim_s":2e-9,|
+000004e0  22 68 61 73 5f 74 69 6d  69 6e 67 22 3a 74 72 75  |"has_timing":tru|
+000004f0  65 2c 22 65 6e 76 5f 74  69 6d 69 6e 67 22 3a 66  |e,"env_timing":f|
+00000500  61 6c 73 65 2c 22 65 64  67 65 5f 73 68 61 70 65  |alse,"edge_shape|
+00000510  22 3a 66 61 6c 73 65 2c  22 65 6e 76 5f 61 6c 69  |":false,"env_ali|
+00000520  61 73 65 64 22 3a 66 61  6c 73 65 7d 2c 22 6d 65  |ased":false},"me|
+00000530  61 73 5f 73 65 71 22 3a  33 31 2c 22 73 61 6d 70  |as_seq":31,"samp|
+00000540  6c 65 5f 73 22 3a 32 65  2d 39 2c 22 77 69 6e 5f  |le_s":2e-9,"win_|
+00000550  63 6f 6c 73 22 3a 31 30  30 30 7d 44 44 44 44 45  |cols":1000}DDDDE|
+00000560  45 46 46 48 48 4a 4b 4c  4e 4f 52 53 56 57 5a 5c  |EFFHHJKLNORSVWZ\|
+00000570  5e 61 63 66 69 6c 6e 71  74 77 79 7d 80 83 86 89  |^acfilnqtwy}....|
+00000580  8b 8e 91 94 97 9a 9c 9f  a1 a3 a6 a8 aa ac ae b0  |................|
+00000590  b2 b4 b5 b6 b7 b8 b9 ba  bb bb bc bc bc bc bc bc  |................|
+000005a0  bb ba ba b8 b8 b6 b5 b4  b2 b1 ae ad aa a9 a6 a4  |................|
+000005b0  a2 9f 9d 9a 97 94 92 8f  8c 89 87 84 80 7d 7a 78  |.............}zx|
+000005c0  75 72 6f 6c 69 66 64 61  5f 5d 5a 58 56 54 52 50  |urolifda_]ZXVTRP|
+000005d0  4e 4c 4b 4a 49 48 47 46  45 45 44 44 44 44 44 45  |NLKJIHGFEEDDDDDE|
+000005e0  45 46 46 48 48 4a 4b 4c  4e 4f 52 53 56 57 5a 5c  |EFFHHJKLNORSVWZ\|
+000005f0  5e 61 63 66 69 6c 6e 71  74 77 79 7d 80 83 86 89  |^acfilnqtwy}....|
+00000600  8b 8e 91 94 97 9a 9c 9f  a1 a3 a6 a8 aa ac ae b0  |................|
+00000610  b2 b4 b5 b6 b7 b8 b9 ba  bb bb bc bc bc bc bc bc  |................|
+00000620  bb ba ba b8 b8 b6 b5 b4  b2 b1 ae ad aa a9 a6 a4  |................|
+00000630  a2 9f 9d 9a 97 94 92 8f  8c 89 87 84 80 7d 7a 78  |.............}zx|
+00000640  75 72 6f 6c 69 66 64 61  5f 5d 5a 58 56 54 52 50  |urolifda_]ZXVTRP|
+00000650  4e 4c 4b 4a 49 48 47 46  45 45 44 44 44 44 44 45  |NLKJIHGFEEDDDDDE|
+00000660  45 46 46 48 48 4a 4b 4c  4e 4f 52 53 56 57 5a 5c  |EFFHHJKLNORSVWZ\|
+00000670  5e 61 63 66 69 6c 6e 71  74 77 79 7d 80 83 86 89  |^acfilnqtwy}....|
+00000680  8b 8e 91 94 97 9a 9c 9f  a1 a3 a6 a8 aa ac ae b0  |................|
+00000690  b2 b4 b5 b6 b7 b8 b9 ba  bb bb bc bc bc bc bc bc  |................|
+000006a0  bb ba ba b8 b8 b6 b5 b4  b2 b1 ae ad aa a9 a6 a4  |................|
+000006b0  a2 9f 9d 9a 97 94 92 8f  8c 89 87 84 80 7d 7a 78  |.............}zx|
+000006c0  75 72 6f 6c 69 66 64 61  5f 5d 5a 58 56 54 52 50  |urolifda_]ZXVTRP|
+000006d0  4e 4c 4b 4a 49 48 47 46  45 45 44 44 44 44 44 45  |NLKJIHGFEEDDDDDE|
+000006e0  45 46 46 48 48 4a 4b 4c  4e 4f 52 53 56 57 5a 5c  |EFFHHJKLNORSVWZ\|
+000006f0  5e 61 63 66 69 6c 6e 71  74 77 79 7d 80 83 86 89  |^acfilnqtwy}....|
+00000700  8b 8e 91 94 97 9a 9c 9f  a1 a3 a6 a8 aa ac ae b0  |................|
+00000710  b2 b4 b5 b6 b7 b8 b9 ba  bb bb bc bc bc bc bc bc  |................|
+00000720  bb ba ba b8 b8 b6 b5 b4  b2 b1 ae ad aa a9 a6 a4  |................|
+00000730  a2 9f 9d 9a 97 94 92 8f  8c 89 87 84 80 7d 7a 78  |.............}zx|
+00000740  75 72 6f 6c 69 66 64 61  5f 5d 5a 58 56 54 52 50  |urolifda_]ZXVTRP|
+00000750  4e 4c 4b 4a 49 48 47 46  45 45 44 44 44 44 44 45  |NLKJIHGFEEDDDDDE|
+00000760  45 46 46 48 48 4a 4b 4c  4e 4f 52 53 56 57 5a 5c  |EFFHHJKLNORSVWZ\|
+00000770  5e 61 63 66 69 6c 6e 71  74 77 79 7d 80 83 86 89  |^acfilnqtwy}....|
+00000780  8b 8e 91 94 97 9a 9c 9f  a1 a3 a6 a8 aa ac ae b0  |................|
+00000790  b2 b4 b5 b6 b7 b8 b9 ba  bb bb bc bc bc bc bc bc  |................|
+000007a0  bb ba ba b8 b8 b6 b5 b4  b2 b1 ae ad aa a9 a6 a4  |................|
+000007b0  a2 9f 9d 9a 97 94 92 8f  8c 89 87 84 80 7d 7a 78  |.............}zx|
+000007c0  75 72 6f 6c 69 66 64 61  5f 5d 5a 58 56 54 52 50  |urolifda_]ZXVTRP|
+000007d0  4e 4c 4b 4a 49 48 47 46  45 45 44 bb bb bb bb bb  |NLKJIHGFEED.....|
+000007e0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000007f0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000800  bb bb bb bb bb bb bb bb  bb bb bb bb 5a 43 43 43  |............ZCCC|
 00000810  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000820  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000830  43 43 43 43 43 43 43 43  a5 bb bb bb bb bb bb bb  |CCCCCCCC........|
-00000840  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000850  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000830  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000840  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000850  43 43 43 43 43 43 43 43  43 43 43 43 a5 bb bb bb  |CCCCCCCCCCCC....|
 00000860  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000870  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000880  bb bb bb bb bb bb bb bb  5a 43 43 43 43 43 43 43  |........ZCCCCCCC|
-00000890  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-000008a0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000880  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000890  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000008a0  bb bb bb bb bb bb bb bb  bb bb bb bb 5a 43 43 43  |............ZCCC|
 000008b0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 000008c0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-000008d0  43 43 43 43 43 43 43 43  a5 bb bb bb bb bb bb bb  |CCCCCCCC........|
-000008e0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-000008f0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000008d0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+000008e0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+000008f0  43 43 43 43 43 43 43 43  43 43 43 43 a5 bb bb bb  |CCCCCCCCCCCC....|
 00000900  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 00000910  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000920  bb bb bb bb bb bb bb bb  5a 43 43 43 43 43 43 43  |........ZCCCCCCC|
-00000930  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000940  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000920  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000930  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000940  bb bb bb bb bb bb bb bb  bb bb bb bb 5a 43 43 43  |............ZCCC|
 00000950  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000960  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000970  43 43 43 43 43 43 43 43  a5 bb bb bb bb bb bb bb  |CCCCCCCC........|
-00000980  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000990  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000970  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000980  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000990  43 43 43 43 43 43 43 43  43 43 43 43 a5 bb bb bb  |CCCCCCCCCCCC....|
 000009a0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
 000009b0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-000009c0  bb bb bb bb bb bb bb bb  5a 43 43 43 43 43 43 43  |........ZCCCCCCC|
-000009d0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-000009e0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+000009c0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000009d0  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+000009e0  bb bb bb bb bb bb bb bb  bb bb bb bb 5a 43 43 43  |............ZCCC|
 000009f0  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
 00000a00  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
-00000a10  43 43 43 43 43 43 43 43  a5 bb bb bb bb bb bb bb  |CCCCCCCC........|
-00000a20  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
-00000a30  bb bb bb bb bb bb bb                              |.......|
+00000a10  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000a20  43 43 43 43 43 43 43 43  43 43 43 43 43 43 43 43  |CCCCCCCCCCCCCCCC|
+00000a30  43 43 43 43 43 43 43 43  43 43 43 43 a5 bb bb bb  |CCCCCCCCCCCC....|
+00000a40  bb bb bb bb bb bb bb bb  bb bb bb bb bb bb bb bb  |................|
+00000a50  bb bb bb bb bb bb bb bb  bb bb bb                 |...........|
 
