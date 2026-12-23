@@ -17,74 +17,72 @@ its known limitations are in the release notes ([1.5.1](docs/release-notes-1.5.1
 
 ## In action
 
-![Native scope LCD in the BUS workspace: a 104 MHz SPI flash read triggered on its Fast Read command 0B 00 10 00, the idle bus before the trigger and the clock starting at it, and 286 decoded reads of SPI FLASH 104MHZ OPEN-SDS in the packet table](docs/images/scope-bus.png)
+![The scope's LCD in the BUS workspace, from the simulator: a stopped record of a simulated 10 MHz SPI flash read, triggered on its Fast Read command 0B 00 10 00, with the decoded packets above the traces and the packet at the trigger selected](docs/images/scope-bus.png)
 
-**Trigger on the data of a 104 MHz SPI flash, directly on the scope.** The FPGA decodes the bus from
-the converters' samples and triggers on the flash's Fast Read command `0B 00 10 00` (read at address
-0x001000). The BUS workspace lists each decoded read in a fixed hex column with its text beside it:
-here the 286 reads in one stopped record, every byte of them.
+**Trigger on the data of a bus, directly on the scope.** The BUS workspace lists each decoded packet in a
+fixed hex column with its text beside it, above the traces it was read from, and the serial trigger fires on
+the bytes you name: here a flash's Fast Read command `0B 00 10 00` (read at address 0x001000). On the scope
+the FPGA decodes the bus from the converters' samples, to 104 MHz for SPI
+([bench results](#full-speed-protocol-decoding-in-the-fpga)). A SINGLE capture holds 1,048,576 samples a
+channel, 2.1 ms at the full 500 MSa/s, and every packet in it is listed.
 
-> **One capture, 1,048,576 samples a channel.** A SINGLE capture holds 2.1 ms at the full 500 MSa/s.
-> The bar under the trace below is that whole record, all 286 flash reads in it; the large view is
-> 2 µs of it at 200 ns/div, the triggered read with every clock edge resolved and its bytes decoded
-> under it; the packet list decodes all 19,769 bytes of the one capture.
->
-> ![Web BUS workspace after one SINGLE capture: the bar under the trace shows the whole 2.1 ms record of 286 flash reads, the large view 2 us of it at 200 ns/div with the bytes 0B 00 10 00 FF 53 50 49 decoded under the trace, and the packet list of every read](docs/images/web-single-1m.png)
-
-<sub>Unless a caption says otherwise, every capture here is from a live SDS1102CML+ running this
-firmware, with 10x probes. An Alchitry Au drives a look-alike of an SPI flash read at 104 MHz (clock on
-C2, data on C1; each read is `0B 00 10 00`, a dummy byte, `SPI FLASH 104MHZ OPEN-SDS 0123` and 32
-counting bytes), and the serial trigger matches `0B 00 10 00`. LCD images are the native 800 × 480
-screen.</sub>
+<sub>The pictures show this firmware's own screens fed with simulated signals; none is a measurement on a real
+scope. Unless a caption says otherwise they come from the simulator (`cmd/dsodemo` in
+[open-dso-core](https://github.com/labeth/open-dso-core)), which runs the scope's panel, decoders and web
+server on a signal generator. The SPI bus is a 10 MHz flash read: `0B 00 10 00`, a dummy byte and
+`OPEN-SDS 0123`, data on C1 and clock on C2. LCD images are the 800 × 480 screen in the look the scope starts
+with.</sub>
 
 ### On the scope
 
 Five task workspaces, one per printed F-key on the rail at the right. Pressing the shown workspace's key
-again switches to its next view: SCOPE Y-T and X-Y; BUS Packets, Eye diagram, Stream and Visual;
-SPECTRUM FFT, Spectrogram, Bode and Sound; MEASURE statistics and all values; COMPARE opens a
-review from which Start stacks a master (F1 cancels and nothing is replaced).
+again gives its other views: SCOPE switches between Y-T and X-Y, and MEASURE between statistics and all
+values; BUS and SPECTRUM open a list on the F-keys (BUS: Packets, Eye diagram, Stream and Visual; SPECTRUM:
+FFT, Waterfall, Bode and Sound); COMPARE opens a review from which F5 starts stacking a master (F1 cancels
+and nothing is replaced).
 
 | | |
 |---|---|
-| ![SCOPE workspace: the SPI data on C1 and its 104 MHz clock on C2 with readouts, and the decoded bytes under the trace](docs/images/scope-scope.png) | ![SCOPE again: X-Y, the SPI data against its clock](docs/images/scope-xy.png) |
-| **SCOPE:** the full trace, readouts and the decoded strip (the trace ends above it) | **SCOPE again:** X-Y (here the data against its clock) |
-| ![BUS again: the eye diagram of the 104 Mbit/s SPI data with bit rate, eye height and width, and TIE jitter](docs/images/scope-bus-eye.png) | ![The match editor: a full-screen keypad for the trigger's match bytes, in hex](docs/images/scope-match-editor.png) |
-| **BUS again:** the eye diagram of the 104 Mbit/s data, with eye height, width and TIE jitter | **The match editor:** the knobs move over a full-screen keypad, hex or text |
-| ![BUS Stream: the scrolling hexdump transcript of a gap-free UART stream, with its rate, total and loss counters](docs/images/scope-bus-stream.png) | ![BUS Visual: a MIDI bus drawn as a piano, the notes pushed and released marked above their keys](docs/images/scope-bus-visual-midi.png) |
-| **BUS, Stream:** the bus decoded without gaps, as a transcript | **BUS, Visual:** the bus drawn as what it carries (here MIDI on a piano) |
-| ![SPECTRUM: the FFT of the SPI clock with its 104 MHz peak marked and the peak table over a small time trace](docs/images/scope-spectrum.png) | ![SPECTRUM again: the spectrogram, the spectrum over time](docs/images/scope-spectrogram.png) |
-| **SPECTRUM:** the FFT and peak table (the clock at 104 MHz) | **SPECTRUM again:** the spectrogram |
-| ![SPECTRUM, Bode: gain and phase against a log frequency axis from 500 kHz to 5 MHz, measured from a stepped source on C1 and the same signal through a delay on C2: flat gain, phase falling with frequency](docs/images/scope-bode.png) | ![SPECTRUM, Sound: level meters, the tuner and the pitch of an audio tone streamed gap-free](docs/images/scope-sound.png) |
-| **SPECTRUM, Bode:** gain and phase against frequency (here a delay: flat gain, a phase ramp) | **SPECTRUM, Sound:** meters and tuner on the gap-free audio stream |
-| ![MEASURE: statistics of the chosen readouts, now, mean, min, max and sdev](docs/images/scope-measure.png) | ![MEASURE again: every value of both channels](docs/images/scope-measure-all.png) |
-| **MEASURE:** statistics of the chosen readouts | **MEASURE again:** every value of both channels |
-| ![COMPARE: a master stacked from 64 captures of a UART in REF A and its mask testing live captures](docs/images/scope-compare.png) | ![COMPARE again: Stacking, captures of a UART being averaged into a master, with the count so far](docs/images/scope-compare-stacking.png) |
-| **COMPARE:** a master stacked from 64 captures (REF A), its mask testing live captures (a 115,200-baud UART: a master wants a signal sampled many times a period) | **COMPARE again, then Start:** stacking the master |
-| ![The BUS settings sheet: the SPI decoder, the clock rate and data delay measured on the bus, and the match, with a live preview and help](docs/images/scope-sheet-bus.png) | |
-| **A settings sheet:** every option written out, with a live preview and help | |
+| ![SCOPE workspace: simulated SPI data on C1 and its clock on C2, the decoded bytes under the traces, the readings and the overview of the record](docs/images/scope-scope.png) | ![SCOPE again: X-Y, two simulated sines at 2 and 3 kHz drawing a Lissajous figure](docs/images/scope-xy.png) |
+| **SCOPE:** the traces, the decoded strip, the readings and the record's overview | **SCOPE again:** X-Y (two sines, 2 and 3 kHz) |
+| ![BUS again: the list of views on the F-keys, F1 Packets, F2 Eye diagram, F3 Stream, F4 Visual](docs/images/scope-views.png) | ![The match editor: a full-screen keypad for the trigger's match bytes, in hex](docs/images/scope-match-editor.png) |
+| **BUS again:** the list of views, each on its F-key | **The match editor:** the knobs move over a full-screen keypad, hex or text |
+| ![BUS, Eye diagram: a simulated 1 Mbit/s UART with bit rate, eye height and width, and TIE jitter](docs/images/scope-bus-eye.png) | ![BUS, Visual: a simulated MIDI bus drawn as a piano, the notes pushed and released marked above their keys](docs/images/scope-bus-visual-midi.png) |
+| **BUS, Eye diagram:** eye height, width and TIE jitter (a 1 Mbit/s UART) | **BUS, Visual:** the bus drawn as what it carries (here MIDI on a piano) |
+| ![BUS, Stream: the transcript of a decoded stream with its rate, total and loss counters, drawn by the renderer from example data](docs/images/scope-bus-stream.png) | ![SPECTRUM, Sound: level meters, the tuner and a tone's modulation, drawn by the renderer from example data](docs/images/scope-sound.png) |
+| **BUS, Stream:** the bus decoded without gaps, as a transcript (example data: the simulator has no stream) | **SPECTRUM, Sound:** meters, tuner and modulation on the audio stream (example data) |
+| ![SPECTRUM: the FFT of a simulated 1 MHz square wave on C1 and a 2.5 MHz sine on C2, with the peak table of the square's harmonics](docs/images/scope-spectrum.png) | ![SPECTRUM, Waterfall: the spectrum over time of a simulated square wave swept from 3 to 10 MHz, its harmonics fanning out](docs/images/scope-spectrogram.png) |
+| **SPECTRUM:** the FFT and the peak table with the harmonics | **SPECTRUM, Waterfall:** the spectrum over time (a square wave swept from 3 to 10 MHz) |
+| ![SPECTRUM, Bode: gain and phase from 1 to 40 MHz at nine points, a simulated source on C1 and the same signal through the simulated 20 MHz bandwidth limit on C2](docs/images/scope-bode.png) | ![MEASURE: statistics of the chosen readouts, now, mean, min, max and standard deviation](docs/images/scope-measure.png) |
+| **SPECTRUM, Bode:** gain and phase against frequency (here the 20 MHz bandwidth limit of C2) | **MEASURE:** statistics of the chosen readouts |
+| ![MEASURE again: every value of both channels](docs/images/scope-measure-all.png) | ![COMPARE again, then Start: captures of a simulated UART being averaged into a master, with the count so far](docs/images/scope-compare-stacking.png) |
+| **MEASURE again:** every value of both channels | **COMPARE again, then Start:** stacking the master |
+| ![COMPARE: a master stacked from 64 captures of a simulated UART in REF A and its mask testing live captures](docs/images/scope-compare.png) | ![The BUS settings sheet: the tabs along the top, the SPI decoder's rows, a live preview and help](docs/images/scope-sheet-bus.png) |
+| **COMPARE:** a master stacked from 64 captures (REF A), its mask testing live captures (a 115,200-baud UART) | **A settings sheet:** every option written out, with a live preview and help |
 
 ### In a browser
 
-The web UI on port 8080 has the scope's five workspaces and SOUND as a sixth (Alt+1 to Alt+6), a strip
-with run control, timebase, channels and trigger, and All settings (Ctrl+,). A workspace's key pressed
-again shows its next view, as on the scope.
+The web UI on port 8080 has the scope's five workspaces and SOUND as a sixth (Alt+1 to Alt+6). The plot takes
+most of the page, the workspace's own settings stand in a column at its right, and a strip at the bottom
+holds run control, timebase, channels and trigger; All settings (Ctrl+,) lists every control. A workspace's
+key pressed again gives its other views, as on the scope: BUS and SPECTRUM list them.
 
 | | |
 |---|---|
-| ![Web SCOPE workspace](docs/images/web-scope.png) | ![Web SCOPE in X-Y: the SPI data against its clock](docs/images/web-xy.png) |
+| ![Web SCOPE workspace: simulated SPI data with its decoded bytes, the measurements, trigger and channel settings at the right](docs/images/web-scope.png) | ![Web SCOPE in X-Y: two simulated sines at 2 and 3 kHz](docs/images/web-xy.png) |
 | **SCOPE** | **SCOPE again:** X-Y |
-| ![Web BUS workspace: the decoder, the packet table of a stopped record's 286 flash reads and the trigger on bytes](docs/images/web-bus.png) | ![Web BUS eye diagram of the 104 Mbit/s data with jitter analysis](docs/images/web-bus-eye.png) |
-| **BUS:** decoder, packet table, trigger on bytes | **BUS again:** the eye diagram and jitter, drawn as on the scope with the same figures |
-| ![Web BUS Stream view: the gap-free transcript of a decoded bus with its rate and loss counters, and the option to decode in this browser](docs/images/web-bus-stream.png) | ![Web BUS Visual view: a MIDI bus as a piano with the held notes, the message count and the recording to a .mid file](docs/images/web-bus-visual-midi.png) |
-| **BUS, Stream:** the transcript, decoded on the scope or in the browser | **BUS, Visual:** MIDI as a piano, sounding in the browser and recorded to `.mid` |
-| ![Web SPECTRUM: FFT with the peak table of the 104 MHz clock](docs/images/web-spectrum.png) | ![Web spectrogram](docs/images/web-spectrogram.png) |
-| **SPECTRUM:** FFT and peaks | **SPECTRUM again:** spectrogram |
-| ![Web SPECTRUM Bode: the gain and phase points of the delay measured against a stepped source, with the point table](docs/images/web-bode.png) | ![Web SOUND workspace: level meters, the tuner with cents and pitch over time, and Listen](docs/images/web-sound.png) |
-| **SPECTRUM, Bode** | **SOUND:** meters, tuner, envelope, modulation, spectrum, Listen |
+| ![Web BUS workspace: the packet table of a stopped record of simulated flash reads, the decoder and the trigger on bytes](docs/images/web-bus.png) | ![Web BUS eye diagram of a simulated 1 Mbit/s UART with jitter analysis](docs/images/web-bus-eye.png) |
+| **BUS:** packet table, decoder, trigger on bytes | **BUS, Eye:** the eye diagram and jitter |
+| ![Web BUS Visual view: a simulated MIDI bus as a piano with the held notes, the message count and the recording to a .mid file](docs/images/web-bus-visual-midi.png) | ![Web SOUND workspace: level meters, the tuner with cents and pitch over time, and Listen, on a made-up tone](docs/images/web-sound.png) |
+| **BUS, Visual:** MIDI as a piano, sounding in the browser and recorded to `.mid` | **SOUND:** meters, tuner, envelope, modulation, spectrum, Listen (a made-up A4 tone, from the page's own test) |
+| ![Web SPECTRUM: the FFT of a simulated 1 MHz square wave and a 2.5 MHz sine with the peak table](docs/images/web-spectrum.png) | ![Web SPECTRUM, Waterfall: a simulated sine wave swept from 10 to 100 MHz, the newest row on top](docs/images/web-spectrogram.png) |
+| **SPECTRUM:** FFT and peaks | **SPECTRUM, Waterfall** |
+| ![Web SPECTRUM, Bode: gain and phase of the simulated 20 MHz bandwidth limit, with the point table](docs/images/web-bode.png) | ![All settings: every control of the app in one list, with a filter](docs/images/web-allsettings.png) |
+| **SPECTRUM, Bode** | **All settings:** every control, grouped, with a filter |
 | ![Web MEASURE: statistics, cursors and the mask test](docs/images/web-measure.png) | ![Web MEASURE, All values: every measurement of both channels in this capture](docs/images/web-measure-all.png) |
 | **MEASURE:** statistics, cursors, mask and zones | **MEASURE again:** every value of both channels |
-| ![Web COMPARE: REF A against the live trace with the difference readout, and the mask test counting](docs/images/web-compare.png) | ![All settings: every control of the app in one list, with where it lives](docs/images/web-allsettings.png) |
-| **COMPARE:** REF A against the live trace, and the mask test counting a master stacked on the scope (the UART) | **All settings:** every control, and where it lives |
+| ![Web COMPARE: REF A against the live trace with the difference readout, and the mask test counting](docs/images/web-compare.png) | |
+| **COMPARE:** REF A against the live trace, and the mask test counting a master stacked on the scope (a UART) | |
 
 ### On a phone
 
@@ -97,8 +95,8 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 | **Home** | **BUS:** match bytes, serial trigger | **Menus:** every tab, with search |
 | ![Phone remote typed entry: a keypad with units for time/div](docs/images/remote-sheet.png) | ![Phone remote History: each change with who made it, and undo](docs/images/remote-history.png) | ![Phone remote Keys: the knob pushes and keys, and the phone's keep-awake and fullscreen](docs/images/remote-keys.png) |
 | **Typed values** with units | **History** with undo | **Keys** and the phone's settings |
-| ![Phone remote Sound tab: the tuner with cents, the level meters and the Listen button](docs/images/remote-sound.png) | | |
-| **Sound:** tuner, meters and Listen | | |
+| ![Phone remote Sound tab: the tuner with cents, the level meters and the Listen button, on a made-up tone](docs/images/remote-sound.png) | | |
+| **Sound:** tuner, meters and Listen (a made-up A4 tone) | | |
 
 ## At a glance
 
@@ -315,17 +313,6 @@ launches it, most of a period late. The BUS sheet's **Data delay = Auto** reads 
 every data transition between clock edges gives its phase, and the eye is the widest phase interval
 holding none. The receiver reads the data at the middle of that interval, and the row shows the delay
 and the timing margin left on each side.
-
-| | |
-|---|---|
-| ![Native LCD, BUS workspace: the 104 MHz SPI flash look-alike decoded and triggered on OPEN](docs/images/scope-fast-spi.png) | ![The BUS sheet: Data delay Auto with the eye's margin, the clock rate and the receiver](docs/images/scope-fast-spi-sheet.png) |
-| **SPI 104 MHz:** the flash look-alike, triggered on `OPEN` | **Data delay = Auto:** the eye's middle and the margin |
-| ![Native LCD, BUS workspace: a 62.5 MBd UART decoded and triggered](docs/images/scope-fast-uart.png) | ![Native LCD, BUS workspace: 3.4 MHz high-speed I2C decoded and triggered on a read of 0x50](docs/images/scope-fast-i2c.png) |
-| **UART 62.5 MBd** | **I²C 3.4 MHz** |
-| ![Web BUS workspace: the 104 MHz SPI bus decoded at the data delay, the hardware trigger's matches counted](docs/images/web-fast-spi.png) | ![Web BUS workspace: the 62.5 MBd UART, triggered on -SDS](docs/images/web-fast-uart.png) |
-| **Web, SPI 104 MHz** | **Web, UART 62.5 MBd** |
-| ![Web BUS workspace: 3.4 MHz I2C transfers listed with their addresses](docs/images/web-fast-i2c.png) | |
-| **Web, I²C 3.4 MHz** | |
 
 ## Analysis
 
