@@ -3,8 +3,11 @@
 package app
 
 import (
+	"encoding/binary"
 	"fmt"
+	"syscall"
 	"time"
+	"unsafe"
 
 	"github.com/labeth/open-dso-core/render"
 	"github.com/labeth/open-dso-core/scopeapp"
@@ -53,6 +56,42 @@ func (s *lcdScreen) PresentRows(y0, y1 int) { s.fb.PresentRows(s.back, y0, y1) }
 
 // TRLC-LINKS: REQ-SDS-168, REQ-SDS-221
 func (s *lcdScreen) SetLight(on bool) error { return lcd.SetBacklight(on) }
+
+var _ scopeapp.PageReader = (*lcdScreen)(nil)
+
+// fbioGetVScreenInfo reads the driver's fb_var_screeninfo; its yoffset, at
+// byte 20 of the 32-bit layout, is the row the scan-out begins at.
+const (
+	fbioGetVScreenInfo = 0x4600
+	fbYOffset          = 20
+)
+
+// ReadShown copies the page the panel scans out into dst: the driver's word
+// for which page that is, not the presenter's, over a mapping of its own that
+// is read-only and gone again when it returns.
+// TRLC-LINKS: REQ-SDS-168
+func (s *lcdScreen) ReadShown(dst []byte) error {
+	fd, err := syscall.Open("/dev/fb0", syscall.O_RDONLY, 0)
+	if err != nil {
+		return fmt.Errorf("lcd: open /dev/fb0: %w", err)
+	}
+	defer func() { _ = syscall.Close(fd) }()
+	var info [160]byte
+	if _, _, no := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), fbioGetVScreenInfo, uintptr(unsafe.Pointer(&info[0]))); no != 0 { //nolint:gosec // the ioctl fills the fb_var_screeninfo bytes
+		return fmt.Errorf("lcd: the page on show: %w", no)
+	}
+	const page = 2 * lcd.W * lcd.H
+	at := 2 * lcd.W * int(binary.LittleEndian.Uint32(info[fbYOffset:]))
+	if len(dst) != page || at%page != 0 {
+		return fmt.Errorf("lcd: a page of %d bytes at byte %d", len(dst), at)
+	}
+	mem, err := syscall.Mmap(fd, 0, at+page, syscall.PROT_READ, syscall.MAP_SHARED)
+	if err != nil {
+		return fmt.Errorf("lcd: map /dev/fb0: %w", err)
+	}
+	copy(dst, mem[at:])
+	return syscall.Munmap(mem)
+}
 
 // lcdEngine is what the display loop asks of the acquisition on this
 // unit: the render tick from the board's tuning knob (as the engine's),
