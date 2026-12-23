@@ -3,10 +3,12 @@
 package settingstest
 
 import (
-	"math"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/labeth/open-dso-core/design"
 	"github.com/labeth/open-dso-core/instrument"
 	core "github.com/labeth/open-dso-core/settings"
 	"github.com/labeth/open-dso-core/uimodel/panel"
@@ -159,11 +161,11 @@ func TestApplyRestoreCollectFidelity(t *testing.T) {
 		// other than Serial is set above); not I2C, so any address.
 		Serial: settings.Serial{Set: true, Match: "55 AA", Addr: -1, RW: 2},
 		// The screen saver's times, not the factory ones.
-		Screen: settings.Screen{Set: true, SaverMin: 5, OffMin: 120},
+		Screen: settings.Screen{Set: true, SaverMin: 5, OffMin: 120, Skin: "copper-day", Typeface: "serif"},
 		// The volts cursors, the zoom (no inverter in this rig: invert stays
 		// off) and the frequency response's channels swapped.
 		Display: settings.Display{
-			Set: true, CurMode: 2, CurX: [2]float64{0.25, 0.75}, CurY: [2]float64{0.4, 0.55},
+			Set: true, CurMode: 2, CurAt: true, CurT: [2]float64{-1e-3, 2e-3}, CurV: [2]float64{0.5, -0.25}, CurVCh: 1,
 			CurSel: 1, Zoom: 10, ZoomOff: -0.2,
 		},
 		Bode: settings.Bode{Set: true, Ref: 1, Dut: 0},
@@ -183,15 +185,6 @@ func TestApplyRestoreCollectFidelity(t *testing.T) {
 	if got.TdivS != want.TdivS {
 		t.Fatalf("timebase: got %g, want %g", got.TdivS, want.TdivS)
 	}
-	// The cursors come back anchored to the signal (an older file's screen
-	// places at the scales restored): their screen places as they were.
-	gd := got.Display
-	if !gd.CurAt || math.Abs(gd.CurX[0]-0.25) > 1e-9 || math.Abs(gd.CurX[1]-0.75) > 1e-9 ||
-		math.Abs(gd.CurY[0]-0.4) > 1e-9 || math.Abs(gd.CurY[1]-0.55) > 1e-9 {
-		t.Fatalf("cursors: %+v", gd)
-	}
-	got.Display.CurX, got.Display.CurY = want.Display.CurX, want.Display.CurY
-	got.Display.CurAt, got.Display.CurT, got.Display.CurV, got.Display.CurVCh = false, [2]float64{}, [2]float64{}, 0
 	if got != want {
 		t.Fatalf("restore→collect mismatch:\n got %+v\nwant %+v", got, want)
 	}
@@ -334,7 +327,7 @@ func sampleValid() settings.Settings {
 }
 
 // A setup keeps the frequency response's reference and DUT channels; a
-// recall restores them and leaves the armed state as it is; an older file
+// recall restores them and leaves the armed state as it is; a file
 // without the block keeps the channels.
 // TRLC-LINKS: REQ-SDS-066, REQ-SDS-089
 func TestApplyRestoresBodeChannels(t *testing.T) {
@@ -353,6 +346,37 @@ func TestApplyRestoresBodeChannels(t *testing.T) {
 	e.SetBodeMode(false, 1, 0)
 	core.Apply(s, e, fe, pc, ext(e, fe), t.Logf)
 	if st := e.Snapshot(); st.BodeRef != 1 || st.BodeDut != 0 {
-		t.Fatalf("an older file moved the channels: ref %d dut %d", st.BodeRef, st.BodeDut)
+		t.Fatalf("a file without the block moved the channels: ref %d dut %d", st.BodeRef, st.BodeDut)
+	}
+}
+
+// A settings file with fields the setup does not have, cursors without the
+// places they are saved by and a screen that names no look loads: what it
+// does say is applied, the rest starts at its power-on state.
+// TRLC-LINKS: REQ-SDS-089
+func TestSettingsFileWithUnknownContent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scope-settings.json")
+	raw := `{"version":1,"tdiv_s":0.0005,"gone":{"a":[1,2]},
+		"display":{"set":true,"cur_mode":2,"cur_x":[0.1,0.9],"cur_y":[0.1,0.9],"zoom":1},
+		"screen":{"set":true,"saver_min":5,"off_min":120}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, ok := core.LoadFile(path, t.Logf)
+	if !ok {
+		t.Fatal("the file does not load")
+	}
+	e, fe, pc, _ := rig(t)
+	core.Apply(s, e, fe, pc, ext(e, fe), t.Logf)
+	got := core.Collect(e, fe, pc, ext(e, fe))
+	if got.TdivS != 500e-6 || got.Display.CurMode != 2 || got.Screen.SaverMin != 5 || got.Screen.OffMin != 120 {
+		t.Errorf("what the file says is not applied: %+v", got)
+	}
+	if got.Screen.Skin != design.DefaultSkin || got.Screen.Typeface != design.DefaultTypeface {
+		t.Errorf("the look is %q in %q, not the default", got.Screen.Skin, got.Screen.Typeface)
+	}
+	fresh, ffe, fpc, _ := rig(t)
+	if want := core.Collect(fresh, ffe, fpc, ext(fresh, ffe)).Display; got.Display.CurV != want.CurV {
+		t.Errorf("cursors at %v, their power-on places are %v", got.Display.CurV, want.CurV)
 	}
 }

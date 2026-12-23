@@ -40,7 +40,7 @@ func fullSetup() settings.Settings {
 		Serial: settings.Serial{Set: true, Match: "55 AA", Addr: -1, RW: 2},
 		Screen: settings.Screen{Set: true, SaverMin: 5, OffMin: 120},
 		Display: settings.Display{
-			Set: true, CurMode: 2, CurX: [2]float64{0.25, 0.75}, CurY: [2]float64{0.4, 0.55},
+			Set: true, CurMode: 2, CurAt: true, CurT: [2]float64{-1e-3, 2e-3}, CurV: [2]float64{0.5, -0.25}, CurVCh: 1,
 			CurSel: 1, Zoom: 10, ZoomOff: -0.2,
 		},
 		Bode: settings.Bode{Set: true, Ref: 1, Dut: 0},
@@ -71,10 +71,9 @@ func golden(t *testing.T, name string, got []byte) {
 	}
 }
 
-// The settings file, a setup slot and a named setup are the bytes they
-// have always been: a setup restored through the scope's setters and
-// collected again is saved as the golden file, level_code and all
-// (ADR-HAL-SETTINGS-FORMAT-KEPT).
+// The bytes of the settings file, a setup slot and a named setup: a setup
+// restored through the scope's setters and collected again is saved as the
+// golden file, level_code and all (ADR-HAL-SETTINGS-FORMAT).
 // TRLC-LINKS: REQ-SDS-089, REQ-SDS-072
 func TestSettingsFileGolden(t *testing.T) {
 	e, fe, pc, _ := rig(t)

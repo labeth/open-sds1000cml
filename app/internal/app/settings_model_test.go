@@ -117,7 +117,7 @@ func saved(t *testing.T, r setupRig) []byte {
 }
 
 // The HAL composition preserves the recorded settings file byte for byte,
-// including level_code (ADR-HAL-SETTINGS-FORMAT-KEPT). Changed settings
+// including level_code (ADR-HAL-SETTINGS-FORMAT). Changed settings
 // survive saving and restoring into a fresh composition.
 // TRLC-LINKS: REQ-SDS-089, REQ-SDS-072
 func TestSettingsFileOverTheModel(t *testing.T) {
