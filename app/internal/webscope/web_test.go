@@ -177,6 +177,14 @@ func (f *fakeScope) SetMaskMode(m int) {
 	f.stats.MaskMode = m
 }
 
+// SetChannelUses keeps nothing: the fake captures both channels always.
+// TRLC-LINKS: REQ-SDS-015
+func (f *fakeScope) SetChannelUses([]string) {}
+
+// ChannelUse has every channel captured, for no named reader.
+// TRLC-LINKS: REQ-SDS-015
+func (f *fakeScope) ChannelUse(int) (string, bool) { return "", true }
+
 // TRLC-LINKS: REQ-SDS-162
 func (f *fakeScope) ClearMaskFails() {
 	f.mu.Lock()
