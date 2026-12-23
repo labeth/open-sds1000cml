@@ -75,19 +75,21 @@ there is no partial/incremental update.
 ### 1.3 Surface interface
 
 The renderer draws through a narrow, backend-agnostic surface so the **same** renderer
-runs byte-identically against the real `/dev/fb0` mmap and an in-memory test surface.
-The renderer calls exactly these three methods and nothing else:
+runs pixel-identically against the real `/dev/fb0` mmap and an in-memory test surface
+(`render.Canvas`):
 
 ```
-SetPixel(x, y int, rgb565 uint16)   // write one RGB565 pixel; out-of-range (x,y) ignored
-Fill(rgb565 uint16)                 // paint the entire surface one colour
-At(x, y int) uint16                 // read back a pixel; out-of-range returns 0
+Format() hal.PixelFormat     // how a Color is stored (RGB565 here)
+Metrics() *Metrics           // the screen's layout table; its W and H are the surface's size
+SetPixel(x, y int, c Color)  // write one pixel; out-of-range (x,y) ignored
+Fill(c Color)                // paint the entire surface one colour
+At(x, y int) Color           // read back a pixel; out-of-range returns Transparent
 ```
 
-Pixel type is `uint16` RGB565 (see §1). The surface implementation is responsible for
-clipping out-of-range coordinates and for the little-endian byte layout in the mmap
-(store low byte first). `Present()` and page-flipping (§1.2) are methods of the concrete
-framebuffer surface — **the renderer never calls `Present`**; the render loop (§2) does.
+The surface implementation is responsible for clipping out-of-range coordinates, for storing a
+colour in its format (§1) and for the little-endian byte layout in the mmap (low byte first).
+`Present()` and page-flipping (§1.2) are methods of the concrete framebuffer surface — **the
+renderer never calls `Present`**; the display loop (§2) does.
 
 Keeping the renderer behind this interface is load-bearing: it is what lets an in-memory
 surface back the renderer for verification without hardware.
@@ -126,30 +128,46 @@ mode string): panel type `HANSTAR_HSD070IDW1_A`, **800×480**, RGB565 (16 bpp), 
 **800×960** (double-buffered by y-pan). There is no firmware brightness/dimming control —
 GPIO7 is a binary on/off with no brightness register; the panel runs at full backlight.
 
-The consumer runs a fixed-cadence loop with a loop period of **50 ms** (~20 fps):
+---
 
-1. `f, fresh := arena.Consume()` — take the newest published frame if one arrived since
-   the last call; otherwise re-present the last frame (`fresh == false`).
-2. `Draw(surface, f, twoChan, fresh)` — paint the full 800×480 back buffer.
-3. `surface.Present()` — flip/copy to the panel.
+## 2. Display loop
 
-`twoChan` is true when two channels are enabled. `fresh` is passed through as the
-`live` flag (see §7, liveness strip).
+The display loop (`open-dso-core/scopeapp/display.go`) is the one consumer of published frames. Each
+pass it
 
-**The 50 ms period is a HARD MINIMUM, not a target.** The renderer shares the single ARM
-SoC with the acquisition owner, the panel worker, and the publish worker. Running the
-loop faster starves those goroutines: dropping to ~33 ms (~30 fps) **regresses both
-capture uniformity** (200 ns / 500 ns / 2 µs cross-frame std jumps from ~0.5 to ~13) **and
-the served frame rate**. 50 ms leaves ~17 ms/frame of headroom for the ~23 ms roll drain
-plus arm/poll on the acquisition owner. Do not lower it.
+1. takes the newest published frame, or keeps the one it holds;
+2. runs the workspaces' analysis on a frame it has not seen (`OnFrame`, §10.6) and builds the
+   display state (`render.HUD`: the settings shown, the trigger's state and the view snapshot of the
+   panel controller, §10.3);
+3. compares a signature of all that with the last picture's. When nothing visible changed it draws
+   nothing, and waits for a frame, an input (looked for every 4 ms) or at most 20 ms. When only the
+   loading indicator moved it draws that slot alone;
+4. else calls `render.Render` for a complete picture in the back buffer, and then `Present`.
 
-`Consume` returning `false` is **not** an error — a genuinely quiet NORM display holds
-its last frozen frame. The renderer re-draws the held frame; it must not blank or flash.
+**Pace.** The loop ticks at the board's render period (the tuning knob `render_ms`: 2 ms on the SRAM
+images, 120 ms on the boot image) and puts up at most one picture per panel refresh (1/52 s). The
+renderer shares the single ARM core with the acquisition owner, the panel worker and the web server,
+so a governor looks every 250 ms at the engine's frame rate, the pictures drawn and the core's load:
 
-**Frame ownership.** `Consume` swaps the newest ready frame into the consumer's private
-slot under a microsecond mutex (a RAM pointer swap, never a bus operation). The renderer
-then owns that slot until the next `Consume`; the acquisition owner cannot mutate it.
-The renderer must therefore never retain a `*Frame` pointer across `Consume` calls.
+- without a web page watching, the panel gets a picture per refresh; while it falls behind the
+  engine's frames on a busy core, each capture waits for the display to take the last frame, at
+  most 50 ms;
+- with a web page watching, and the engine under 61 frames a second on a busy core, the time between
+  pictures grows in 2 ms steps, to 50 ms at most; after that a computed spectrum is kept for up to
+  50 ms. With room again (64 frames a second, or the core less than 85 % busy) both come back.
+
+While the picture is drawn the loop holds the owner's quiet lock, which keeps the drawing out of a
+record's read. While the engine loads an image or a full record, and while AUTO searches, the loop
+draws at most every 250 ms. The stream's transcript is drawn at most ten times a second.
+
+No published frame is **not** an error: a quiet NORM display holds its last frame. The renderer
+draws the held frame; it must not blank or flash. The frame's state text and the dimmed traces say
+that it is an earlier one (§7).
+
+**Frame ownership.** Taking a frame swaps the newest ready frame into the consumer's private slot
+under a microsecond mutex (a RAM pointer swap, never a bus operation). The renderer then owns that
+slot until the next take; the acquisition owner cannot mutate it. The renderer must therefore never
+keep a frame pointer from one pass to the next.
 
 ### 2.1 Arena (triple buffer)
 
@@ -222,7 +240,6 @@ acquisition owner; the renderer treats them as read-only truth.
 | `WinCols` | `int` | Display window width in **samples** — real samples spanning the full 10-division screen at this band's sample interval. |
 | `EdgeX` | `float64` | Software-centred trigger crossing position (sub-sample) within `C1[:Valid]`, or **`< 0`** when the frame is a flat rail (no edge). |
 | `Interp` | `bool` | When true, linear-interpolate the windowed samples across panel columns. When false, use nearest sampling. |
-| `Ptp` | `int` | Peak-to-peak of `C1[:Valid]`. Used only for the liveness strip colour. |
 | `IsEnv` | `bool` | When true, render the min/max **envelope** instead of a line trace (slow/roll bands only). |
 | `EnvCols` | `int` | Number of `(min,max)` column pairs in the envelope (equals 800). |
 | `EnvMin`, `EnvMax` | `[]byte` | Per-display-column min/max ADC codes, stored **planar channel-major**: `channels × EnvCols` entries, channel `ch` occupying `[ch·EnvCols : (ch+1)·EnvCols]`. Valid only when `IsEnv` and `len(EnvMax) ≥ channels·EnvCols`. |
@@ -233,9 +250,9 @@ frames. The real-time (native-fast + decimated) and probe producers **must expli
 clear `IsEnv=false` and `EnvCols=0`** on the buffer they fill, every frame. If they do
 not, a leftover envelope from a previously-visited slow band rides along in the reused
 buffer and the renderer takes the envelope FILL branch (§6) on fast-band frames — the
-symptom is a **solid rail-to-rail yellow block over the left of the screen** instead of a
-clean line trace. This is a producer-side requirement, but the renderer's branch order
-(§4) makes clearing mandatory: `IsEnv` is checked first and short-circuits the trace path.
+symptom is a **solid rail-to-rail block over the left of the plot** instead of a
+clean line trace. This is a producer-side requirement, but the renderer checks `IsEnv` first,
+which makes clearing mandatory.
 
 ### 3.1 Normative Go definition
 
@@ -276,18 +293,31 @@ bytes of the drained round-robin word (one byte per channel per sample).
 
 ## 4. Draw sequence
 
-`Draw(surface, f, twoChan, live)`:
+`render.Render(canvas, frame, hud, live, persist...)` draws one complete picture. The layout is worked
+out first, from the display state and the panel's metrics (`Metrics800x480`); every part draws inside
+its own rectangle. The colours in this document are the token names of §8, the faces those of §10.0.
 
-1. **Fill** the whole surface with the background colour `colBG`.
-2. **Draw the graticule** (§5): 8×10 grid plus centre cross-hairs.
-3. If `f == nil` or `len(f.C1) == 0`, return (blank graticule only).
-4. Compute `valid = f.Valid`, clamped to `1..len(f.C1)`.
-5. **If `f.IsEnv` AND `f.EnvCols > 0` AND `len(f.EnvMax) ≥ channels·f.EnvCols`:** draw the
-   envelope (§6.3) once per enabled channel (C1 always; C2 when `twoChan`), draw the
-   liveness strip (§7), and **return**.
-6. Otherwise draw the **line trace** (§4.1) for C1, and for C2 when `twoChan` and
-   `len(f.C2) ≥ valid`.
-7. Draw the liveness strip (§7).
+1. **Lay out** (`shellLayout`): the rows of the head, the pane, the sub-bar, the plot, the record bar
+   and the foot, and the plot's margins (§10.1).
+2. **Fill** the area left of the rail between head and foot with `plot`.
+3. **A settings sheet or a review** is open: draw it with its preview, then the F-key column (§10.4).
+   Go to step 8.
+4. **Plot** (§5, §6): the graticule, the trigger's lines, persistence, the traces and their overlays
+   (zones, mask, math, references, the decode lane), the badges, the margins' numbers and the time
+   ruler. A workspace whose view is no Y-T plot draws that view here (§10.3).
+5. **Pane and sub-bar** of the workspace, or the readings inside the plot.
+6. **Cursor lines**, last over the plot, leaving out the dashes that would run through a text.
+7. **Foot**, then the **rail**, or the F-key column where the view list or the byte picker is open.
+8. **Head**, except in the focus view (§10.3).
+9. **Notes** over everything (§10.5).
+
+While the acquisition runs and the frame at hand is of another time/div than the one set, no trace is
+drawn: the plot says in its middle that it is acquiring.
+
+**Kept parts.** Head, foot, rail, pane, left and right margins and the sheet are *strips*: each is
+drawn into a list of fills and glyphs (`strip.go`, at most 2048 of them). A list equal to the last
+one's puts the kept pixels back instead of drawing them. The plot is a canvas of its own inside the
+page (`window.go`): what is drawn in it is clipped to it.
 
 ### 4.1 Trace window centring
 
@@ -297,15 +327,16 @@ trigger position (`traceWindow`):
 1. `win = f.WinCols`, clamped: if `win ≤ 0` or `win > valid`, set `win = valid`.
 2. `xc = f.EdgeX`, and `posFrac` = the trigger position (`TrigPosFrac`, 0.5 = centre).
 3. If `xc < 0` (an untriggered frame: the engine's publish policy sends one only for a
-   flat or unlocked capture), set `xc = valid/2`: the record middle. **Do not fabricate an
-   edge** from a marginal or noise crossing (the web's window does the same).
+   flat or unlocked capture), set `xc = valid/2 + (posFrac − 0.5)·win`: the screen is centred on the
+   record's middle. **Do not fabricate an edge** from a marginal or noise crossing (the web's window
+   does the same).
 4. Zoomed (`Zoom > 1`): `win = max(win/Zoom, 8)`, `xc += ZoomOff·valid` (the pan, a fraction
    of the record) and `posFrac = 0.5`: the zoomed screen is centred on the trigger plus the
    pan. The trigger pointer, the cursors' times and their "At trigger" follow the same
    mapping.
 5. Draw the trace of `c1 = f.C1[:valid]` over the window from `left = xc − win·posFrac`,
-   colour `colC1`, interpolation flag `f.Interp`. Draw C2 identically with the same window
-   so the two channels stay horizontally aligned.
+   colour `c1`, interpolation flag `f.Interp`. Draw C2 (`c2`) identically with the same window
+   so the two channels stay horizontally aligned. A channel switched off is not drawn.
 
 The engine's edge discernment uses these two helpers (`midLevel`, `centerCross` in `engine/discern.go`):
 
@@ -324,20 +355,25 @@ whose index `c` minimises `|c − center|`. For the chosen `c`, the fractional p
 
 ## 5. Graticule
 
-An 8-row × 10-column grid across the full 800×480 panel, drawn before the trace so the
-trace overlays it.
+10 divisions across and 8 down, drawn before the traces so that they overlay it. It spans the plot
+(`w` columns, `h` rows from `y0`), whose edges are the outer division lines; the plot is what the
+layout leaves (§10.1), and its divisions stretch with it.
 
-- **Vertical lines:** for `c = 0..10`, `x = c × (800-1) / 10`. Colour `colGrid`, except
-  the centre column `c == 5` uses `colAxis` (the vertical cross-hair). Draw full height
-  `y = 0..479`.
-- **Horizontal lines:** for `r = 0..8`, `y = r × (480-1) / 8`. Colour `colGrid`, except
-  the centre row `r == 4` uses `colAxis` (the horizontal cross-hair). Draw full width
-  `x = 0..799`.
+- **Division line `c` = 0..10:** column `min(c·w/10, w−1)`, colour `grid`.
+- **Division line `r` = 0..8:** row `y0 + r·(h−1)/8`, colour `grid`; the centre line `r = 4` in
+  `centre`, unbroken in every scheme.
+- **Minor ticks** (Y-T only): on the centre line, one at each of the 50 intervals that is no division,
+  from 2 rows above the line to 2 below, colour `grid-minor`.
+- **Time ruler:** on a Y-T plot the inner vertical lines end 14 rows above the plot's bottom, where the
+  ruler's numbers are; the two outer ones run to the bottom.
 
-So the graticule is 10 horizontal divisions (matching the 10-division `WinCols`) × 8
-vertical divisions, with a brighter centre cross. With the workspace UI the graticule spans the plot area the
-layout leaves (beside the 30-px rail, below a workspace's pane; §10.3) with the same 10 × 8
-divisions.
+The colour scheme chooses how the inner lines are drawn (`style.go`):
+
+| Scheme | Inner division lines |
+|---|---|
+| Leaf, Copper, Fjord | unbroken |
+| Flint | dots in `grid-minor`: 8 a vertical division on the vertical lines, 10 a horizontal division on the horizontal ones |
+| Birch | a cross in `grid-minor` where two lines meet, 4 pixels to each side |
 
 ---
 
@@ -345,40 +381,45 @@ divisions.
 
 ### 6.1 Vertical mapping (ADC code → row)
 
-Both trace and envelope map an 8-bit ADC code to a panel row with the display inverted
-(code `0x00` at the bottom, `0xFF` at the top), leaving a small top/bottom margin:
+Trace and envelope map a code of the 8-bit view to a row of the plot, higher codes higher up. The
+view's centre code (`sample.Mid8`) lies on the centre line and a division is `cpd` codes (25 on the
+SDS1000CML+), so eight divisions are `span = 8·cpd` codes from the plot's `top` row to its `bot` row:
 
 ```
-top = 8, bot = 480 - 4 = 476
-y   = bot - v × (bot - top) / 255        // integer code v
+y = bot − int(((v − Mid8)/span + 0.5) · (bot − top) + 0.5)
 ```
 
-clamped to `0..479`. Higher code → smaller `y` (higher on screen).
+clamped to the plot. The same form serves whole and fractional codes. The volts numbers of the
+margins, the trigger level, the cursors, zones and the mask use this mapping, so a number is drawn at
+the place of its value.
 
-For interpolated (fractional) code values `v`, use the rounded float form:
-`y = bot - round(v × (bot-top)/255)`. It equals the integer form exactly at integer `v`.
+While a protocol is decoded, the Y-T plot ends above the 38-row decode strip in every workspace: the
+−4 division line lies just over the strip and the eight divisions are that much shorter, so no trace
+lies under the decoded bytes. In the strip, 20-pixel-high blocks carry the decoded units (`pill`, ink
+`pill-fg`; the selected packet's `pill-sel`, `pill-sel-fg`; faults in `danger-fg`), and a small
+triangle in `trigger` marks a unit the match holds. When a byte wholly in view would get less than 16
+pixels, a block stands for a whole packet: its number and as many of its bytes as fit.
 
 ### 6.2 Line trace (`drawTrace`)
 
-Maps the `win`-sample window (§4.1) across all 800 columns and draws a connected 1-px
-waveform.
+Maps the `win`-sample window (§4.1) across the plot's `w` columns and draws a connected waveform with
+a stroke 2 pixels wide.
 
 - `left = xc - win·posFrac` — the fractional sample position of the leftmost column.
-- For each panel column `x = 0..799`:
-  `pos = left + x × win / 800` — the fractional sample position for this column.
+- For each column `x = 0..w−1` of the plot:
+  `pos = left + x × win / w` — the fractional sample position for this column.
 
 **Nearest sampling (`interp == false`):**
 `idx = floor(pos)`; if `idx` is out of `[0, n)` skip this column (break the line);
-else `y = sampleToY(sig[idx])`.
+else `y` is the row of `sig[idx]` (§6.1).
 
 **Linear interpolation (`interp == true`):**
 if `pos < 0` or `pos > n-1` skip this column; else `i = floor(pos)`,
-`frac = pos - i`, `v = sig[i]·(1-frac) + sig[i+1]·frac`, `y = sampleToYf(v)`.
+`frac = pos - i`, `v = sig[i]·(1-frac) + sig[i+1]·frac`, and `y` is the row of `v`.
 If `i+1 ≥ n` (last sample), use `sig[i]` directly.
 
-Connect consecutive drawn columns with a **Bresenham line** (`(prevX,prevY)→(x,y)`). The
-first drawn column, and any column following a skipped one, is drawn as a single pixel
-(no connecting segment across a gap).
+Consecutive drawn columns are connected (`(prevX,prevY)→(x,y)`). The first drawn column, and any
+column following a skipped one, is drawn alone (no connecting segment across a gap).
 
 **Which bands set `Interp`.** The producer sets `Interp` from the `nativeFast(class, lo,
 hi)` predicate, which has a **single divisor boundary at 4**:
@@ -397,10 +438,10 @@ Interp = (class == 0x20) || (class == 0x01) ||
 
 There is **no gap band**: divisor 5 and up (all decimated `0x80` bands) is non-interpolated.
 
-On the native-fast bands the display window is far fewer samples than 800 columns wide
+On the native-fast bands the display window is far fewer samples than the plot's columns
 (e.g. 125 samples at 25 ns/div), so `Interp=true` and each column reads the window at its
 fractional position and blends the two bracketing real samples. On the decimated bands
-`WinCols ≥ 800`, every column already maps to its own real sample, and nearest sampling
+`WinCols ≥ 800`, so every column already maps to its own real sample, and nearest sampling
 is used (no upsampling gap to smooth).
 
 **Why linear, not sinc.** With `Interp=true`, nearest sampling would hold each sample flat
@@ -437,54 +478,79 @@ so the correct picture is a solid vertical **min..max band** per column (the pea
 look), not a single line. This branch runs **only** when the frame's `IsEnv` flag is set
 (slow ≥ 5 ms/div and roll ≥ 100 ms/div bands). `EnvMin`/`EnvMax` hold `channels × EnvCols`
 per-column `(min,max)` pairs (`EnvCols = 800`), planar channel-major, reduced by the
-producer from the real drained samples of each channel.
+producer from the real drained samples of each channel (§10.7).
 
-For each enabled channel `ch` (C1 in `colC1`, C2 in `colC2` when `twoChan`), pick the
-channel colour `col`, then for each panel column `x = 0..799`:
-1. `c = x × EnvCols / 800` (clamped to `EnvCols-1`).
-2. `yTop = sampleToY(EnvMax[ch·EnvCols+c])`, `yBot = sampleToY(EnvMin[ch·EnvCols+c])`
-   (max code is higher on screen).
+For each shown channel `ch`, in the channel's colour, and each column `x = 0..w−1` of the plot:
+1. `c = x × EnvCols / w`.
+2. `yTop` = the row of `EnvMax[ch·EnvCols+c]`, `yBot` = the row of `EnvMin[ch·EnvCols+c]` (§6.1; the
+   max code is higher on screen).
 3. Swap if `yTop > yBot`.
-4. Fill every row `y = yTop..yBot` with `col`.
+4. Fill every row `y = yTop..yBot` with the channel's colour.
 
 Every filled pixel lies between a real captured min and max — nothing is synthesized.
-Since `EnvCols` is already 800, the `x → c` map is 1:1 in practice.
 
 ---
 
-## 7. Liveness strip
+## 7. Run state and earlier records
 
-A 2-pixel-tall strip along the very top edge (`y = 0` and `y = 1`, `x = 0..799`) shows at
-a glance, from a photo of the panel, whether the displayed frame is a fresh coherent
-capture or a held/stale one:
+What the plot shows is always named: a fresh capture, an earlier one, or none.
 
-- Colour `colOK` (green) when `live` (i.e. `fresh` from `Consume`) is true **and**
-  `f.Ptp ≥ 8`.
-- Colour `colStale` (red) otherwise (held frame, wedged, or a flat/dead trace).
-
-The same strip is drawn on both the trace and envelope paths.
+- The head's **state text** (§10.1) says whether the scope runs, waits, is stopped or armed.
+- An **earlier record** shown while a trigger waits or a Single is armed has its traces dimmed to 7/15
+  of the channel colour over `plot`, its readings dimmed, and a status text: "Armed · previous
+  frame", "No crossing · previous frame". A finished Single reads "Single captured · frame N".
+- **Stretches no capture covered** in a roll view are drawn as in §6.2 (`heldColor`).
+- The engine's **loading** work (an image or a full record) shows, once it has taken 150 ms, as a
+  percentage and a 2-pixel progress bar in the head, or beside the text line of the focus view.
 
 ---
 
-## 8. Colour palette (RGB565)
+## 8. Colours
 
-| Name | RGB | Use |
+Every colour is a **token** of the palette the LCD and the web page share. The single source is
+`open-dso-core/design/tokens.json`; `go generate ./design` makes `palette_gen.go` (the LCD's) and
+`tokens.css` (the web's) from it, and a test holds them equal to it. The renderer looks tokens up by
+name (`tok`); it holds no colour values of its own.
+
+A **skin** is a set of token colours: one scheme in one mode, with or without colour-blind traces.
+
+| Choice (VIEW tab) | Values | Factory |
 |---|---|---|
-| `colBG` | `(0, 0, 16)` | background (near-black blue) |
-| `colGrid` | `(40, 40, 60)` | graticule grid lines |
-| `colAxis` | `(80, 80, 110)` | centre cross-hairs (column 5, row 4) |
-| `colC1` | `(255, 236, 0)` | channel 1 trace / envelope (yellow) |
-| `colC2` | `(240, 108, 196)` | channel 2 trace (pink, the panel's C2 marking) |
-| `colOK` | `(0, 200, 0)` | liveness strip: fresh coherent frame |
-| `colStale` | `(220, 40, 40)` | liveness strip: held / wedged / dead |
-| `colSR` | `(53, 200, 232)` | super-res overlay and gate markers (cyan) |
-| `colMenuBg` | token `lcd-menu` `#080c1c` | sheet tab strip, pane header band, F-key column |
-| `colBoxBg` | token `lcd-box` `#060a16` | the sheet's side panel, the byte picker box, measurement boxes |
-| `colWarn` | token `warn` | warnings in the panes (a sample-limited eye) |
-| `colCursor` | token `cursor` | the eye diagram's sample-point and threshold cursors |
+| Colours | Leaf, Flint, Birch, Copper, Fjord | Flint |
+| Mode | Night, Day, High contrast, Dark room | Night |
+| Colour-blind traces | Off, On | Off |
+| Typeface | Standard, Mono, Serif, Condensed, Rounded | Condensed |
 
-The palette is generated into `lcd/palette_gen.go` from `web/tokens.json` (the source shared with
-the web UI); the values above that predate it are the defaults it replaced.
+A skin changes colours, the graticule's strokes (§5) and the way a selected item is painted, never a
+place, a size or a text. A trace keeps its colour in every scheme of a mode. A choice shows at the
+next picture. The choices are the instrument's preferences: the settings file keeps them by name, a
+settings file that names no look gets the factory look, and setups and Default Setup leave them alone.
+Factory reset puts the factory look back.
+
+A selected item is painted by its scheme: Leaf fills it and draws a line above and below, Flint fills
+it with a 3-pixel bar in `accent` at its left, Birch and Copper fill a solid block of `accent` with its
+text in `accent-ink`, Fjord fills it with rounded corners. Where it is not the block, the fill is `pick-bg`
+(edge `pick-edge`) in a pane's table and `on-bg` (edge `on-edge`) in a sheet; the text is `pick-fg`.
+
+Tokens by job:
+
+| Job | Tokens |
+|---|---|
+| Channels, math, references | `c1`, `c2`, `math`, `ref` (REF B at 9/15 over `plot`), `mask` |
+| Plot ground and graticule | `plot`, `grid`, `grid-minor`, `centre`, `ruler`, `axis-c1`, `axis-c2`, `badge-ink` |
+| Trigger, and nothing else | `trigger`, `trig-zero`, `trig-level` |
+| Selected or being changed, and nothing else | `accent`, `accent-ink`, `pick-bg`, `pick-edge`, `pick-fg`, `on-bg`, `on-edge`, `tab-on` |
+| Run state | `run`, `stop` |
+| Text | `fg`, `dim` (not in use, still at 4.5:1 contrast) |
+| Bars | `lcd-bar`, `lcd-line` (head), `lcd-bar2` (sub-bar), `lcd-foot-line`, `divider` |
+| Rail and F-key column | `well`, `rail-line`, `rail-fg`, `slot-empty` |
+| Pane, foot jobs | `pane-bg`, `pane-line`, `tool-key`, `tool-fg` |
+| Cursors | `cursor`, `cursor-badge`, `cursor-ink` |
+| Spectrum marker | `fft-cursor`, `fft-mark-bg` |
+| Record bar | `nav-edge`, `nav-handle`, `nav-fill`, `nav-shade` |
+| Notes, help | `info-bg`, `info-edge`, `info-fg` |
+| Warnings, faults | `warn`, `danger-fg` |
+| Super-resolution | `sr` |
 
 ---
 
@@ -494,10 +560,9 @@ the web UI); the values above that predate it are the defaults it replaced.
    the single acquisition owner. The renderer works from a frozen copy only. A second bus
    consumer during the owner's capture-halt window would wedge the engine — the renderer
    must never introduce one.
-2. **The render loop period MUST NOT drop below ~50 ms.** The renderer shares the ARM SoC
-   with the acquisition/panel/publish goroutines; running faster starves them and
-   regresses both capture uniformity and the served frame rate (§2). 50 ms is a hard
-   floor, not a cosmetic default.
+2. **The display is paced (§2).** The renderer shares the ARM SoC with the acquisition, panel
+   and publish goroutines; a loop that draws as fast as it can starves them, and both the
+   capture uniformity and the served frame rate suffer.
 3. **Draw only `[:Valid]`.** The `C1`/`C2` buffers are sized to the arena's native-fast
    capacity and reused; the tail past `Valid` is stale data from a previous band.
 4. **The producer must clear `IsEnv`/`EnvCols` on every real-time frame** (§3). The
@@ -510,125 +575,119 @@ the web UI); the values above that predate it are the defaults it replaced.
 7. **Interpolate only real samples.** Linear interpolation is display reconstruction of
    captured samples; it must never invent samples, and sinc/sin(x)/x must not be used
    (it overshoots the band-limited edge).
-8. **Draw a full frame before Present.** There is no incremental update; the back buffer
-   is fully repainted (fill → graticule → trace/envelope → strip) each iteration, then
-   flipped whole.
-9. **Hold, don't blank, on a quiet display.** `Consume` returning `fresh == false` means
-   re-present the last frame; the strip goes red but the trace stays.
+8. **Draw a full frame before Present.** The back buffer always holds a complete picture
+   (§4), which is then flipped whole.
+9. **Hold, don't blank, on a quiet display.** `Consume` returning `false` means that the last
+   frame stays on the screen; the state text says that it is an earlier one (§7).
 10. **Draw through the surface interface (§1.3), not `/dev/fb0` directly.** The renderer
     must be surface-agnostic so an in-memory surface can back it for verification.
 
 ---
 
-## 10. Overlay layer — HUD, cursors, task workspaces (reference layout)
+## 10. The instrument frame
 
-The minimal renderer of §§2–7 draws **graticule + trace/envelope + the 2-px liveness
-strip only**. The on-screen HUD read-outs, cursors, and the workspace UI (§10.3) are a separate
-**overlay** painted on top of the same back buffer, after the trace/envelope and before
-`Present`. The overlay is text-driven and uses a compact **5×7 bitmap font** (§10.0): at
-scale 1 a glyph cell is **5 px wide + 1 px inter-glyph space (advance 6 px)** and **7 px
-tall**; row height = `7 × scale`, string width = `len(runes) × 6 × scale`. Out-of-range
-pixels are clipped by the surface. The overlay never reads capture state — it is fed the
-same frozen frame plus the UI-state snapshot.
+The frame (`open-dso-core/render/shell*.go`) is the whole picture of an 800×480 LCD without touch:
+the plot with its bars, panes, sheets and notes. It is drawn from the frozen frame, the display state
+and a **view snapshot** (`uimodel/wsview.View`) the panel controller builds: plain data (texts,
+semantic colours, layout numbers), no logic. The renderer never reads capture state. What the keys and
+knobs do is spec 08 §7.
 
-### 10.0 Bitmap font
+### 10.0 Text
 
-Each glyph is **5 column bytes**; each column byte is a 7-bit vertical bitmap with
-**bit 0 = top row, bit 6 = bottom row**. Advance per glyph = `glyphW(5) + 1 = 6` px at
-scale 1. `Draw(surface, x, y, str, colour, scale)` renders each set bit as a `scale×scale`
-block at `(x + col·scale, y + row·scale)`, then advances `x` by `6·scale`; unknown runes
-render **blank** (a space). `DrawRight(surface, xr, y, …)` right-aligns by drawing at
-`xr − Width(str, scale)`.
+Text is anti-aliased: a glyph is a box of 4-bit coverage blended over its ground. The glyphs, their
+advances and the text cells are generated into `open-dso-core/design/uifont_gen.go` by
+`gen_uifont.py`; there is no font file on the instrument.
 
-```go
-var glyphs = map[rune][5]byte{
-    ' ':  {0x00, 0x00, 0x00, 0x00, 0x00}, '!':  {0x00, 0x00, 0x5F, 0x00, 0x00},
-    '"':  {0x00, 0x07, 0x00, 0x07, 0x00}, '#':  {0x14, 0x7F, 0x14, 0x7F, 0x14},
-    '%':  {0x23, 0x13, 0x08, 0x64, 0x62}, '\'': {0x00, 0x05, 0x03, 0x00, 0x00},
-    '(':  {0x00, 0x1C, 0x22, 0x41, 0x00}, ')':  {0x00, 0x41, 0x22, 0x1C, 0x00},
-    '*':  {0x14, 0x08, 0x3E, 0x08, 0x14}, '+':  {0x08, 0x08, 0x3E, 0x08, 0x08},
-    ',':  {0x00, 0x50, 0x30, 0x00, 0x00}, '-':  {0x08, 0x08, 0x08, 0x08, 0x08},
-    '.':  {0x00, 0x60, 0x60, 0x00, 0x00}, '/':  {0x20, 0x10, 0x08, 0x04, 0x02},
-    '0':  {0x3E, 0x51, 0x49, 0x45, 0x3E}, '1':  {0x00, 0x42, 0x7F, 0x40, 0x00},
-    '2':  {0x42, 0x61, 0x51, 0x49, 0x46}, '3':  {0x21, 0x41, 0x45, 0x4B, 0x31},
-    '4':  {0x18, 0x14, 0x12, 0x7F, 0x10}, '5':  {0x27, 0x45, 0x45, 0x45, 0x39},
-    '6':  {0x3C, 0x4A, 0x49, 0x49, 0x30}, '7':  {0x01, 0x71, 0x09, 0x05, 0x03},
-    '8':  {0x36, 0x49, 0x49, 0x49, 0x36}, '9':  {0x06, 0x49, 0x49, 0x29, 0x1E},
-    ':':  {0x00, 0x36, 0x36, 0x00, 0x00}, '<':  {0x08, 0x14, 0x22, 0x41, 0x00},
-    '=':  {0x14, 0x14, 0x14, 0x14, 0x14}, '>':  {0x00, 0x41, 0x22, 0x14, 0x08},
-    '?':  {0x02, 0x01, 0x51, 0x09, 0x06}, '@':  {0x32, 0x49, 0x79, 0x41, 0x3E},
-    'A':  {0x7E, 0x11, 0x11, 0x11, 0x7E}, 'B':  {0x7F, 0x49, 0x49, 0x49, 0x36},
-    'C':  {0x3E, 0x41, 0x41, 0x41, 0x22}, 'D':  {0x7F, 0x41, 0x41, 0x22, 0x1C},
-    'E':  {0x7F, 0x49, 0x49, 0x49, 0x41}, 'F':  {0x7F, 0x09, 0x09, 0x09, 0x01},
-    'G':  {0x3E, 0x41, 0x49, 0x49, 0x7A}, 'H':  {0x7F, 0x08, 0x08, 0x08, 0x7F},
-    'I':  {0x00, 0x41, 0x7F, 0x41, 0x00}, 'J':  {0x20, 0x40, 0x41, 0x3F, 0x01},
-    'K':  {0x7F, 0x08, 0x14, 0x22, 0x41}, 'L':  {0x7F, 0x40, 0x40, 0x40, 0x40},
-    'M':  {0x7F, 0x02, 0x0C, 0x02, 0x7F}, 'N':  {0x7F, 0x04, 0x08, 0x10, 0x7F},
-    'O':  {0x3E, 0x41, 0x41, 0x41, 0x3E}, 'P':  {0x7F, 0x09, 0x09, 0x09, 0x06},
-    'Q':  {0x3E, 0x41, 0x51, 0x21, 0x5E}, 'R':  {0x7F, 0x09, 0x19, 0x29, 0x46},
-    'S':  {0x46, 0x49, 0x49, 0x49, 0x31}, 'T':  {0x01, 0x01, 0x7F, 0x01, 0x01},
-    'U':  {0x3F, 0x40, 0x40, 0x40, 0x3F}, 'V':  {0x1F, 0x20, 0x40, 0x20, 0x1F},
-    'W':  {0x3F, 0x40, 0x38, 0x40, 0x3F}, 'X':  {0x63, 0x14, 0x08, 0x14, 0x63},
-    'Y':  {0x07, 0x08, 0x70, 0x08, 0x07}, 'Z':  {0x61, 0x51, 0x49, 0x45, 0x43},
-    '[':  {0x00, 0x7F, 0x41, 0x41, 0x00}, ']':  {0x00, 0x41, 0x41, 0x7F, 0x00},
-    '^':  {0x04, 0x02, 0x01, 0x02, 0x04}, '_':  {0x40, 0x40, 0x40, 0x40, 0x40},
-    'a':  {0x20, 0x54, 0x54, 0x54, 0x78}, 'b':  {0x7F, 0x48, 0x44, 0x44, 0x38},
-    'c':  {0x38, 0x44, 0x44, 0x44, 0x20}, 'd':  {0x38, 0x44, 0x44, 0x48, 0x7F},
-    'e':  {0x38, 0x54, 0x54, 0x54, 0x18}, 'f':  {0x08, 0x7E, 0x09, 0x01, 0x02},
-    'g':  {0x0C, 0x52, 0x52, 0x52, 0x3E}, 'h':  {0x7F, 0x08, 0x04, 0x04, 0x78},
-    'i':  {0x00, 0x44, 0x7D, 0x40, 0x00}, 'j':  {0x20, 0x40, 0x44, 0x3D, 0x00},
-    'k':  {0x7F, 0x10, 0x28, 0x44, 0x00}, 'l':  {0x00, 0x41, 0x7F, 0x40, 0x00},
-    'm':  {0x7C, 0x04, 0x18, 0x04, 0x78}, 'n':  {0x7C, 0x08, 0x04, 0x04, 0x78},
-    'o':  {0x38, 0x44, 0x44, 0x44, 0x38}, 'p':  {0x7C, 0x14, 0x14, 0x14, 0x08},
-    'q':  {0x08, 0x14, 0x14, 0x18, 0x7C}, 'r':  {0x7C, 0x08, 0x04, 0x04, 0x08},
-    's':  {0x48, 0x54, 0x54, 0x54, 0x20}, 't':  {0x04, 0x3F, 0x44, 0x40, 0x20},
-    'u':  {0x3C, 0x40, 0x40, 0x20, 0x7C}, 'v':  {0x1C, 0x20, 0x40, 0x20, 0x1C},
-    'w':  {0x3C, 0x40, 0x30, 0x40, 0x3C}, 'x':  {0x44, 0x28, 0x10, 0x28, 0x44},
-    'y':  {0x0C, 0x50, 0x50, 0x50, 0x3C}, 'z':  {0x44, 0x64, 0x54, 0x4C, 0x44},
-}
-```
+| Face | Use |
+|---|---|
+| `Sans12` | labels, body text, captions, help |
+| `Sans12B` | the head's texts, F-key names, readings |
+| `Sans13B` | the choices of the F-key column |
+| `Mono12`, `Mono12B` | table cells and values (digits all as wide) |
+| `Sans11` | axis numbers, rail tags, sheet tabs |
+| `Sans30B` | the note name of the Sound view |
 
-### 10.1 Status read-outs
+Every face exists in five typefaces (Standard, Mono, Serif, Condensed, Rounded) with the same runes,
+text cells and baselines. The layout is measured in Standard; a text that is wider in another
+typeface is set closer, first its spaces and then its letters, so it keeps its place and is never cut
+by the choice of typeface.
 
-Drawn at scale 1. Coordinates are the glyph top-left; `W=800`, `H=480`.
+**Wording and numbers.** A value has a space before its unit (`500 mV/div`, `12.5 kHz`), at most the
+digits its resolution gives, and an SI prefix chosen by magnitude, `µ` included; the minus is `−`,
+the probe factor `10×`, a difference `Δ`. A value that rounds up to 1000 of a prefix takes the next
+one. Channels are `CH1`, `CH2`. Titles are in sentence case. A reading without a value is a dash.
 
-| Position `(x,y)` | Text | Colour |
+### 10.1 Layout, head and foot
+
+Rows and columns of the frame (constants of `shell.go`):
+
+| Part | Place | Ground, line |
 |---|---|---|
-| `(4, 2)` | `C1 <v/div>` (e.g. `C1 500mV`) | `colC1` yellow |
-| `(96, 2)` | `C2 <v/div>` | `colC2` pink |
-| `(200, 2)` | `M <time/div>` (main timebase) | `colInfo` grey `(200,200,200)` |
-| `(262, 2)` | `x<n>` while zoomed (the zoom factor) | `colTrig` |
-| right-justified at `(796, 2)` | `T C<n> <^\|v> <level> <state>` — trigger source channel `n`, edge (`^` rising / `v` falling), level in volts at the tip, sweep state; another trigger type `T <tag> <state>` | `colTrig` green `(64,255,64)` |
-| `(4, 471)` | `C1 Vpp <volts>` + (when the measurement has timing) `  f <freq>` | `colC1` |
-| `(410, 471)` | `C2 Vpp <volts>` + `  f <freq>` | `colC2` |
+| Head | rows 0–23 (24 high) | `lcd-bar`, `lcd-line` |
+| Pane | under the head, as high as its rows (§10.3) | `pane-bg`, `pane-line` |
+| Sub-bar | 22 high, under the pane | `lcd-bar2`, `pane-line` |
+| Plot | what is left | `plot` |
+| Record bar | 20 high, over the foot, in SCOPE only | `plot` |
+| Foot | rows 456–479 (24 high) | `lcd-bar`, `lcd-foot-line` |
+| Rail | 36 wide at the right edge, head to foot | `well`, `rail-line` |
+| F-key column | 92 wide at the right edge, in the rail's place | `well`, `rail-line` |
 
-In X-Y, FFT, Bode and the spectrogram the `(200, 2)` field names the view (`X-Y`, `FFT`, `BODE`,
-`SPGM`) instead of the timebase.
+The plot reaches from the left edge to the rail. Its margins on a **Y-T plot** are 1 row above and
+below, and at the sides as wide as the axis numbers need: at least 3 pixels, and at least 15 where a
+channel's zero badge stands. Every other view has the margins its own numbers need.
 
-The bottom-row `y = H-9 = 471` keeps the 7-px glyphs inside the panel.
+In the Y-T plot, from back to front over the graticule and the traces:
 
-**Value formatting.** All numeric fields use 3 significant figures
-(`strconv.FormatFloat(x, 'g', 3, 64)`) with an SI prefix chosen by magnitude, the sign kept
-(`siScale`). A value that rounds up to 1000 of a prefix takes the next one (`999.96 ns` reads
-`1us`), never scientific notation. The suffixes are ASCII (`us`, not `µs`) and follow the
-number directly: `fmtVolt` (V, mV), `fmtTdiv` (s, ms, us, ns), `fmtFreq` (MHz, kHz, Hz).
+- **Trigger:** a vertical line in `trig-zero` at the trigger's time and a dashed line (4 on, 6 off) in
+  `trig-level` at its level; a `T` badge of 13 pixels in `trigger` at the plot's top edge over the
+  time, and one at the side of the trigger's source channel at the level.
+- **Channels:** each channel's volts at the division lines (`axis-c1` at the left, `axis-c2` at the
+  right) and its zero as a 13×16 badge in the channel's colour with the channel's digit in `badge-ink`,
+  on the same side: CH1 left, CH2 right.
+- **Time ruler:** along the plot's bottom, in `ruler`: the times from the trigger in steps of 1, 2, 2.5
+  or 5 of a decade, a `0` in `trigger` while the trigger is in view, the unit at the last one.
+- **References** dashed (6 on, 4 off) in `ref`; the mask, zones, math and the super-resolution overlay
+  in their tokens.
+- **Readings** (SCOPE): for each shown channel its name, `Vpp` and frequency in cells that keep their
+  place when a figure changes width, with no ground but a rim in the plot's colour. They stand in a
+  row no trace runs through: over the ruler, else under the top `T` badge, else in a row of 18 the
+  plot gives up. The better row is taken again only after it has been free for 60 pictures.
 
-**Trigger read-out.** Assembled as `fmt.Sprintf("T C%d %s %s %s", trigSrc+1, edge,
-fmtVolt(level), state)` and drawn right-aligned ending at `x = W-4 = 796`, `y = 2`. `edge` is
-`"^"` rising, else `"v"`; the level is the trigger level in volts at the probe tip. `state`
-starts as `"AUTO"` (`"NORM"` in Normal) and the first that holds of these replaces it: running
-a single → `"SNGL"`; not running → `"STOP"`; a roll view → `"ROLL"`; Normal with nothing
-published lately (`Waiting`: the held frame's trigger no longer describes now) → `"WAIT"`;
-the frame triggered → `"T'D"`; Normal → `"WAIT"`. The web's trigger chip uses the same words
-in the same order. A trigger that is no plain edge is named instead of the edge and level
-(`"T <tag> <state>"`): a serial trigger by its match as the BUS table writes it (`SER AA`, cut to
-eleven characters), a zone trigger `ZONE C<n>`, a pulse or slope trigger by its condition
-(`PULSE >4us C1`, `SLOPE 10ns-60ns C1`, `any`), a video trigger by its line (`VIDEO L20 C1`).
+**Record bar.** SCOPE shows it while the plot holds less than the record: the whole record as a
+minimum and maximum per column, the part on the plot in a bracket (`nav-edge`, handles 4×14 in
+`nav-handle`, tinted `nav-fill`), the rest shaded with `nav-shade`.
 
-**Bottom-row Vpp / frequency.** Per shown channel, the frame measured by the shared measure
-package as the MEASURE readouts and the web measure it (`chanMeasure`: calibrated, probe-scaled
-volts, the display coupling and invert): `Vpp`, and `  f <freq>` appended when the measurement
-has timing (`HasTiming`).
+**Head.** From the left: the workspace's name (or the open tab's), a 7-pixel marker (round while
+running, square when stopped) and the acquisition state in words:
+
+| State | Text | Colour |
+|---|---|---|
+| AUTO searching | `Autoset · searching` | `fg` |
+| A decoded stream | `Stream · starting`, `Running · stream` | `fg`, `run` |
+| Stopped, stopped by a Single | `Stopped`, `Stopped · single` | `stop` |
+| Single armed | `Single · waiting` | `fg` |
+| Roll | `Running · roll` | `run` |
+| No trigger lately, or Normal without one | `Running · waiting` | `fg` |
+| Triggered | `Running · triggered` | `run` |
+| Auto without a trigger | `Running · auto` | `run` |
+
+The first row that holds is the text. At the right, each in a slot of a fixed width so that no figure
+moves its neighbour, read from the right edge: the sample rate (`/ch` when several channels are
+sampled), the time/div the plot shows, the trigger, and the frequency of the trigger's channel
+(not in SCOPE, whose readings have it, nor in Sound). The
+trigger is, in `trigger`, its source, a slope arrow and the level; a trigger that is no plain edge is
+named in words (`SPI · 55 AA`, `CH2 pulse < 5 ns`, `CH1 zone`, `CH1 video line 20`). Columns 240–440 hold
+the instrument's address, dimmed, and while a record or image loads its percentage and progress bar.
+
+**Foot.** From the left, each channel's scale, coupling and probe (`CH1 500 mV/div · DC · 10×`, or
+`Off`); the jobs of the knobs (the control in bold `tool-key`, its job in `tool-fg`, a push marked `⤓`);
+what the workspace's key does again (`F2 again · Choose a view`); the trigger mode (Auto, Normal,
+Single); the record's depth. When it is too long the depth goes first, then the words of the scales.
+
+**Rail.** One row a key, the rows' centres at the keys' (80, 160, 240, 320, 410): `F1` in `Sans12B` over
+the workspace's tag (Scope, Bus, FFT, Meas, Comp) in `Sans11`; the active one filled: solid
+`accent` in Leaf, Birch and Copper, `on-bg` in Flint (with a 3-pixel bar in `accent` under the tag) and in
+Fjord (with rounded corners).
 
 ### 10.2 Cursors
 
@@ -637,178 +696,170 @@ or the Adjust push in MEASURE). They are anchored to the signal, not the screen:
 keeps its time from the trigger (seconds), a volts cursor its volts at the probe tip of the
 channel it was placed on (the trigger source for "At trigger" and AUTO, else the shown channel).
 A timebase, trigger position, zoom, V/div, offset or probe change moves them on the screen to
-the same instants and levels, so `dt` and `dV` read as before. The panel hands the renderer their
-screen fractions now (`curX`, `curY`, beyond 0..1 when off the screen). Each is a
-dashed line, one pixel every 2nd row (column) across the plot's ±4 divisions (the full plot
-width), the active one in `colTrig` and the other in `colDim` so it does not vanish into the
-graticule; a cursor off the screen keeps its value and is drawn as a small arrow with its letter
-at the side it is beyond. A knob step moves a cursor a hundredth of the screen at the scale shown
-(an off-screen cursor comes in from its edge); the CURS rows give the time or volts and where it
-shows (`+1.2us (4.2div)`, `+3ms (right)`). The delta read-out sits in a box at the plot's top centre (`y = y0 + 24`):
-`dt <time>  1/dt <freq>` for time cursors, with `dt = |curX[0] − curX[1]| × 10 × time/div`
-(the same as the difference of their times)
-(divided by the zoom factor while zoomed) and `1/dt` only when `dt > 0`; `dV1 <volts>  dV2 <volts>`
-for volts cursors, each shown channel's `|curY[0] − curY[1]| × 8 × V/div × probe`. MEASURE's pane
-lists each cursor's time from the trigger, read through the trace window (§4.1), and the shown
-channels' trace volts there.
+the same instants and levels, so `Δt` and `ΔV` read as before. The settings file keeps them the same
+way: `cur_t`, `cur_v`, the channel `cur_v_ch`, and `cur_at`, which says that they are placed.
 
-### 10.3 Task workspaces, settings sheets and the F-key column
+The panel hands the renderer their screen fractions (beyond 0..1 when off the screen). Each is a line
+in `cursor`, 4 pixels on and 4 off, across the plot, drawn after everything else in it and leaving
+out the dashes that would cross a text. Its letter stands in a 17×17 badge (`cursor-badge`, ink
+`cursor-ink`) at the plot's edge; the one Adjust moves has a ring in `accent`. A cursor off the screen
+keeps its value and shows as an arrow with its letter at the side it is beyond.
 
-The panel's UI (spec 08 §7, ADR-TASK-WORKSPACES) is drawn by the overlay from a **view snapshot**
-(`open-dso-core/uimodel/wsview.View`) the panel controller builds: plain data (texts, semantic colours, layout
-numbers), no logic. The renderer maps the semantic colours onto the generated palette (§8) and draws
-with flat 1-px lines and filled rectangles and the 5×7 font only; no colour is hard-coded (the
-channel colours are always `colC1`/`colC2`).
+A single slow detent of Adjust (150 ms or more after the last) moves a cursor a thousandth of the
+screen, a quick turn a hundredth a detent; an off-screen cursor comes in from its edge. The CURS rows
+give the time or volts and where the cursor shows.
 
-**Layout.** With no menu open a **pictogram rail** 30 px wide occupies `x = 770..799` and the plot
-uses the freed width (`w = 770`); a workspace with a pane puts it under the top status row and the
-plot below it:
+The read-out stands in the readings' row at the right: `Δt` and `1/Δt` for time cursors (a dash for
+`1/Δt` when `Δt` is zero), `ΔV` of each shown channel for volts cursors. MEASURE's pane lists each
+cursor's time from the trigger, read through the trace window (§4.1), and the shown channels' trace
+volts there.
 
-| Workspace | Pane rows | Plot rows | Plot |
-|---|---|---|---|
-| SCOPE | none | full height (the trace mapping of §6.1) | the trace, X-Y |
-| BUS | `12..135` | `136..479` | the trace with the decode strip, or the eye diagram |
-| SPECTRUM | `12..149` | `150..479` | FFT, spectrogram or Bode |
-| MEASURE | `12..141` | `142..479` | the trace with cursors |
-| COMPARE | `12..103` | `104..479` | the trace with references, mask and math |
+### 10.3 Task workspaces
 
-Under a pane the eight vertical divisions span the plot exactly (graticule and trace mapping move
-together); the graticule is drawn across `w`, not 800. While a protocol is decoded the Y-T plot
-ends above the decode strip (rows `442..468`, above the bottom readout row), in every workspace:
-the −4 division row sits just over it and the eight divisions are that much shorter, the
-graticule, the trace mapping, the markers, cursors, mask and zones with them, so no trace (AUTO's
-fit or a trace placed low by hand) lies under the decoded bytes. The strip's label row carries the
-selected packet's number and the match ticks. The bottom Vpp/f readouts and the measurement
-boxes give way where a pane shows the same figures.
+| Workspace | Pane | Plot |
+|---|---|---|
+| SCOPE | none | the Y-T plot, or X-Y |
+| BUS | the packets, 2 to 5 rows by the length of the list; the eye's figures; one line for the stream; none for Visual | the Y-T plot with the decode strip, the eye diagram, the stream's transcript, or the picture of the bus |
+| SPECTRUM | the peaks, 3 to 5 rows, beside a small time trace; Sound's own pane | FFT, waterfall, Bode or sound |
+| MEASURE | the statistics, 3 to 5 rows, or all values, 9 rows | the Y-T plot with the cursors |
+| COMPARE | five rows | the Y-T plot with references, mask and math |
 
-**Rail.** One 28×34 tab per F-key, vertically centred on the physical F1..F5 (the `softkeyY` row
-centres 80, 160, 240, 320, 410): a 22×14 pictogram (a wave; packets on a strip; spectral lines; two
-cursors and the distance between them; a wave in a dotted mask band) over a 4-letter tag (`SCOP BUS
-SPEC MEAS COMP`). The active tab is filled amber (`colTrig`) with dark content, the others outlined
-in `colGrid`. After a workspace key a one-line label (`F3 SPECTRUM   again: FFT / Spectrogram /
-Bode`) sits left of the rail beside that key for 1.6 s.
+A table of `n` rows is `8 + 17·(n+1)` pixels high (a row is 17, one is the heading). A pane grows at
+once and shrinks only after its smaller size has served for 60 pictures, so the plot does not jump
+with the traffic. The eight divisions always span the plot.
 
-**Pane.** A 12-px header band in `colMenuBg` at `y = 12` with the workspace's name in amber at
-`(4, 14)`, a caption, and a dim hint right-aligned; the pane body; a **tool line** at `plotTop − 12`
-naming the knobs' jobs (`Adjust: packet  push: pick bytes  Position: next match ...`) with the
-active key's next view in amber at its right end (`F2 again: Eye diagram`); an axis rule at
-`plotTop − 1`. SCOPE has no pane: its name sits in the top bar and the Adjust tag
-(`Adjust: Level 200mV`, amber while just turned) in the bottom row.
+**Sub-bar.** The view's title at the left (`Packets`, `Eye diagram`, `Stream`, `Visual`, `Waterfall`, `Bode`,
+`Sound`), its caption, status or notice in the middle, the span or the pane's own word at the right. It
+is left out where the pane's table says the same (BUS packets, the peak table, MEASURE, COMPARE) and in
+SCOPE; a warning or a notice then goes into the plot's readings row.
 
-- **BUS packets:** a fixed-column hex dump — the list number, a box of 16 hex cells (18-px pitch, a
-  6-px gap after the 8th), a separate left-aligned string box with the same bytes as text (`.` for
-  non-printables), the byte count and the match bytes in amber (cut packets say so, dim). Eight lines,
-  at most three per packet, scrolled to keep the selected packet (a `>` and a `colGrid` band) in view;
-  framing errors are `ER` cells in `colStale`. Under the trace the decode strip boxes the selected
-  packet in amber with its number and ticks the packets holding the match (both in its label row).
-- **Byte picker:** the pane framed in amber; the bytes at scale 2 in a window around the first byte
-  (filled amber), the next three underlined, a bar before each message start, `ERR` in `colStale`.
+- **BUS packets:** a table of Packet, Start, Hex, Text and Status in columns that hold still while the
+  same messages repeat, the selected packet painted as selected, a packet with a decode error marked
+  in Status; beside it a column of 225 pixels with the facts of the bus and of the selected packet
+  (lines, rate, format, address, start, match). Zoomed, the packet's interval is tinted on the plot.
+- **Byte picker:** a pane 64 pixels high in the table's place: the bytes in cells of 32 pixels, the
+  picked ones painted as selected, their number changed with F2 and F3 (spec 08 §7.2).
 - **Eye diagram:** the plot shows two UI around the bit centre (192 grid columns per UI, 2 px each,
-  768 px; labels `-1 UI -0.5 0 +0.5 +1 UI`), the 8 divisions in 2-px rows; the fold's density in four
-  shades mixed from the data line's channel colour over the screen colour; the eye opening as a dashed
-  amber box; the sample-point (`S`) and threshold (`T`) cursors dotted in `colCursor`. The pane has
-  a small live time trace and the figures (bit rate to five figures, UI with its samples per UI,
-  crossing, UI folded, eye height and width, rise, fall, TIE rms and pk-pk, RJ / DJ, period and
+  768 px), the 8 divisions in 2-px rows; the fold's density in four shades mixed from the data line's
+  channel colour over `plot`; the eye opening as a dashed box, `Opening`; the sample-point (`S`) and
+  threshold (`T`) cursors with their badges. The pane has the figures (bit rate, UI with its samples
+  per UI, crossing, UI folded, eye height and width, rise, fall, TIE rms and pk-pk, RJ / DJ, period and
   cycle-to-cycle jitter) with `<`/`>` on bounds when the edges fall between samples, and a warning
   when sample-limited. The eye folds full-rate raw records only (`Frame.FullRate`: the converters' own
   samples, no envelope, decimation, roll, average, ERES or precision filter; it leases them while shown
-  and between captures; leaving the eye, by F2 or another workspace, ends that lease, and a raw read
-  in flight only for it is abandoned, so the packets come from the live capture at once), every sample of a fast bus; any other frame leaves the eye as it is, so it never
-  flips to a coarser picture between them. Without a full-rate frame it says why (`Waiting for a
-  full-rate capture...`, or the S/DIV or ACQ setting that gives one), and an eye that has gone 6 s
-  without one while running is marked `Held: no full-rate capture for N s`. It starts over when its
-  settings change, or when three captures in a row are off its clock period. The web's eye draws the same picture with the same figures in the same order (one engine:
-  the JS eye and its Go port agree step for step).
-- **SPECTRUM:** a small time trace, the peak table (frequency, level dBV, level against the top
-  peak, harmonic) in frequency order, a readout (top peak, THD), the marker line; the plot shows the
-  marker as a dotted amber line with a triangle on its level and a label, and a dim delta reference.
-  The spectrogram paints a row for each 2048-point stretch of a capture whose spectrum has 4096 points
-  or more (the stretch at the spectrum's stride and span, the newest on top), else the spectrum as one
-  row; its caption adds the rows' resolution ("RBW 20.3kHz (rows 81.4kHz)"). On the bench at 5 us/div
-  it fills its 432 rows in about 20 s at 5 frames a second, where a row a capture took 85 s.
-- **MEASURE:** the statistics table (now, mean, min, max, sdev, N), or all values of both channels in
-  two columns of nine (the 18 parameters, preshoot included, in the web's names and order), and the
-  cursor block. The statistics count only while MEASURE is shown, as on the web. The readout boxes drawn
-  over the trace in the other workspaces use the same names and figures. On a live min/max frame,
-  rise, fall and over/preshoot come from the frame's full-rate edge windows (`Frame.Edge`, `EdgeOpp`:
-  1024 record words around the trigger edge and around the next edge the other way), and so do the
-  timing and the mean of a signal the envelope does not resolve (`WindowTiming`, `WindowMean`); the
-  other figures come from the envelope; an inverted channel is inverted after both. The windows are
-  read twice a second and carried to the frames between (`Frame.EdgeRead` numbers the reads): the
-  statistics count a window figure on the frame its read is new to, each other figure once a frame.
-- **COMPARE:** five rows (MASTER, REF A, REF B, MASK, MATH); the selected row's action is written at
-  its right end; a stacking master shows a progress bar.
+  and between captures; leaving the eye, by another view or another workspace, ends that lease, and a
+  raw read in flight only for it is abandoned, so the packets come from the live capture at once), every
+  sample of a fast bus; any other frame leaves the eye as it is, so it never flips to a coarser picture
+  between them. Without a full-rate frame it says why (`Waiting for a full-rate capture...`, or the S/DIV
+  or ACQ setting that gives one), and an eye that has gone 6 s without one while running is marked
+  `Held: no full-rate capture for N s`. It starts over when its settings change, or when three captures
+  in a row are off its clock period. The web's eye draws the same picture with the same figures in the
+  same order (one engine: the JS eye and its Go port agree step for step).
+- **Stream:** the pane is one line of 26 pixels, the stream's state and what stops it; the plot shows
+  the transcript, up to 24 lines of 14 pixels in the mono face, or the record of a stopped stream.
+- **Visual:** the picture of the bus's traffic for the protocol decoded.
+- **FFT:** 9 divisions of 10 dB, the top one 10 dB above the peak, frequencies in steps of 1, 2 or 5; the
+  marker is a line in `fft-cursor` with its figures in a pill on `fft-mark-bg`. The pane has the peak
+  table (frequency, level, level against the largest peak, harmonic), THD, the window and its
+  resolution bandwidth.
+- **Waterfall:** a row for each 2048-point stretch of a capture whose spectrum has 4096 points or more
+  (the stretch at the spectrum's stride and span, the newest on top), else the spectrum as one row; its
+  caption gives the rows' resolution too. On the bench at 5 us/div it fills its 432 rows in about 20 s
+  at 5 frames a second.
+- **Bode:** gain in the upper 56 % of the plot, phase below, over a logarithmic frequency axis.
+- **Sound:** the note or the meter in the pane, its trace below.
+- **MEASURE:** the statistics table (Source, Now, Mean, Min, Max, σ, N), or all values in two halves of
+  nine (the 18 parameters, preshoot included, in the web's names and order), and the cursors' facts.
+  The statistics count only while MEASURE is shown, as on the web. On a live min/max frame, rise, fall
+  and over/preshoot come from the frame's full-rate edge windows (`Frame.Edge`, `EdgeOpp`: 1024 record
+  words around the trigger edge and around the next edge the other way), and so do the timing and the
+  mean of a signal the envelope does not resolve (`WindowTiming`, `WindowMean`); the other figures come
+  from the envelope; an inverted channel is inverted after both. The windows are read twice a second
+  and carried to the frames between (`Frame.EdgeRead` numbers the reads): the statistics count a window
+  figure on the frame its read is new to, each other figure once a frame.
+- **COMPARE:** the rows Master, REF A, REF B, Mask and Math under Input, State, Detail and the Adjust
+  push's action; a master under way shows a 120-pixel progress bar.
 
-**Settings sheet.** Full screen (the trace is not drawn). A tab strip at `y = 12` (17 px, `colMenuBg`):
-the workspace's name, its own tabs, a double bar, the other tabs dim; the open tab filled amber;
-`< S/DIV >` right-aligned. Rows from `y = 34`, 17 px each (section headers 13 px), to `x = 470`: the
-label at `x = 12`; an enum row writes every option inline from `x = 110`, the current one filled
-amber (grey when it is Off or the row is not in use), a list too long for the row windowed around the
-current option with `<`/`>`; a number row shows its value and a range gauge; an action row its
-labelled buttons; a slot row its summary; the highlighted row has a `>` and a `colGrid` band (an
-amber frame and `EDIT` while editing). Rows not in use are dim. Under the rows the tab's live status
-(and the SYS tab's guide). Right of the rows (`x = 478`, 202 px) a **live mini view** (`y = 34`,
-158 px: the trace with the cursors, or the X-Y, FFT, Bode or spectrogram being shown, tagged `LIVE`,
-`WAIT` or `STOP`) above a panel explaining the highlighted row (its value large when it fits, help,
-range, the knob that also changes it, and the keys). A hint line at `y = 469` names the keys that
-move and close the sheet. The byte picker of the Match bytes row is a box under (or above) that row;
-the match editor is a full-screen keyboard left of the F-key column.
+**Focus view.** The Display key gives a Y-T plot the whole 800×480 without margins, bars, pane or rail.
+One line at the top left has the state, each shown channel's scale and frequency and the time/div; at
+the top right stands the key that brings the frame back. The badges stand inside the plot.
 
-**F-key column.** While a sheet, the byte picker or the match editor is open, a 116-px column at
-`x = 684` (`colMenuBg`, an amber rule on its left) from `y = 30` (12 for the picker) carries the
-menu's title and, on each F-key's row (`softkeyY − 7`), the choice's label over its value; the current
-choice, or the key just pressed (for 350 ms), is filled amber.
+### 10.4 Settings sheets, reviews and the F-key column
 
-**Notices.** A short notice (`AUTO: UART 115200 8N1 on C1, decode on`: Auto filled in the decoder
-settings; `Trigger to centre`) is a
-boxed line centred on the plot for its duration; a remote change's `REMOTE  TRIG level 1.25V` line
-for 1.5 s; the autoset banner as before. All durations run on the panel controller's clock.
+A sheet, a review and the match editor fill the frame between head and foot; the trace goes on in the
+preview only.
 
-**Cost.** The heavy analysis (decode, the eye fold, the spectrum, the measurements, the repeat test)
-runs once per published frame in the panel's `OnFrame`, called by the LCD loop before it builds the
-view; the renderer only draws. The repaint signature includes a fingerprint of the view, so a held
-display is redrawn exactly when something on it changed.
+**Sheet.** A **tab strip** of 29 pixels under the head, the workspace's own tabs first, the open one
+painted `tab-on`. The rest, left of the F-key column, is two columns, the left one 11/21 of the inner
+width:
 
-### 10.4 C2 (second-channel) envelope
+- **Left, the rows,** 34 pixels each: the label at the left, the value now in `Mono12B` at the right, a
+  number also with a gauge of its range. The highlighted row is painted as selected. A row under edit has
+  its value in a box in `accent`; a number edited digit by digit has the digit underlined. A row the
+  other settings leave without use is dimmed. "More above" and "more below" say that the tab goes on.
+  Under the rows stand up to three lines of the tab's live status.
+- **Right, the preview** (`Signal preview`): the live trace with the trigger's time and level, or the
+  X-Y, FFT or Bode view being shown; under it the **help box** (`info-bg`, a 2-pixel edge in `info-edge`):
+  what the row does, its range and what it needs. On the Help page the guide takes the place of both.
 
-**Resolved:** the faithful slow/roll picture is a **per-channel** min/max envelope — C1 in
-`colC1` (yellow) and, when two channels are enabled, C2 in `colC2` (pink), each built from
-its own samples and drawn with the identical per-column min..max fill of §6.3. The min/max
-reduction is stored **planar, channel-major**: `channels × EnvCols` entries, channel `ch`
-occupying `EnvMin[ch·EnvCols : (ch+1)·EnvCols]` (same for `EnvMax`). The draw loop iterates
-`ch = 0..channels-1`, selects the channel colour, and fills every display column from
-`sampleToY(EnvMax[ch·EnvCols+c])` to `sampleToY(EnvMin[ch·EnvCols+c])`.
+The foot's row (ground `lcd-bar2`, line `tool-line`) names the keys that work here instead (`Adjust · row ⤓ edit`, `Position · change ⤓ default`,
+`S/DIV · tab`, `F1–F5 · choose`, `Menu · close`).
 
-The renderer runs the §6.3 fill once per enabled channel, indexing the planar buffer at
-`EnvMin[ch·EnvCols+c]` / `EnvMax[ch·EnvCols+c]`. The producer reduces C1 into the first
-planar half and, when two channels are enabled, C2's drained window (the roll producer
-already captures C2 into its own ring) into the second half. No new capture or bus access
-is introduced — C2 envelope samples are already drained alongside C1.
+**F-key column.** 92 pixels wide, shown while a sheet, a review, the match editor, the byte picker or
+the view list is open: on each key's row its name, its choice in `Sans13B` (on two lines when it is
+long) and a small value under it. The choice in force is painted as selected; the name of its key is in
+`accent`. A key without a choice has its name in `slot-empty`.
 
-### 10.5 Screen saver
+**Byte picker on the BUS tab:** its bytes take the preview's place. **Match editor:** a title, the
+pattern with its insertion cursor and the count of its units (32 at most), and the grid of the key set
+shown, left of the F-key column.
 
-After the SYS tab's Screen saver time without input (spec 08 §7.5) the loop stops drawing the
-workspace and draws only the saver: the screen black (`0x0000`), a 240×144 mini view of the live frame
-(the sheet thumbnail's graticule, traces and trigger pointer), and under it the run state at scale 2
-(`RUN` in `colOK`, `STOP` in `colStale`, `SINGLE` in `colTrig`), the time/div in `colInfo`, and at
-scale 1 a running mask test's `MASK pass N  FAIL M` (`colWarn` once one fails) or `Any key wakes the
-screen` in `colDim`. The 240×180 box moves one pixel right or left and one up or down every 200 ms,
-bouncing off the edges (`SaverPos`), so no pixel holds one image and the path repeats only after
-hours; the loop repaints at that step, not every tick. After the Screen off time it presents one black
-frame and drives gpio7 low (spec 08 §10.1); on the next input it repaints the workspace in full and
-then drives gpio7 high. While the screen sleeps the loop still runs the panes' analysis, the
-spectrogram's rows and the lamps; only the render stops (on the bench: 41 to 44 live frames per
-second while asleep against 23 to 24 with the workspace drawn). `/api/screen.png` and the hardcopy
+**Review.** The resource and the facts it would replace as rows, the preview, and in the help box the
+consequence. F1 is Cancel; F5 is the action, dimmed until the key that opened the review is released.
+
+### 10.5 Notes and the screen saver
+
+**Notes.** A note never sits on something to be read. A short notice stands in the sub-bar or in the
+plot's readings row; a longer one, of 6 lines at most, in a box over the traces under the `T` badge
+(`info-bg`, `info-edge`, at most 560 wide). Over a view that fills the plot with its own texts it gets a
+strip above the foot with lines of 16, the view laid out above it; under a sheet it takes the hints'
+row for its time. Work with a
+known length has a progress bar of 6 pixels with it. A remote's change is one such line for 1.5 s. After
+a workspace key its name and what the key does again stand beside the key for 1.6 s. All durations run
+on the panel controller's clock.
+
+**Screen saver.** After the SYS tab's Screen saver time without input (spec 08 §7.5) the loop stops
+drawing the workspace and draws only the saver: the screen black, a 240×144 mini view of the live frame
+(graticule, traces, trigger pointer), and under it the run state (`RUN`, `STREAM`, `STOP`, `SINGLE`), the
+time/div, and a running mask test's `MASK pass N  FAIL M` or `Any key wakes the screen`. Under a light
+skin it is drawn in the Night colours. The box, 36 rows higher than the view, moves one pixel right or
+left and one up or down every 200 ms, bouncing off the edges (`SaverPos`), so no pixel holds one image
+and the path repeats only after hours; the loop repaints at that step, not every tick. After the Screen
+off time it presents one black frame and drives gpio7 low (spec 08 §10.1); on the next input it repaints
+the workspace in full and then drives gpio7 high. While the screen sleeps the loop still runs the panes'
+analysis, the waterfall's rows and the lamps; only the render stops. `/api/screen.png` and the hardcopy
 always render the workspace.
 
-### 10.6 Open
+### 10.6 Cost
 
-- **Per-region pixel rectangles** (exact bounds of the waveform area vs. the status
-  strips) are not pinned as hard constants; the whole `800×480` renders correctly as one
-  surface and the overlay uses the fixed coordinates above. Confirm exact rectangles
-  against a target-hardware screen capture if a future revision needs them.
-- **Backlight brightness/dimming** has no firmware-controlled path; the panel runs at a
-  fixed/full backlight, and the GPIO enable line is a binary on/off with no brightness
-  register. The kernel's `tlc59108-bl` backlight device does not dim this panel (spec 08
-  §10.1). The framebuffer bring-up (driver load order, GPIO7 enable, `mmap`) is fully
-  specified in §1.4.
+The heavy analysis (decode, the eye fold, the spectrum, the measurements, the repeat test) runs once per
+published frame in the panel's `OnFrame`, called by the display loop before it builds the view; the
+renderer only draws. The repaint signature includes a fingerprint of the view, so a held display is
+redrawn exactly when something on it changed.
+
+### 10.7 Second-channel envelope
+
+The slow/roll picture is a **per-channel** min/max envelope: each shown channel in its own colour,
+built from its own samples and drawn with the per-column min..max fill of §6.3. The min/max reduction
+is stored **planar, channel-major**: `channels × EnvCols` entries, channel `ch` occupying
+`EnvMin[ch·EnvCols : (ch+1)·EnvCols]` (same for `EnvMax`). The producer reduces C1 into the first planar
+part and, when two channels are enabled, C2's drained window (the roll producer already captures C2 into
+its own ring) into the second. No capture or bus access is added: C2's samples are drained alongside
+C1's.
+
+### 10.8 Backlight
+
+**Brightness/dimming** has no firmware-controlled path; the panel runs at a fixed/full backlight, and
+the GPIO enable line is a binary on/off with no brightness register. The kernel's `tlc59108-bl`
+backlight device does not dim this panel (spec 08 §10.1). The framebuffer bring-up (driver load order,
+GPIO7 enable, `mmap`) is fully specified in §1.4.
