@@ -65,7 +65,8 @@ jobs:
         working-directory: ${{ github.workspace }}/../open-dso-core
         env:
           DSO_SCOPE_DIR: ${{ github.workspace }}
-        run: go vet ./... && go test -skip 'TopRTL' ./...
+        # -timeout is per package: about 4 times the slowest one (decode, 283 s)
+        run: go vet ./... && go test -timeout 20m -skip 'TopRTL' ./...
 
       # The core's supervisor module, which the ota module's agent, otactl
       # and sdsdiag are built on.
