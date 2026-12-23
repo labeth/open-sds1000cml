@@ -138,7 +138,7 @@ const els = { bodeRef: el("0"), bodeDut: el("1"), bodeArm: el(""), bodeClear: el
 const settle = () => new Promise((r) => setTimeout(r, 0));
 let answer;
 let now = 0;
-const c = { $: (id) => els[id], sendBody: () => new Promise((r) => { answer = r; }), statusAsked: 0, bode: { armed: false, pending: null },
+const c = { $: (id) => els[id], sendBody: () => new Promise((r) => { answer = r; }), statusAsked: 0, bode: { armed: false, pending: null, ch: [0, 1] },
   st: { bode_mode: 0, bode_ref: 0, bode_dut: 1 }, document: { activeElement: null },
   Date: { now: () => now }, performance: { now: () => now }, Number, String };
 (async () => {
