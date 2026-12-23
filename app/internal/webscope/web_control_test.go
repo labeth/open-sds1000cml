@@ -172,33 +172,19 @@ func TestACCouplingRemovesDC(t *testing.T) {
 	fa := &fakeAnalog{}
 	s := newServer(fs, fa, nil, nil)
 
-	frameV := func() map[string]any {
-		// Every frame is buildReply's; its reply as a generic map gives the
-		// coupling assertions m1.vmean/vpp.
-		b, err := json.Marshal(refReply(s, screenCols, false, 0))
-		if err != nil {
-			t.Fatalf("marshal frame: %v", err)
-		}
-		var m map[string]any
-		if err := json.Unmarshal(b, &m); err != nil {
-			t.Fatalf("frame json: %v", err)
-		}
-		return m
-	}
-
 	// DC-coupled: mean sits ~72 codes above centre → nonzero Vmean.
-	dc := jsonAt[map[string]any](t, frameV(), "m1")
-	if math.Abs(jsonAt[float64](t, dc, "vmean")) < 1e-6 {
-		t.Fatalf("DC-coupled vmean unexpectedly ~0: %v", dc["vmean"])
+	dc := refReply(s, screenCols, false, 0).M1
+	if dc == nil || math.Abs(dc.Vmean) < 1e-6 {
+		t.Fatalf("DC-coupled vmean unexpectedly ~0: %+v", dc)
 	}
 	// AC-coupled: software DC-block centres the record → Vmean ≈ 0, Vpp intact.
 	postCh(t, s, "coupling", 0, 1) // AC
-	ac := jsonAt[map[string]any](t, frameV(), "m1")
-	if math.Abs(jsonAt[float64](t, ac, "vmean")) > math.Abs(jsonAt[float64](t, dc, "vmean"))*0.1 {
-		t.Fatalf("AC vmean not removed: dc=%v ac=%v", dc["vmean"], ac["vmean"])
+	ac := refReply(s, screenCols, false, 0).M1
+	if ac == nil || math.Abs(ac.Vmean) > math.Abs(dc.Vmean)*0.1 {
+		t.Fatalf("AC vmean not removed: dc=%+v ac=%+v", dc, ac)
 	}
-	if math.Abs(jsonAt[float64](t, ac, "vpp")-jsonAt[float64](t, dc, "vpp")) > jsonAt[float64](t, dc, "vpp")*0.2 {
-		t.Fatalf("AC changed vpp too much: dc=%v ac=%v", dc["vpp"], ac["vpp"])
+	if math.Abs(ac.Vpp-dc.Vpp) > dc.Vpp*0.2 {
+		t.Fatalf("AC changed vpp too much: dc=%v ac=%v", dc.Vpp, ac.Vpp)
 	}
 }
 
