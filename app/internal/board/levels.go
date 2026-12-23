@@ -179,7 +179,7 @@ func (l *Levels) TrigLevelGrid(src int) hal.Grid {
 	return hal.Grid{Step: (hi - lo) / float64(engine.TrigCodeMax-engine.TrigCodeMin), Min: lo, Max: hi}
 }
 
-// SetTrigLevelCode stages comparator DAC code c as given: the v1 web page's
+// SetTrigLevelCode stages comparator DAC code c as given: the web page's
 // trigger control, which converts its drag to a code with the calibration
 // the status document publishes. It returns the code staged.
 // TRLC-LINKS: REQ-SDS-098, REQ-SDS-162

@@ -12,7 +12,7 @@ import (
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
 
-// These are ALWAYS-RUN pure-Go guardrails for the UI/UX refactor. They must NOT
+// These are ALWAYS-RUN pure-Go guardrails for the page. They must NOT
 // depend on node/Playwright (the *_browser.mjs suite skips when the browser is
 // absent — unless CI_REQUIRE_BROWSER=1 — e.g. on the device or a bare CI), so the
 // load-bearing invariants live here where `go test ./...` always executes them.
@@ -28,13 +28,9 @@ func readUIHTML(t *testing.T) string {
 	return string(b)
 }
 
-// inlineStyleBudget RATCHETS down as the design-system migration replaces inline
-// style= attributes with token-driven classes. It can only ever be LOWERED — a
-// refactor that adds inline styles fails immediately. Phase 2 migrated the static
-// visual styles to primitives (66→22). The remainder is: ~14 `display:none` hooks
-// (kept inline per the load-bearing contract until Phase 4 swaps them to the
-// [hidden] attribute), 2 JS-template styles (→ classList in Phase 4), and a few
-// singletons. Target 0 after Phase 4.
+// inlineStyleBudget is the most inline style= attributes the page may hold: the
+// design system's classes style it. It can only ever be LOWERED — a change that
+// adds an inline style fails.
 const inlineStyleBudget = 14
 
 // TRLC-LINKS: REQ-SDS-182
@@ -43,12 +39,11 @@ func TestInlineStyleBudget(t *testing.T) {
 	if n > inlineStyleBudget {
 		t.Fatalf("inline style= count %d exceeds budget %d — the design system replaces inline styles with classes, it must not add them", n, inlineStyleBudget)
 	}
-	t.Logf("inline style= attributes: %d / budget %d (target 0 by Phase 2)", n, inlineStyleBudget)
+	t.Logf("inline style= attributes: %d / budget %d", n, inlineStyleBudget)
 }
 
-// inlineScriptBudget: 0 — Phase 2b externalized the inline <script> to app.js so
-// a strict CSP (script-src 'self', no 'unsafe-inline') holds. All scripts are now
-// external same-origin (app.js/peaks.js/decode.js).
+// inlineScriptBudget: 0 — every script is an external same-origin file, so the
+// strict CSP (script-src 'self', no 'unsafe-inline') holds.
 const inlineScriptBudget = 0
 
 // TRLC-LINKS: REQ-SDS-182
@@ -68,13 +63,13 @@ func TestInlineScriptBudget(t *testing.T) {
 	if inline > inlineScriptBudget {
 		t.Fatalf("inline <script> blocks %d exceeds budget %d", inline, inlineScriptBudget)
 	}
-	t.Logf("inline <script> blocks: %d / budget %d (target 0 by Phase 2 for strict CSP)", inline, inlineScriptBudget)
+	t.Logf("inline <script> blocks: %d / budget %d", inline, inlineScriptBudget)
 }
 
-// TestContentSecurityPolicy pins the strict same-origin CSP added in Phase 2b:
+// TestContentSecurityPolicy pins the strict same-origin CSP:
 // same-origin default, and SCRIPT restricted to 'self' with no 'unsafe-inline'
-// (the XSS-relevant directive). style-src may keep 'unsafe-inline' until Phase 4
-// removes the last inline display:none hooks.
+// (the XSS-relevant directive). style-src may keep 'unsafe-inline' for the
+// styles the page sets on its elements.
 // TRLC-LINKS: REQ-SDS-182
 func TestContentSecurityPolicy(t *testing.T) {
 	fs := &fakeScope{stats: engine.Stats{Running: true}}
