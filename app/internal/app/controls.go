@@ -59,11 +59,31 @@ func (o *ownerAnalog) Set(ch int, c hal.Channel) (hal.Channel, error) {
 	return o.FrontEnd.Set(ch, c)
 }
 
+// attach puts the front end's channels into model m, on or off as the front
+// end has them, and keeps them there from now on.
+// TRLC-LINKS: REQ-SDS-015
+func (a *modelAnalog) attach(m *instrument.Model, levels *board.Levels) {
+	a.mu.Lock()
+	a.m, a.levels = m, levels
+	for ch := range 2 {
+		a.project(ch)
+	}
+	a.mu.Unlock()
+	if levels != nil {
+		levels.Reproject()
+	}
+}
+
 // change runs set on the front end and puts channel ch's setting into the
-// model, as one step to the owner's writes.
+// model, as one step to the owner's writes. Whether the channel is on is the
+// model's to say (its triggers switch one on, REQ-DSO-300): the front end's
+// copy follows it first, or this setting would put an old one back.
 // TRLC-LINKS: REQ-SDS-015
 func (a *modelAnalog) change(ch int, set func()) {
 	a.mu.Lock()
+	if on, ok := a.modelOn(ch); ok {
+		a.SetOn(ch, on)
+	}
 	set()
 	ok := a.project(ch)
 	a.mu.Unlock()
@@ -76,7 +96,7 @@ func (a *modelAnalog) change(ch int, set func()) {
 // there is one; mu is held.
 // TRLC-LINKS: REQ-SDS-015
 func (a *modelAnalog) project(ch int) bool {
-	if ch < 0 || ch > 1 || a.m == nil { // no model yet: attach projects both
+	if ch < 0 || ch > 1 || a.m == nil { // no model yet: attach projects them
 		return false
 	}
 	c := a.Get(ch)
@@ -89,10 +109,30 @@ func (a *modelAnalog) project(ch int) bool {
 	return true
 }
 
-// ChannelOn reports whether channel ch is on (the front end keeps it, as
-// the instrument model has it).
+// modelOn is whether channel ch is on in the instrument model; ok is false
+// without a model or for a channel it has not.
 // TRLC-LINKS: REQ-SDS-015, REQ-SDS-293
-func (a *modelAnalog) ChannelOn(ch int) bool { return a.Get(ch).On }
+func (a *modelAnalog) modelOn(ch int) (on, ok bool) {
+	if a.m == nil {
+		return false, false
+	}
+	a.m.View(func(s *instrument.State) {
+		if ch >= 0 && ch < len(s.Channels) {
+			on, ok = s.Channels[ch].On, true
+		}
+	})
+	return on, ok
+}
+
+// ChannelOn reports whether channel ch is on: the instrument model's, which
+// the engine samples by.
+// TRLC-LINKS: REQ-SDS-015, REQ-SDS-293
+func (a *modelAnalog) ChannelOn(ch int) bool {
+	if on, ok := a.modelOn(ch); ok {
+		return on
+	}
+	return a.Get(ch).On
+}
 
 // SetChannelOn switches channel ch on or off and writes it into the
 // instrument model: the engine's request then names only the channels on,

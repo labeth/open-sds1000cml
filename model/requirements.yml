@@ -3826,7 +3826,7 @@ requirements:
 - id: REQ-SDS-293
   title: One-channel 1 GS/s mode
   text: The instrument shall sample a lone real-time channel at the full rate on both converter paths a nanosecond
-    apart while the trigger reads that channel alone.
+    apart while the trigger, a bus trigger of one line and a zone trigger among them, reads that channel alone.
   status: implemented
   realizes:
   - CAP-SDS-ACQUISITION

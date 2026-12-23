@@ -10,6 +10,7 @@ import (
 	"github.com/labeth/open-dso-core/dsp"
 	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/hal/prototrig"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
@@ -85,8 +86,10 @@ func (b *Board) SetWantedTrigger(fn func() hal.TriggerSpec) { b.wantTrig = fn }
 // triggerReads is the one channel trigger s reads, or -1 when it reads
 // none or more than one, or one the mode cannot vouch for: a free-running
 // trigger reads none, so any channel may be shown; otherwise every stage is
-// an edge, pulse, slope, runt, timeout or video node on one analog channel, with no gate,
-// pattern, protocol or zone.
+// an edge, pulse, slope, runt, timeout or video node, or a bus of one line,
+// on one analog channel, with no gate, pattern or zone on another channel.
+// The fabric matches a bus or a zone on the converter path of its own
+// channel, whose 500 MS/s stream the mode leaves as it is.
 // TRLC-LINKS: REQ-SDS-293
 func triggerReads(s hal.TriggerSpec) int {
 	if s.FreeRun {
@@ -97,17 +100,37 @@ func triggerReads(s hal.TriggerSpec) int {
 	if s.Reset != nil {
 		stages = append(slices.Clip(stages), *s.Reset)
 	}
-	for _, g := range stages {
-		switch g.Node { //nolint:exhaustive // the other nodes read more than one line, or lines the mode cannot vouch for
-		case hal.NodeEdge, hal.NodePulse, hal.NodeSlope, hal.NodeRunt, hal.NodeTimeout, hal.NodeVideo:
-		default:
+	for i := range stages {
+		on := stageReads(&stages[i])
+		if on < 0 || ch >= 0 && on != ch {
 			return -1
 		}
-		if g.Gate != nil || g.Pattern != nil || g.Proto != nil || len(g.Zones) != 0 ||
-			g.Source.Kind != hal.Analog || g.Source.Index < 0 || g.Source.Index > 1 || ch >= 0 && g.Source.Index != ch {
+		ch = on
+	}
+	return ch
+}
+
+// stageReads is the one channel stage g reads, -1 for none or more.
+// TRLC-LINKS: REQ-SDS-293
+func stageReads(g *hal.TrigStage) int {
+	ch := g.Source.Index
+	switch g.Node { //nolint:exhaustive // the other nodes read more than one line, or lines the mode cannot vouch for
+	case hal.NodeEdge, hal.NodePulse, hal.NodeSlope, hal.NodeRunt, hal.NodeTimeout, hal.NodeVideo:
+		if g.Proto != nil {
 			return -1
 		}
-		ch = g.Source.Index
+	case hal.NodeProtocol:
+		bus, ok := busOf(g.Proto)
+		if !ok || prototrig.TwoLine(bus.Request.Proto) {
+			return -1
+		}
+		ch = bus.Request.ChA
+	default:
+		return -1
+	}
+	if g.Gate != nil || g.Pattern != nil || g.Source.Kind != hal.Analog || ch < 0 || ch > 1 ||
+		slices.ContainsFunc(g.Zones, func(z hal.Zone) bool { return z.Source.Index != ch }) {
+		return -1
 	}
 	return ch
 }

@@ -277,9 +277,7 @@ func (c *composition) attach(m *instrument.Model) {
 	c.codes.Attach(m)
 	c.levels.Project(m)
 	if c.afe != nil {
-		c.afe.m, c.afe.levels = m, c.levels
-		c.afe.change(0, func() {})
-		c.afe.change(1, func() {})
+		c.afe.attach(m, c.levels)
 	}
 	m.OnTrigType(board.ShareTrigger)
 	m.OnTrigSlope(board.KeepSlope)
@@ -292,7 +290,7 @@ func (c *composition) attach(m *instrument.Model) {
 	})
 	c.acq.SetWantedTrigger(func() hal.TriggerSpec {
 		st, _ := m.Wanted()
-		return st.TriggerSpec()
+		return st.WantedSpec()
 	})
 	if c.acq.HasMemory() {
 		c.acq.SetReadProgress(m.SetBusyProgress)

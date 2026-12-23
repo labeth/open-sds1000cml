@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/hal/prototrig"
 	"github.com/labeth/open-dso-core/sample"
@@ -31,6 +32,14 @@ func quadFrame(n int) *sample.Frame {
 // edgeOn is an edge trigger on channel ch.
 func edgeOn(ch int) hal.TriggerSpec {
 	return hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeEdge, Source: hal.Source{Kind: hal.Analog, Index: ch}}}}
+}
+
+// busOn is a trigger on bus proto, its first line on channel ch.
+func busOn(proto, ch int) hal.TriggerSpec {
+	return hal.TriggerSpec{Stages: []hal.TrigStage{{
+		Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog, Index: ch},
+		Proto: &prototrig.Bus{Request: prototrig.SerialParams{Proto: proto, ChA: ch, ChB: 1 - ch}},
+	}}}
 }
 
 // quadBoard is a test board at 100 mV/div whose trigger reads
@@ -98,7 +107,7 @@ func TestQuadPlan(t *testing.T) {
 // The mode shows only the channel the trigger reads: an edge, pulse or
 // video trigger on one channel reads it, a free-running one none, and a
 // gate, pattern, protocol, a second channel or another source leave the
-// mode off. A trigger programmed onto the other channel after a one-channel
+// mode off, but for a bus of one line and a zone on that channel. A trigger programmed onto the other channel after a one-channel
 // plan configures that plan again at the two-channel rate; the trigger the
 // state being committed asks for decides before it is programmed.
 // TRLC-LINKS: REQ-SDS-293
@@ -108,6 +117,10 @@ func TestQuadFollowsTheTrigger(t *testing.T) {
 	gated.Stages[0].Gate = &hal.Gate{}
 	ext := edgeOn(0)
 	ext.Stages[0].Source.Kind = hal.External
+	zoned := edgeOn(1)
+	zoned.Stages[0].Zones = []hal.Zone{{Source: hal.Source{Kind: hal.Analog, Index: 1}}}
+	zonedOff := edgeOn(0)
+	zonedOff.Stages[0].Zones = zoned.Stages[0].Zones
 	for _, c := range []struct {
 		name string
 		s    hal.TriggerSpec
@@ -116,6 +129,10 @@ func TestQuadFollowsTheTrigger(t *testing.T) {
 		{"edge C1", edgeOn(0), 0},
 		{"edge C2", edgeOn(1), 1},
 		{"pulse C2", hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodePulse, Source: hal.Source{Kind: hal.Analog, Index: 1}}}}, 1},
+		{"UART C2", busOn(core.SerUART, 1), 1},
+		{"SPI", busOn(core.SerSPI, 0), -1},
+		{"zone on its channel", zoned, 1},
+		{"zone on the other", zonedOff, -1},
 		{"free run", hal.TriggerSpec{FreeRun: true}, quadAnyTrigger},
 		{"two channels", two, -1},
 		{"gated", gated, -1},
@@ -376,7 +393,7 @@ func TestQuadLanes(t *testing.T) {
 // mode, with two channels, or on a decimated record.
 // TRLC-LINKS: REQ-SDS-293
 func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
-	bus := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: &prototrig.Bus{}}}}
+	bus := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: &prototrig.Bus{Request: prototrig.SerialParams{Proto: core.SerSPI, ChB: 1}}}}}
 	for _, c := range []struct {
 		name  string
 		chans []int
@@ -387,6 +404,7 @@ func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
 		{"its own trigger", []int{0}, 50e-9, edgeOn(0), ""},
 		{"free run", []int{0}, 50e-9, hal.TriggerSpec{FreeRun: true}, ""},
 		{"trigger on the hidden channel", []int{0}, 50e-9, edgeOn(1), "trigger"},
+		{"bus trigger of its one line", []int{0}, 50e-9, busOn(core.SerUART, 0), ""},
 		{"bus trigger", []int{0}, 50e-9, bus, "bus trigger"},
 		{"both channels", []int{0, 1}, 50e-9, bus, ""},
 		{"decimated", []int{0}, 5e-3, edgeOn(1), ""},
