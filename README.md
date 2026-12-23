@@ -113,7 +113,7 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 | **Vertical** | 2 mV/div to 10 V/div; DC, AC or GND (AC and GND applied to the samples); 20 MHz bandwidth limit; probe ×1, ×10 or ×100 |
 | **Serial protocols** | **52**, each with a hardware trigger, decode and AUTO detection ([list](#serial-protocols)) |
 | **Streaming decode** | **continuous, gap-free protocol decoding**, not one capture at a time: each line sliced in the FPGA and streamed at up to 2.61M words a second; 921,600-baud UART ran for 3 minutes without losing a byte |
-| **Analysis** | 18 automatic measurements, cursors, math, FFT, spectrogram, Bode, eye diagram and jitter, mask test, bus layers, BUS Visual, SOUND (audio meters, tuner, envelope, modulation, harmonics, Listen) |
+| **Analysis** | 18 automatic measurements, cursors, math, FFT, waterfall (spectrogram), Bode, eye diagram and jitter, mask test, bus layers, BUS Visual, SOUND (audio meters, tuner, envelope, modulation, harmonics, Listen) |
 | **Interfaces** | web UI in any browser, phone remote, SCPI over VXI-11 (LAN), the scope's own LCD and front panel |
 
 ## Acquisition
@@ -143,7 +143,7 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   the converters' encode clocks after every load and reads the ten cores; it reads them again
   every minute and whenever a full-rate record shows a core holding one code, and brings stuck
   ones back (an encode restart, then reloading the image). If they stay stuck, a notice on the LCD and the
-  web UI's status line names them ("ADC fault: converter E2 not converting - restart the scope") and
+  line under the web page's plot name them ("ADC fault: converter E2 not converting - restart the scope") and
   `/api/status` carries `adc_fault`; `adc_recoveries` counts the ones brought back.
 * **Precision mode.** At slow timebases the FPGA decimates by a power of two, ×16 to ×1,048,576,
   through a CIC filter. The ARM applies a 63-tap compensation filter and keeps 16-bit samples, so a
@@ -164,7 +164,7 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 * **Roll mode.** In AUTO at 10 ms/div and slower the view scrolls instead of waiting for a
   trigger. By default (Roll: Chunked) it is built from back-to-back decimated captures, so a
   timebase change responds at once; the gaps between captures hold the last value, drawn dimmed,
-  and are left out of measurements. Roll: Stream (HORIZ on the scope; SCOPE, Horizontal on the web)
+  and are left out of measurements. Roll: Stream (the Time tab on the scope; SCOPE, Horizontal on the web)
   switches to **gap-free streaming** on the FPGA's `stream` image: every averaged (or min/max)
   sample reaches the ARM, with the scope's SRAM as the stream's buffer, so a pause of the host
   loses nothing; a loss is reported, never silent.
@@ -258,7 +258,7 @@ image's symbol trigger.
 
 ## Decoded streams
 
-BUS's third view (Stream) decodes the bus continuously, not one capture at a time, into a scrolling
+BUS's Stream view decodes the bus continuously, not one capture at a time, into a scrolling
 transcript on the LCD, the web page and the phone; leaving the view ends the stream. It stops on a
 decode error, on a value, or by hand, and then shows the full-rate record around the event.
 
@@ -282,7 +282,7 @@ decode error, on a value, or by hand, and then shows the full-rate record around
   stream's words and the page decodes them in a web worker, frame for frame as the scope does, so
   the dense buses stream gap-free too. The scope's transcript, LCD and phone show the page's frames,
   and the scope decodes again a few seconds after the page lets go.
-* **BUS Visual** (the fourth view) draws the bus as what it carries: MIDI as a piano, the notes
+* **BUS Visual** (the Visual view) draws the bus as what it carries: MIDI as a piano, the notes
   falling onto its keys and sounding in the browser (and recorded to a `.mid` file); digital audio
   (S/PDIF, I2S) with its spectrum, distortion and noise; DMX levels; a PS/2 keyboard or mouse; an LED
   strip; an IR remote's buttons; a PWM gauge or servo; an encoder's or stepper's dial; a caliper's
@@ -330,7 +330,7 @@ and the timing margin left on each side.
   bins; when the tone is gone it reads greyed as lost for 3 s, then is cleared), harmonics and THD.
   The LCD takes two 8,192-point spectra for each picture (about 21 pictures a second at 1 µs/div,
   12 at 100 µs/div).
-* **Spectrogram:** the spectrum over time as a waterfall; each capture paints a row for every
+* **Waterfall** (spectrogram): the spectrum over time; each capture paints a row for every
   2048-point stretch of its record (about 11 pictures a second).
 * **Bode:** gain and phase of a circuit against a log frequency axis, from its input on one channel
   and its output on the other while a source steps through the frequencies.
@@ -341,7 +341,7 @@ and the timing margin left on each side.
   stacking image** accumulates the hits in hardware, streaming the record through its scan four
   samples a clock, using the same captured records across every tile to avoid acquisition-dependent
   seams. Phase-coherent equivalent-time folding resolves clocks above the trigger comparator's range.
-* **SOUND** (SPECTRUM's fourth view on the LCD, its own workspace on the web page, the Sound tab on
+* **SOUND** (SPECTRUM's Sound view on the LCD, its own workspace on the web page, the Sound tab on
   the phone): both channels streamed gap-free at 61 kSa/s; level meters against dBu, dBV or a preset
   reference (Eurorack, line levels, guitar); a tuner with cents, strobe and pitch over time, V/oct
   tracking and a drift log; envelope (ADSR) capture; tremolo, vibrato and FM index; the audio spectrum
@@ -364,20 +364,28 @@ and the timing margin left on each side.
 ## Connect and control
 
 * **On the scope itself:** the LCD and the real front-panel keys and knobs, as five task workspaces
-  (SCOPE, BUS, SPECTRUM, MEASURE, COMPARE) on F1 to F5, each workspace's key again showing its next view;
-  MENU and the printed keys open full-screen settings sheets with every option written out, and Help
-  opens the SYS tab (system settings, the version and a guide to the workspace). Horizontal
-  Position moves the trigger in every workspace; its push switches it to the workspace's second job
-  (BUS: next match, the eye's sample point or the transcript; SPECTRUM: fine marker or Bode point;
-  MEASURE: cursor B) and back. In BUS, push Adjust to pick a byte from the packets and push it again
-  to trigger on it. Settings are kept across restarts.
+  (SCOPE, BUS, SPECTRUM, MEASURE, COMPARE) on F1 to F5. A workspace's key again shows its other view,
+  or the list of its views on F1 to F4 in BUS and SPECTRUM. MENU and the printed keys open settings
+  sheets with every option written out, in tabs (Trig, CH1, CH2, Time, Acquire, View, Sound, Measure,
+  Cursors, Compare, Bus, File, Sys); Help opens the Sys tab (system settings, the version and a guide
+  to the workspace, the sheets and the keys). DISPLAY, with no sheet open, gives the plot the whole
+  screen, and again gives the workspace back. Horizontal Position moves the trigger in every workspace
+  and its push centres it (in the Sound view it sets the cycles drawn, or scrolls a take). Adjust and
+  its push do what the bottom line names for the view (packets, FFT peaks, eye threshold, cursors,
+  ...): in BUS, push Adjust to pick a byte from the packets and push it again to trigger on it.
+  Settings are kept across restarts.
+* **Looks:** the View tab sets the colours (Leaf, Flint, Birch, Copper or Fjord), the mode (Night, Day,
+  High contrast or Dark room), colour-blind traces and the typeface (Standard, Mono, Serif, Condensed or
+  Rounded), each on its own. The scope starts in Flint, Night, Condensed. The web page and the phone wear
+  the scope's colours, and the web page sets the same choices. A saved setup and Default Setup leave them
+  as they are.
 * **Web UI** on port 8080 in any browser, with WebGL rendering and every feature above. It is laid
   out as the scope's five task workspaces plus SOUND: SCOPE, BUS (decode with a packet table, trigger
-  on bytes, eye diagram, stream, visual), SPECTRUM (FFT, harmonics and THD, spectrogram, Bode),
+  on bytes, log, eye diagram, stream, visual), SPECTRUM (FFT, harmonics and THD, waterfall, Bode),
   MEASURE (statistics, cursors, mask test), COMPARE (references, math, difference readout, stacked
-  master) and SOUND. Alt+1 to Alt+6 switch, and the shown workspace's key again shows its next view.
-  A strip with run control, timebase, channels and trigger stays at the bottom, and All settings
-  (Ctrl+,) lists every setting and shows where it lives.
+  master) and SOUND. Alt+1 to Alt+6 switch, and the shown workspace's key again shows its other view
+  or lists its views. A strip with run control, timebase, channels and trigger stays at the bottom, and
+  All settings (Ctrl+,) lists every setting and shows where it lives.
 * **Phone remote** at `/r` on port 8080 (below).
 * **Export:** PNG, CSV, sigrok `.sr` (opens in PulseView, with thresholded logic channels), VCD and
   WAV. A channel displayed inverted exports as shown (its volts negated, named in the CSV and VCD
@@ -427,7 +435,7 @@ triggering or decoding. This firmware adds:
   error;
 * **streaming decode**: protocol traffic decoded continuously, without the gaps between captures,
   and drawn as what it carries;
-* zone triggering, eye-diagram and jitter analysis, a spectrogram, Bode plots, SOUND, precision mode
+* zone triggering, eye-diagram and jitter analysis, a waterfall, Bode plots, SOUND, precision mode
   and super-resolution;
 * a complete browser interface, a phone remote, sigrok export, and open source you can extend.
 
@@ -473,10 +481,9 @@ authentication: anyone who can reach the scope can control it, and port 5900 run
 root. Use the scope on a trusted network. `OTA_LISTEN=127.0.0.1:5900` in `ota/agent.env` closes port
 5900 to the network (updates then go by the stick).
 
-**Version:** the scope's SYS settings tab (the Help key) names it, the web UI's status line ends with
-it, and `/api/status` has it (`version`). `otactl version` and `otactl -tcp <scope-ip>:5900 status`
-name the controller's and the agent's. Every `otactl` command (status, logs, takeover, updates) is in
-[`ota/README.md`](ota/README.md).
+**Version:** the scope's Sys settings tab (the Help key) names it, and `/api/status` has it
+(`version`). `otactl version` and `otactl -tcp <scope-ip>:5900 status` name the controller's and the
+agent's. Every `otactl` command (status, logs, takeover, updates) is in [`ota/README.md`](ota/README.md).
 
 **Problems:** open an [issue](https://github.com/labeth/open-sds1000cml/issues) with the scope model,
 the firmware version, what happened, and the logs from the stick (`ota/logs/agent.log`,
