@@ -61,7 +61,7 @@ jobs:
       # The core's own suite, checked against this repository's FPGA sources
       # and web UI (DSO_SCOPE_DIR).
       - name: test open-dso-core
-        if: matrix.module == 'app'
+        if: ${{ !cancelled() && matrix.module == 'app' }}
         working-directory: ${{ github.workspace }}/../open-dso-core
         env:
           DSO_SCOPE_DIR: ${{ github.workspace }}
@@ -71,7 +71,7 @@ jobs:
       # The core's supervisor module, which the ota module's agent, otactl
       # and sdsdiag are built on.
       - name: test open-dso-core's supervisor
-        if: matrix.module == 'ota'
+        if: ${{ !cancelled() && matrix.module == 'ota' }}
         working-directory: ${{ github.workspace }}/../open-dso-core/supervisor
         run: go vet ./... && go test ./...
 
@@ -232,13 +232,15 @@ jobs:
           CI_REQUIRE_BROWSER: "1"
           CI_REQUIRE_SIGROK: "1"
         run: go test -timeout 25m ./internal/webscope/
+      # also after a red step above: one red must not hide another
       - name: core browser / node / JS-parity tests (skips are failures here)
+        if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}/../open-dso-core
         env:
           CI_REQUIRE_BROWSER: "1"
           CI_REQUIRE_SIGROK: "1"
           DSO_SCOPE_DIR: ${{ github.workspace }}
-        run: go test -timeout 25m ./decode/ ./superres/ ./analysis/ ./webserver/...
+        run: go test -timeout 25m ./decode/ ./superres/ ./analysis/ ./webclient/ ./webserver/...
 
   # Oracle lane: libsigrokdecode's protocol decoders (via sigrok-cli) act as
   # the reference implementation for the Go protocol decoders — the
@@ -356,6 +358,7 @@ jobs:
         working-directory: app
         run: go test -timeout 30m -run 'TopRTL' ./internal/board/acq/ ./internal/board/streams/
       - name: Top-level simulations of the core decoders
+        if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}/../open-dso-core
         env:
           DSO_SCOPE_DIR: ${{ github.workspace }}
