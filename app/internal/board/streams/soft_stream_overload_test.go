@@ -154,3 +154,32 @@ func TestSoftStreamPWMAtItsFrequency(t *testing.T) {
 		}
 	})
 }
+
+// A record of the captures mode on a line far faster than the stream was set
+// for is decoded in part, to a bounded number of edges, and one at its own
+// rate whole.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestSoftCaptureDecodesABoundedRecord(t *testing.T) {
+	var s *softStream
+	withBitsImage(t, func() { s, _ = pwmStream(t, 1000, 200e3) })
+	line := func(edgeEvery int) []uint8 {
+		l := make([]uint8, 1<<20) // the longest record a line has
+		for i := range l {
+			l[i] = uint8(40 + 160*(i/edgeEvery&1))
+		}
+		return l
+	}
+	feature, longest, _, _ := decode.StreamTiming(s.proto, 1000)
+	decoded := 0
+	inner := s.decoder.Decode
+	s.decoder.Decode = func(a, b []uint8, sampleS float64, p SerialParams) decode.Result {
+		decoded = max(decoded, len(a))
+		return inner(a, b, sampleS, p)
+	}
+	if _, part := s.softRecordFrames(line(3), nil, feature, longest); part > 3*(softRecordEdgesMax+1) || decoded > part {
+		t.Errorf("a line with an edge every 3 samples: %d samples decoded, %d said", decoded, part)
+	}
+	if _, part := s.softRecordFrames(line(512), nil, feature, longest); part != 1<<20 {
+		t.Errorf("a line at its rate: %d samples decoded", part)
+	}
+}

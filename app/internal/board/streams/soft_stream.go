@@ -1478,6 +1478,59 @@ func (d *DecodedStreams) softArmCapture(s *softStream, feature, longest float64)
 	s.capCfg, s.armed, s.forced, s.armAt = c, true, false, d.h.clock().Now()
 }
 
+// softRecordEdgesMax bounds the edges of a line one record's decode takes in
+// the captures mode, for softPushEdgesMax's reason: a record is read at once
+// (it follows the last by a gap, so there is no window to carry over), and
+// one of a line far faster than the stream's settings held the device past
+// the supervisor's three seconds.
+const softRecordEdgesMax = 4 * softPushEdgesMax
+
+// softRecordFrames decodes a record of the captures mode, its lines a and b
+// (b nil for one line), as far as the first softRecordEdgesMax edges of
+// either go; part is the samples it decoded.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) softRecordFrames(a, b []uint8, feature, longest float64) (frames []decode.StreamFrame, part int) {
+	part = min(edgesUpTo(a, softRecordEdgesMax), len(a))
+	a = a[:part]
+	if b != nil {
+		part = edgesUpTo(b[:part], softRecordEdgesMax)
+		a, b = a[:part], b[:part]
+	}
+	cutN := 0
+	if decode.StreamEdgeFramed(s.proto) {
+		cutN = int(longest / s.sampleS)
+	}
+	record := decode.StreamRecord
+	if decode.StreamRecordAfterIdle(s.proto) {
+		record = decode.StreamRecordFromIdle
+	}
+	return record(a, b, s.decodeFunc(), int(s.quiet/s.sampleS), int(decode.StreamRecordHead(s.proto, feature, longest)/s.sampleS), cutN, s.proto == "spdif"), part
+}
+
+// edgesUpTo is how many samples of a line hold no more than most edges, a
+// swing over a quarter of the line's between two turns being one.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func edgesUpTo(line []uint8, most int) int {
+	if len(line) == 0 {
+		return 0
+	}
+	lo, hi := slices.Min(line), slices.Max(line)
+	up, down := lo+(hi-lo)/8*5, lo+(hi-lo)/8*3
+	if hi-lo < 24 { // no signal
+		return len(line)
+	}
+	high, n := line[0] > up, 0
+	for i, v := range line {
+		if high && v < down || !high && v > up {
+			high = !high
+			if n++; n > most {
+				return i
+			}
+		}
+	}
+	return len(line)
+}
+
 // softCapture runs the captures mode one step: arm a record on the symbol
 // trigger, force it when the trigger does not fire, read and decode it.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
@@ -1539,8 +1592,8 @@ func (d *DecodedStreams) softCapture(s *softStream) {
 		}
 		return
 	}
+	d.h.beat() // the record read is progress: its decode can take as long
 	span := float64(n) / m.SampleRateHz
-	s.read += time.Duration(span * float64(time.Second))
 	a, b := f.Codes8(0), f.Codes8(1)
 	if s.p.ChA&1 == 1 {
 		a, b = f.Codes8(1), f.Codes8(0)
@@ -1557,15 +1610,9 @@ func (d *DecodedStreams) softCapture(s *softStream) {
 	s.sampleS = 1 / m.SampleRateHz
 	s.ordBase, s.ordStep = float64(first), s.sampleS/2e-9
 	s.nextOrd = s.ord(uint64(n)) + 1 //nolint:gosec // G115: n is a sample count
-	cutN := 0
-	if decode.StreamEdgeFramed(s.proto) {
-		cutN = int(longest / s.sampleS)
-	}
-	record := decode.StreamRecord
-	if decode.StreamRecordAfterIdle(s.proto) {
-		record = decode.StreamRecordFromIdle
-	}
-	frames := record(a, b, s.decodeFunc(), int(s.quiet/s.sampleS), int(decode.StreamRecordHead(s.proto, feature, longest)/s.sampleS), cutN, s.proto == "spdif")
+	frames, part := s.softRecordFrames(a, b, feature, longest)
+	d.h.beat()
+	s.read += time.Duration(span * float64(part) / float64(n) * float64(time.Second))
 	s.noStop, s.valueRead = !hit, false
 	stop := s.emit(frames, s.ord)
 	s.noStop = false
