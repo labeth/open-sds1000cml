@@ -75,13 +75,15 @@ screen's text, as bitmaps)
 ================================================================================
 
 The scope app contains bitmaps of glyphs of these fonts, rasterised at 11
-to 15 pixels (open-dso-core, design/uifont_gen.go):
+to 15 pixels (open-dso-core, design/uifont_gen.go) and at 12.5 to 28 pixels
+(open-dso-core, render/hd_font.bin):
 
-  Noto Sans 2.015         Regular, SemiBold, Bold; ExtraCondensed SemiBold
-                          and ExtraBold
+  Noto Sans 2.015         Regular, Medium, SemiBold, Bold; ExtraCondensed
+                          SemiBold and ExtraBold
   Noto Sans Mono 2.014    Medium, Bold; ExtraCondensed Medium, Bold and
-                          ExtraBold; Condensed Bold and ExtraBold
-  Noto Serif 2.015        Medium, Bold
+                          ExtraBold; Condensed Bold and ExtraBold;
+                          SemiCondensed SemiBold
+  Noto Serif 2.015        Medium, Bold; SemiCondensed Medium and Bold
   Comfortaa 3.105         Bold
   Liberation Mono 2.1.5   Regular, Bold
 
