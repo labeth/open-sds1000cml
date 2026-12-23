@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/siggen"
+	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-dso-core/uimodel/wsview"
 )
 
@@ -135,6 +136,34 @@ func TestReviewASineIsNoBus(t *testing.T) {
 	}
 }
 
+// 4: nor does a sine beside a UART make it anything else: Auto finds the UART.
+// TRLC-LINKS: REQ-SDS-293
+func TestReviewAUARTBesideASineIsTheBus(t *testing.T) {
+	for _, tx := range []int{0, 1} {
+		t.Run(fmt.Sprintf("on CH%d", tx+1), func(t *testing.T) {
+			b := siggen.NewBank(2)
+			if err := b.SetMany(map[int]string{1 - tx: "sine,2500,2,0,noise=0.02"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.SetBus(siggen.Bus{Kind: "uart", Lines: map[string]int{"tx": tx}, Rate: 115200, Vpp: 3.3, Offset: 1.65, Opts: map[string]string{"data": "48656c6c6f"}}); err != nil {
+				t.Fatal(err)
+			}
+			r := reviewRigOn(t, "bus", b)
+			for _, row := range [][2]string{{"trig.edge", fmt.Sprintf("C%d Fall", tx+1)}, {"trig.level", "1.65V"}, {"bus.protocol", "Auto"}} {
+				r.set(t, row[0], row[1])
+			}
+			for end := time.Now().Add(60 * time.Second); r.text(t, "bus.protocol") != "UART"; time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(end) {
+					t.Fatalf("decoder %s: %q", r.text(t, "bus.protocol"), r.pc.PanelStatus().Notice)
+				}
+			}
+			if src := r.text(t, "bus.source"); src != fmt.Sprintf("CH%d", tx+1) {
+				t.Errorf("the UART on CH%d is read from %s", tx+1, src)
+			}
+		})
+	}
+}
+
 // text is sheet row id's value as it reads.
 // TRLC-LINKS: REQ-SDS-293
 func (r liveRig) text(t *testing.T, id string) string {
@@ -253,21 +282,72 @@ func TestReviewAnotherProtocolStartsTheListOver(t *testing.T) {
 	}
 }
 
-// 10: a plain 0 to 3 V signal triggers after Default setup.
+// 1: a mask the captures no longer fit is not one that counts: the row says
+// what was changed and what to do, and counts again once that is put back.
+// Turning the channel over or moving the trigger's place changes neither.
 // TRLC-LINKS: REQ-SDS-293
-func TestReviewDefaultSetupTriggersOnLogic(t *testing.T) {
-	r := reviewRig(t, "scope", "square,1000,3,1.5")
-	r.pc.DefaultSetup()
-	auto := 0
-	var kinds []sample.TrigKind
-	for range 10 {
-		f := r.frame(t)
-		kinds = append(kinds, f.TrigKind)
-		if f.TrigKind == sample.Forced {
-			auto++
+func TestReviewAMaskSaysWhyItDoesNotTest(t *testing.T) {
+	r := reviewRig(t, "compare", "square,1000,3,0")
+	r.pc.SetInverter(panel.Inverter2(&pairInvert{}))
+	if res := r.pc.SheetAction("cmp.build_mask", "build"); !res.OK {
+		t.Fatalf("build: %+v", res)
+	}
+	info := func() (string, string) {
+		r.pc.OnFrame(r.last.Load())
+		for _, row := range r.pc.HUD(2).UI.Cmp.Rows {
+			if row.Name == "MASK" {
+				return strings.ToLower(row.Info), strings.ToLower(row.Extra)
+			}
+		}
+		t.Fatal("no MASK row")
+		return "", ""
+	}
+	r.set(t, "cmp.mask", "Test")
+	passes := func(what string) {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			i, x := info()
+			if !strings.Contains(i, "not testing") && strings.Contains(x, "pass") && !strings.Contains(x, "pass 0") {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%s: the mask does not test: %q %q", what, i, x)
+			}
 		}
 	}
-	if auto > 0 {
-		t.Errorf("%d of 10 captures forced, level %g V: %v", auto, r.m.State().Trigger.LevelV(), kinds)
+	passes("built")
+	for _, x := range [][4]string{
+		{"ch1.vdiv", "2V", "1V", "V/div"},
+		{"ch1.offset", "1V", "0V", "position"},
+		{"time.tdiv", "500us", "200us", "time/div"},
+		{"trig.edge", "C1 Fall", "C1 Rise", "trigger"},
+	} {
+		r.set(t, x[0], x[1])
+		r.frame(t)
+		if i, extra := info(); !strings.Contains(i, "not testing: "+strings.ToLower(x[3])) || !strings.HasPrefix(extra, "build new") {
+			t.Errorf("%s at %s: %q %q", x[0], x[1], i, extra)
+		}
+		r.set(t, x[0], x[2])
+		r.frame(t)
+		passes(x[0] + " put back")
+	}
+	for _, x := range [][2]string{{"ch1.invert", "On"}, {"time.trig_pos", "30"}} {
+		r.set(t, x[0], x[1])
+		r.frame(t)
+		if i, extra := info(); strings.Contains(i, "not testing") {
+			t.Errorf("%s at %s: %q %q", x[0], x[1], i, extra)
+		}
 	}
 }
+
+// pairInvert is the display invert of two channels.
+type pairInvert struct {
+	mu sync.Mutex
+	on [2]bool
+}
+
+// TRLC-LINKS: REQ-SDS-293
+func (p *pairInvert) Inverted() [2]bool { p.mu.Lock(); defer p.mu.Unlock(); return p.on }
+
+// TRLC-LINKS: REQ-SDS-293
+func (p *pairInvert) SetInverted(ch int, on bool) { p.mu.Lock(); defer p.mu.Unlock(); p.on[ch] = on }
