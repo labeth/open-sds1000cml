@@ -30,6 +30,8 @@
   "redefined": [
     "duty",
     "neg_width_s",
+    "packets",
+    "packets.text",
     "pos_width_s"
   ],
   "reported": {
