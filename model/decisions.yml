@@ -2287,7 +2287,7 @@ decisions:
   date: '2026-10-05'
   context: The app and SCPI refused the 20 MHz limit because its electrical effect was unmeasured.
   decision: FrontEnd.SetBWL clears relay bit 0 to engage the limit and re-emits the relay word and gain ladder; web
-    controls bwl1/bwl2 and SCPI Cn:BWL ON/OFF use it and BWL? reports the live state.
+    the bwlimit control of each channel and SCPI Cn:BWL ON/OFF use it and BWL? reports the live state.
   consequences:
   - Engaging it drops a 25 MHz fundamental on CH1 from 0.32 V to 0.19 V (-4.6 dB), the spec 06 polarity.
   - The fixture's own edges (10-90 percent about 30 ns, -3 dB about 16 MHz) limit what the bench shows above 20 MHz;

@@ -2496,13 +2496,12 @@ requirements:
     Mocks exercise original JavaScript control flow without issuing network requests, device commands or downloads.
     Browser layout and device autoset convergence remain unverified.
   notes: Control clicks can update local status optimistically even if a command fails. send and status polling parse
-    JSON without checking HTTP success; sendParams ignores response bodies. Autoset waits for stable measured
-    frequency but ignores awaitFrame timeout outcomes, so repeated stale measurements can appear stable. Hidden
-    tabs pause display polling only; status polling continues. See recorded transport, calibration and export
-    limitations. The browser shows the loading indicator from status busy fields and polls
-    status fast while busy or right after a control change. Raw feeds request a lease explicitly (lease=raw for
-    eye and super-resolution, lease=spectrum for the FFT and spectrogram - the scope's own spectrum frames, given
-    back with end=1 when the view is left); mask and zone building use the live ordered frames.
+    JSON without checking HTTP success; sendParams ignores response bodies. Autoset waits for the scope's own
+    AUTO. Hidden tabs pause display polling only; status polling continues. See recorded transport, calibration
+    and export limitations. The browser shows the loading indicator from status busy fields and polls status
+    fast while busy or right after a control change. Raw feeds request a lease explicitly (lease=raw for eye and
+    super-resolution, lease=spectrum for the FFT and spectrogram - the scope's own spectrum frames, given back
+    with end=1 when the view is left); mask and zone building use the live ordered frames.
 - id: REQ-SDS-205
   title: Precision snapshot model fitting
   text: The instrument shall fit selected browser capture windows to sinusoidal, triangular or harmonic models and
