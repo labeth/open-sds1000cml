@@ -94,9 +94,10 @@ hand-off and is responsible for:
    to volts via calibration. See `06-vertical-and-analog.md` (SPI transfer parameters, relay-word bit
    map, per-detent gain/coarse codes) and `10-calibration.md` (cal-table layout, volts↔code).
 5. **Display.** Render frozen frame copies to `/dev/fb0` — trace (with interpolation and window
-   sizing), envelope fill, graticule, HUD — without ever touching GPMC from the renderer. See
-   `07-display-and-rendering.md` for interpolation/window sizing, the envelope (min,max) fill rule, the
-   graticule/HUD layout, and the software anchor/centering rule.
+   sizing), envelope fill, graticule and the instrument frame around it — without ever touching GPMC
+   from the renderer. See `07-display-and-rendering.md` for interpolation/window sizing, the envelope
+   (min,max) fill rule, the layout of the frame, its text and colours, and the software
+   anchor/centering rule.
 6. **Front panel + control plane.** Decode knobs/buttons, drive panel LEDs, and stage all control
    changes (timebase, vertical, trigger, run/stop, acquisition mode) as commands applied at the frame
    boundary. See `08-front-panel.md` (matrix bit map, encoder direction/step decode, LED latch strobe,
