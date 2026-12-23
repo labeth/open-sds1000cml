@@ -244,7 +244,7 @@ func (b *Board) stateFrame(f *sample.Frame, s sized) {
 	f.Snapshot = sample.Settings{TdivS: tdiv, DisplayedS: tdiv, Norm: b.armedNorm}
 	f.SetLen(n)
 	for ch := range f.Traces {
-		f.Traces[ch].Scale = b.levelScale(ch)
+		f.Traces[ch].Scale = b.recordScale(ch)
 	}
 	if s.w.Role == sample.Main {
 		b.noteMeans(f)

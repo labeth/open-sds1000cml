@@ -128,3 +128,50 @@ func TestBoardSizedWindows(t *testing.T) {
 		t.Fatalf("another record: %v", err)
 	}
 }
+
+// turnFE is a front end whose V/div a controller turns.
+type turnFE struct {
+	frontEnd
+	vdiv float64
+}
+
+// TRLC-LINKS: REQ-SDS-016
+func (f *turnFE) Get(int) hal.Channel { return hal.Channel{On: true, VoltsDiv: f.vdiv, Probe: 1} }
+
+// A record states the scale it was captured at: a V/div turned while it was
+// waited for or read is the next capture's. Labelled with the new one, a good
+// trigger showed no edge at its level and was dropped as noise.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-011
+func TestRecordKeepsTheScaleItWasCapturedAt(t *testing.T) {
+	b, _, _ := newTestBoard()
+	fe := &turnFE{vdiv: 1}
+	b.SetFrontEnd(fe)
+	arm := func() {
+		t.Helper()
+		plan, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 1e-6, PretrigFrac: .5})
+		if err == nil {
+			err = b.Acquirer().Configure(plan)
+		}
+		if err == nil {
+			err = b.Acquirer().Arm()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	perCode := func() float64 {
+		f := &sample.Frame{Traces: []sample.Trace{{Codes8: make([]uint8, 8)}, {Ch: 1, Codes8: make([]uint8, 8)}}}
+		f.SetLen(8)
+		b.stateFrame(f, sized{bucket: 1})
+		return f.Traces[0].Scale.PerCode
+	}
+	arm()
+	fe.vdiv = 2
+	if got := perCode(); got != 1.0/CodesPerDiv {
+		t.Errorf("a record of 1 V/div states %g V/div", got*CodesPerDiv)
+	}
+	arm()
+	if got := perCode(); got != 2.0/CodesPerDiv {
+		t.Errorf("the capture after the change states %g V/div", got*CodesPerDiv)
+	}
+}

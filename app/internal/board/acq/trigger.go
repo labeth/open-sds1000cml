@@ -107,6 +107,17 @@ func (b *Board) levelScale(ch int) sample.Scale {
 	return sample.Scale{Zero: sample.Mid8, PerCode: 1.0 / CodesPerDiv}
 }
 
+// recordScale is levelScale as the last arm left it: the halted record's. A
+// V/div or offset set since is the next capture's; a record labelled with it
+// read other volts than it held, and its trigger showed no edge at the level.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-010
+func (b *Board) recordScale(ch int) sample.Scale {
+	if ch < len(b.armedScale) {
+		return b.armedScale[ch]
+	}
+	return b.levelScale(ch)
+}
+
 // CodeVolts is record code (fractional for a learned level) on channel ch
 // in volts at the probe tip, the inverse of Program's conversion: a level
 // the owner holds in codes reaches Program as these volts and comes back

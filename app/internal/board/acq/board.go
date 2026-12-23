@@ -51,10 +51,12 @@ type Board struct {
 	armedPlan  hal.Plan // the plan the last arm committed: its record's
 	armedFree  bool     // the last arm's trigger ran free (TriggerSpec.FreeRun)
 	armedNode  hal.TrigNode
-	armedNorm  bool         // the last arm's sweep was not AUTO
-	armedPlace triggerPlace // how the last arm's trigger point is placed on its record
-	recStatus  hal.Status   // the halted record's, as Wait reported it
-	stopped    bool         // Stop, or a front-end write with nothing armed, since the last arm: the next one is a commit arm
+	armedNorm  bool            // the last arm's sweep was not AUTO
+	armedScale []sample.Scale  // the channels' scales the last arm captures at (stateFrame); nil: none armed
+	scaleBuf   [2]sample.Scale // armedScale's
+	armedPlace triggerPlace    // how the last arm's trigger point is placed on its record
+	recStatus  hal.Status      // the halted record's, as Wait reported it
+	stopped    bool            // Stop, or a front-end write with nothing armed, since the last arm: the next one is a commit arm
 	commitArms int
 	composed   sramcapture.Config
 	composedOK bool // composed is the staged plan and trigger
@@ -79,7 +81,7 @@ type Board struct {
 
 	beatFn    func()                        // the owner's heartbeat (SetBeat); nil: none
 	levelDAC  func() (code uint16, ok bool) // the comparator DAC's code from the controllers' level (SetLevelDAC)
-	wantTrig  func() hal.TriggerSpec        // the trigger the state being committed asks for (SetWantedTrigger)
+	wantTrig  func() hal.TriggerSpec        // the trigger asked for now (SetWantedTrigger)
 	dacCode   uint16                        // the comparator code staged last
 	dacStaged bool                          // dacCode was staged
 	arincAux  atomic.Uint32                 // ARINC 429's slicer codes the last bus trigger programmed

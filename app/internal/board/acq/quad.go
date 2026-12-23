@@ -37,6 +37,9 @@ const (
 	quadGainRatio = 1.0
 	// quadMidCode is the code the converters' gain is taken about.
 	quadMidCode = 128
+	// quadIndexStep is the samples of a record word, which the trigger's
+	// index names.
+	quadIndexStep = 4
 	// fullRateS is the two-channel full rate's sample interval.
 	fullRateS = 2e-9
 )
@@ -59,9 +62,10 @@ func (b *Board) OneChannelMode() bool { return !b.quadOff.Load() }
 // quadFor reports whether request r, planned at the full rate, runs in the
 // one-channel mode: one channel, real time, in either range (the routing
 // is measured in both, spec 06 section 3), the trigger reading that channel
-// alone, the mode on.
+// alone, the mode on. trig is the trigger committed with the plan, nil when
+// none is: then the one wanted now decides (SetWantedTrigger).
 // TRLC-LINKS: REQ-SDS-293
-func (b *Board) quadFor(r hal.Request) bool {
+func (b *Board) quadFor(r hal.Request, trig *hal.TriggerSpec) bool {
 	if b.quadOff.Load() || len(r.Channels) != 1 || r.ETS || r.Mode == hal.RollMode || r.Mode == hal.Stream {
 		return false
 	}
@@ -70,15 +74,18 @@ func (b *Board) quadFor(r hal.Request) bool {
 		return false
 	}
 	reads := b.trig.reads
-	if b.wantTrig != nil {
+	switch {
+	case trig != nil: // the one committed with this plan
+		reads = triggerReads(*trig)
+	case b.wantTrig != nil:
 		reads = triggerReads(b.wantTrig())
 	}
 	return reads == ch || reads == quadAnyTrigger
 }
 
-// SetWantedTrigger attaches the trigger the state being committed asks for:
-// the engine plans before it programs the trigger, so the plan asks it
-// which channel the trigger will read (nil: the trigger programmed last).
+// SetWantedTrigger attaches the trigger the instrument is asked for now, which
+// a plan nobody commits (a look ahead) is made for; a committed plan names its
+// own (hal.Request.Trigger). nil: the trigger programmed last.
 // OWNER.
 // TRLC-LINKS: REQ-SDS-293
 func (b *Board) SetWantedTrigger(fn func() hal.TriggerSpec) { b.wantTrig = fn }

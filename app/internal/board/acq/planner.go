@@ -47,6 +47,8 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 			return hal.Plan{}, hal.Refuse("channel", "the record holds C1 and C2")
 		}
 	}
+	trig := r.Trigger
+	r.Trigger = nil
 	p := PlanSRAM(r.TimePerDivS)
 	if live, ok := LiveSRAMPlan(p, r.ScreenSamples); r.ScreenSamples > 0 && ok {
 		// a reader of about ScreenSamples a screen: a record of a screen
@@ -68,9 +70,10 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 			plan.Precision = hal.PrecisionSpec{RateHz: 1 / p.SampleS, Guard: dsp.PrecisionGuard, PassbandHz: .075 / p.SampleS}
 		}
 	}
-	if p.Log == 0 && b.quadFor(r) {
+	if p.Log == 0 && b.quadFor(r, trig) {
 		// both converter paths on the one channel: twice the rate and the samples
 		plan.SampleS, plan.Depth, plan.WinSamples = p.SampleS/2, 2*p.Samples, 2*p.Screen
+		plan.IndexStep = quadIndexStep
 		plan.Note = "one channel on: both converters sample it, 1 GS/s"
 	}
 	if r.Mode == hal.PeakDetect && p.Log == 0 {

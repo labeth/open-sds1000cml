@@ -169,6 +169,18 @@ func TestQuadFollowsTheTrigger(t *testing.T) {
 	if p, _ := b.Planner().Plan(hal.Request{Channels: []int{1}, TimePerDivS: 50e-9}); !quadPlan(p) {
 		t.Fatal("C2 did not plan the one-channel mode with the wanted trigger on it")
 	}
+	// ... unless the plan names the trigger committed with it: the wanted one
+	// may have moved on since
+	r.Trigger = new(edgeOn(0))
+	p, _ := b.Planner().Plan(r)
+	if !quadPlan(p) || p.IndexStep != quadIndexStep || p.Request.Trigger != nil {
+		t.Fatalf("C1 with its committed trigger on it: %+v", p)
+	}
+	b.SetWantedTrigger(func() hal.TriggerSpec { return edgeOn(0) })
+	r.Trigger = new(edgeOn(1))
+	if p, _ := b.Planner().Plan(r); quadPlan(p) || p.IndexStep != 0 {
+		t.Fatal("the mode was planned for a trigger not committed yet")
+	}
 }
 
 // A one-channel record's raw words fill the shown trace with four samples
