@@ -84,7 +84,7 @@ type Analog interface {
 	ProbeFactor(ch int) float64
 	SetCoupling(ch, mode int) error
 	Coupling(ch int) int
-	// The v1 page's trigger level is the comparator DAC code: the status
+	// The page's trigger level is the comparator DAC code: the status
 	// document gives its volts and the calibration the page converts a drag
 	// with (triglevelcode, trig_zero, trig_cpv).
 	TrigVolts(code uint16, srcCh int) float64
@@ -92,7 +92,7 @@ type Analog interface {
 }
 
 // Levels is the board's trigger level and offsets: offsets in volts at the
-// BNC, and the v1 page's trigger control as the DAC code it sends.
+// BNC, and the page's trigger control as the DAC code it sends.
 // TRLC-LINKS: REQ-SDS-161, REQ-SDS-162
 type Levels interface {
 	SetTrigLevelCode(code uint16) uint16
@@ -135,7 +135,7 @@ type busSampler interface {
 // the engine's own counters (engine.Stats) and the front end's state; the
 // controls are the engine's setters, the front end's and the board's
 // levels (run control in the engine's flags, the trigger level as the DAC
-// code the v1 page sends); the scales are the front end's analog range at
+// code the page sends); the scales are the front end's analog range at
 // 25 codes a division with the offset read back from its DAC code. Each
 // goes to the core when the instrument model takes that state.
 // TRLC-LINKS: REQ-SDS-161, REQ-SDS-162, REQ-SDS-163, REQ-SDS-164
@@ -252,32 +252,6 @@ func (c capsScope) Caps() wire.Caps { return c.CapsDocument() }
 // CapsGen is the document's generation.
 // TRLC-LINKS: REQ-SDS-164
 func (c capsScope) CapsGen() uint64 { return c.CapsDocument().Gen }
-
-// Frames are the scope's frames in wire v1 alone: the caps list frame wire
-// [1], so the page reads the frames it always read (byte for byte, at the
-// CPU cost measured on the bench). Wire v2 on this scope waits for its own
-// bench check.
-// TRLC-LINKS: REQ-SDS-163, REQ-SDS-164
-func (c capsScope) Frames() webserver.Frames { return v1Frames{c.Scope.Frames()} }
-
-// v1Frames are frames without the v2 encoder.
-type v1Frames struct{ webserver.Frames }
-
-// QuietRLock is the frames' quiet lock, when they have one.
-// TRLC-LINKS: REQ-SDS-163
-func (f v1Frames) QuietRLock() {
-	if q, ok := f.Frames.(webserver.Quiet); ok {
-		q.QuietRLock()
-	}
-}
-
-// QuietRUnlock releases it.
-// TRLC-LINKS: REQ-SDS-163
-func (f v1Frames) QuietRUnlock() {
-	if q, ok := f.Frames.(webserver.Quiet); ok {
-		q.QuietRUnlock()
-	}
-}
 
 // extensionHolder is a board that carries the scope's own routes as its
 // extensions.

@@ -3,11 +3,10 @@
 package webscope
 
 import (
-	"encoding/binary"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,32 +15,22 @@ import (
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
 
-// getBin fetches /api/frame.bin and returns the decoded header + raw payload.
+// getBin fetches /api/frame.bin and returns the decoded frame.
 // TRLC-LINKS: REQ-SDS-163
-func getBin(t *testing.T, s *Server, url string) (wire.FrameReply, byte, []byte) {
+func getBin(t *testing.T, s *Server, url string) wire.Frame {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, req)
-	b := rec.Body.Bytes()
-	if len(b) < 8 || b[0] != wire.BinMagic {
-		t.Fatalf("bad bin reply: %d bytes, magic %#x", len(b), b[0])
+	s.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
+	f, err := wire.DecodeFrame2(rec.Body.Bytes())
+	if err != nil {
+		t.Fatalf("%s: %d bytes: %v", url, rec.Body.Len(), err)
 	}
-	h := binary.LittleEndian.Uint32(b[4:8])
-	if 8+int(h) > len(b) {
-		t.Fatalf("header length %d overruns %d-byte reply", h, len(b))
-	}
-	var rep wire.FrameReply
-	if err := json.Unmarshal(b[8:8+h], &rep); err != nil {
-		t.Fatalf("header json: %v", err)
-	}
-	return rep, b[1], b[8+int(h):]
+	return f
 }
 
 // refReply builds a frame reply directly via the shared buildReply path — the
-// SAME code the binary endpoint runs — so it is the reference the binary encoder
-// is validated against (there is one transport now, so parity is checked against
-// the builder, not a second HTTP endpoint).
+// SAME code the binary endpoint runs — so it is the reference the served
+// frame is validated against.
 // TRLC-LINKS: REQ-SDS-163
 func refReply(s *Server, cols int, full bool, since uint64) wire.FrameReply {
 	off, vpc := s.vertScales()
@@ -57,41 +46,31 @@ func refReply(s *Server, cols int, full bool, since uint64) wire.FrameReply {
 	return rep
 }
 
-// getRef returns the reference reply as the client sees it after the binary
-// header's JSON round-trip (marshal→unmarshal), so scalar parity comparisons are
-// exact against getBin's decoded header.
+// columns is a trace's codes over the frame's columns, -1 in the margins, as
+// binframe.js draws them.
 // TRLC-LINKS: REQ-SDS-163
-func getRef(t *testing.T, s *Server, cols int, full bool, since uint64) wire.FrameReply {
-	t.Helper()
-	b, err := json.Marshal(refReply(s, cols, full, since))
-	if err != nil {
-		t.Fatalf("marshal ref: %v", err)
-	}
-	var rep wire.FrameReply
-	if err := json.Unmarshal(b, &rep); err != nil {
-		t.Fatalf("unmarshal ref: %v", err)
-	}
-	return rep
-}
-
-// reconstruct rebuilds an int16 array from a binary payload segment the way
-// binframe.js does: fill -1 margins, widen the uint8 body.
-// TRLC-LINKS: REQ-SDS-163
-func reconstruct(seg []byte, cols, head, tail int) []int16 {
+func columns(tr *wire.FrameTrace, cols int) []int16 {
 	out := make([]int16, cols)
 	for i := range out {
 		out[i] = -1
 	}
-	for i, v := range seg {
-		out[head+i] = int16(v)
-	}
-	_ = tail
+	copy(out[tr.Head:], widen(tr.Codes.U8))
 	return out
 }
 
-// TestBinFrameParity: for every frame shape, the binary reply must
-// reconstruct element-wise to the JSON reply's arrays, and the header must
-// carry the same scalar fields.
+// widen is 8-bit codes as the reply's int16 values.
+// TRLC-LINKS: REQ-SDS-163
+func widen(c []uint8) []int16 {
+	out := make([]int16, len(c))
+	for i, v := range c {
+		out[i] = int16(v)
+	}
+	return out
+}
+
+// TestBinFrameParity: for every frame shape, the served frame must
+// reconstruct element-wise to the reply's arrays, and its header must carry
+// the same scalar fields.
 // TRLC-LINKS: REQ-SDS-163
 func TestBinFrameParity(t *testing.T) {
 	deepC := func(n int) ([]uint8, []uint8) {
@@ -105,7 +84,8 @@ func TestBinFrameParity(t *testing.T) {
 	shapes := []struct {
 		name string
 		f    *sample.Frame
-		want byte // expected flag bits
+		deep bool
+		env  bool
 	}{
 		{"native-windowed", func() *sample.Frame {
 			c1, c2 := deepC(2048)
@@ -117,7 +97,7 @@ func TestBinFrameParity(t *testing.T) {
 				Snapshot:  sample.Settings{TdivS: 500e-6, DisplayedS: 500e-6},
 				Traces:    []sample.Trace{{Codes8: c1, Valid: 2048}, {Ch: 1, Codes8: c2, Valid: 2048}},
 			}
-		}(), 0},
+		}(), false, false},
 		{"native-interp", func() *sample.Frame {
 			c1, c2 := deepC(400)
 			return &sample.Frame{
@@ -129,7 +109,7 @@ func TestBinFrameParity(t *testing.T) {
 				Snapshot:  sample.Settings{TdivS: 1e-6, DisplayedS: 1e-6},
 				Traces:    []sample.Trace{{Codes8: c1, Valid: 400}, {Ch: 1, Codes8: c2, Valid: 400}},
 			}
-		}(), 0},
+		}(), false, false},
 		{"deep-trig-edge-start", func() *sample.Frame {
 			c1, c2 := deepC(6144)
 			// Edge near the record start: the record is served VERBATIM (the client
@@ -142,7 +122,7 @@ func TestBinFrameParity(t *testing.T) {
 				Snapshot:  sample.Settings{TdivS: 1e-3, DisplayedS: 1e-3},
 				Traces:    []sample.Trace{{Codes8: c1, Valid: 6144}, {Ch: 1, Codes8: c2, Valid: 6144}},
 			}
-		}(), wire.FlagDeep},
+		}(), true, false},
 		{"deep-trig-edge-end", func() *sample.Frame {
 			c1, c2 := deepC(6144)
 			// Edge near the record end: still served verbatim, still no margins.
@@ -154,7 +134,7 @@ func TestBinFrameParity(t *testing.T) {
 				Snapshot:  sample.Settings{TdivS: 1e-3, DisplayedS: 1e-3},
 				Traces:    []sample.Trace{{Codes8: c1, Valid: 6144}, {Ch: 1, Codes8: c2, Valid: 6144}},
 			}
-		}(), wire.FlagDeep},
+		}(), true, false},
 		{"deep-freerun", func() *sample.Frame {
 			c1, c2 := deepC(6144)
 			return &sample.Frame{
@@ -165,7 +145,7 @@ func TestBinFrameParity(t *testing.T) {
 				Snapshot:  sample.Settings{TdivS: 1e-3, DisplayedS: 1e-3},
 				Traces:    []sample.Trace{{Codes8: c1, Valid: 6144}, {Ch: 1, Codes8: c2, Valid: 6144}},
 			}
-		}(), wire.FlagDeep},
+		}(), true, false},
 		{"envelope", func() *sample.Frame {
 			mk := func(base int) []uint8 {
 				e := make([]uint8, 800)
@@ -184,56 +164,53 @@ func TestBinFrameParity(t *testing.T) {
 				Snapshot:  sample.Settings{TdivS: 0.01, DisplayedS: 0.01},
 				Traces:    []sample.Trace{{Codes8: c1, Valid: 800, Min8: mk(0)[:800], Max8: mk(50)[:800]}, {Ch: 1, Codes8: c2, Valid: 800, Min8: mk(100)[:800], Max8: mk(150)[:800]}},
 			}
-		}(), wire.FlagEnv},
+		}(), false, true},
 	}
 	for _, tc := range shapes {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := &fakeScope{frame: tc.f, fresh: true}
 			s := newServer(fs, nil, nil, nil)
-			want := getRef(t, s, 2048, true, 0)
-			got, flags, pay := getBin(t, s, "/api/frame.bin?since=0&cols=2048&full=1")
+			want := refReply(s, 2048, true, 0)
+			got := getBin(t, s, "/api/frame.bin?since=0&cols=2048&full=1")
 
-			if flags&^wire.FlagEmpty != tc.want {
-				t.Fatalf("flags = %#x, want %#x", flags, tc.want)
+			if (got.Header.Depth != 0) != tc.deep || slices.Contains(got.Header.Flags, wire.FlagEnvelope) != tc.env {
+				t.Fatalf("depth %d flags %v, want deep %v envelope %v", got.Header.Depth, got.Header.Flags, tc.deep, tc.env)
 			}
-			// Header scalar parity (arrays compared separately).
-			gh, wh := got, want
-			gh.Head, gh.Tail = 0, 0
-			gh.C1, gh.C2, gh.E1Min, gh.E1Max, gh.E2Min, gh.E2Max = nil, nil, nil, nil, nil, nil
-			wh.C1, wh.C2, wh.E1Min, wh.E1Max, wh.E2Min, wh.E2Max = nil, nil, nil, nil, nil, nil
-			if !reflect.DeepEqual(gh, wh) {
-				t.Fatalf("header mismatch:\n got %+v\nwant %+v", gh, wh)
+			var ref wire.Frame
+			ref.FromReply(want)
+			b, err := wire.EncodeFrame2(&ref)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if tc.f.Flags.Has(sample.Envelope) {
-				if len(pay) != 4*got.Cols {
-					t.Fatalf("env payload %d bytes, want %d", len(pay), 4*got.Cols)
-				}
-				for i, wantArr := range [][]int16{want.E1Min, want.E1Max, want.E2Min, want.E2Max} {
-					seg := pay[i*got.Cols : (i+1)*got.Cols]
-					if !reflect.DeepEqual(reconstruct(seg, got.Cols, 0, 0), wantArr) {
-						t.Fatalf("env segment %d mismatch", i)
+			if ref, err = wire.DecodeFrame2(b); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Header, ref.Header) {
+				t.Fatalf("header mismatch:\n got %+v\nwant %+v", got.Header, ref.Header)
+			}
+			if len(got.Traces) != 2 {
+				t.Fatalf("%d traces", len(got.Traces))
+			}
+			for ch, w := range [2]struct{ c, lo, hi []int16 }{{want.C1, want.E1Min, want.E1Max}, {want.C2, want.E2Min, want.E2Max}} {
+				tr := &got.Traces[ch]
+				if tc.env {
+					if !reflect.DeepEqual(widen(tr.Min.U8), w.lo) || !reflect.DeepEqual(widen(tr.Max.U8), w.hi) {
+						t.Fatalf("C%d envelope mismatch", ch+1)
 					}
+					continue
 				}
-				return
-			}
-			body := got.Cols - got.Head - got.Tail
-			if len(pay) != 2*body {
-				t.Fatalf("payload %d bytes, want %d (cols %d head %d tail %d)",
-					len(pay), 2*body, got.Cols, got.Head, got.Tail)
-			}
-			c1 := reconstruct(pay[:body], got.Cols, got.Head, got.Tail)
-			c2 := reconstruct(pay[body:], got.Cols, got.Head, got.Tail)
-			if !reflect.DeepEqual(c1, want.C1) {
-				t.Fatalf("c1 reconstruction mismatch (head %d tail %d)", got.Head, got.Tail)
-			}
-			if !reflect.DeepEqual(c2, want.C2) {
-				t.Fatalf("c2 reconstruction mismatch (head %d tail %d)", got.Head, got.Tail)
-			}
-			// Deep frames now serve the raw record VERBATIM (the web centers it
-			// client-side via edge_frac), so there are NEVER -1 margins to encode —
-			// head and tail are 0 even with the edge near a record end.
-			if (tc.name == "deep-trig-edge-start" || tc.name == "deep-trig-edge-end") && (got.Head != 0 || got.Tail != 0) {
-				t.Fatalf("%s: head=%d tail=%d, want 0/0 (raw record has no blank margins)", tc.name, got.Head, got.Tail)
+				if n := tr.Head + tr.Codes.Len() + tr.Tail; n != got.Header.Cols {
+					t.Fatalf("C%d: %d columns, want %d (head %d tail %d)", ch+1, n, got.Header.Cols, tr.Head, tr.Tail)
+				}
+				if !reflect.DeepEqual(columns(tr, got.Header.Cols), w.c) {
+					t.Fatalf("C%d reconstruction mismatch (head %d tail %d)", ch+1, tr.Head, tr.Tail)
+				}
+				// Deep frames serve the raw record VERBATIM (the web centers it
+				// client-side via edge_frac), so there are NEVER -1 margins to encode —
+				// head and tail are 0 even with the edge near a record end.
+				if tc.deep && (tr.Head != 0 || tr.Tail != 0) {
+					t.Fatalf("%s: head=%d tail=%d, want 0/0 (raw record has no blank margins)", tc.name, tr.Head, tr.Tail)
+				}
 			}
 		})
 	}
@@ -245,16 +222,15 @@ func TestBinFrameUnchanged(t *testing.T) {
 	f := &sample.Frame{Seq: 9, WinPoints: 2048, TriggerAt: 100, SampleS: 1e-6, Traces: []sample.Trace{{Codes8: c, Valid: 2048}, {Ch: 1, Codes8: c, Valid: 2048}}}
 	fs := &fakeScope{frame: f, fresh: true}
 	s := newServer(fs, nil, nil, nil)
-	rep, flags, pay := getBin(t, s, "/api/frame.bin?since=9&cols=2048&full=1")
-	if !rep.Unchanged || flags&wire.FlagUnchanged == 0 || len(pay) != 0 {
-		t.Fatalf("unchanged: rep=%+v flags=%#x pay=%d", rep, flags, len(pay))
+	if f := getBin(t, s, "/api/frame.bin?since=9&cols=2048&full=1"); !f.Header.Unchanged || f.Header.Seq != 9 || len(f.Traces) != 0 {
+		t.Fatalf("unchanged: %+v", f.Header)
 	}
 	// No frame published yet → unchanged with seq 0.
 	fs2 := &fakeScope{}
 	s2 := newServer(fs2, nil, nil, nil)
-	rep2, _, _ := getBin(t, s2, "/api/frame.bin?since=0")
-	if !rep2.Unchanged || rep2.Seq != 0 {
-		t.Fatalf("nil frame: %+v", rep2)
+	rep2 := getBin(t, s2, "/api/frame.bin?since=0")
+	if !rep2.Header.Unchanged || rep2.Header.Seq != 0 {
+		t.Fatalf("nil frame: %+v", rep2.Header)
 	}
 }
 
@@ -267,9 +243,9 @@ func TestBinFrameLongPollDegrade(t *testing.T) {
 	f := &sample.Frame{Seq: 3, WinPoints: 256, TriggerAt: 128, SampleS: 1e-6, Traces: []sample.Trace{{Codes8: c, Valid: 256}, {Ch: 1, Codes8: c, Valid: 256}}}
 	fs := &fakeScope{frame: f, fresh: true}
 	s := newServer(fs, nil, nil, nil)
-	rep, _, _ := getBin(t, s, "/api/frame.bin?since=3&waitms=50")
-	if !rep.Unchanged || rep.Seq != 3 {
-		t.Fatalf("degraded long-poll: %+v", rep)
+	rep := getBin(t, s, "/api/frame.bin?since=3&waitms=50")
+	if !rep.Header.Unchanged || rep.Header.Seq != 3 {
+		t.Fatalf("degraded long-poll: %+v", rep.Header)
 	}
 }
 
@@ -297,9 +273,10 @@ func TestBinFrameRawShape(t *testing.T) {
 	fs := &fakeScope{frame: f, fresh: true}
 	s := newServer(fs, nil, nil, nil)
 
-	rep, flags, pay := getBin(t, s, "/api/frame.bin?since=0&raw=1")
-	if flags&wire.FlagRaw == 0 || flags&wire.FlagUnchanged != 0 {
-		t.Fatalf("flags = %#x, want raw", flags)
+	got := getBin(t, s, "/api/frame.bin?since=0&raw=1")
+	rep := got.Header
+	if !rep.Raw || rep.Unchanged || len(got.Traces) != 2 {
+		t.Fatalf("raw %v unchanged %v, %d traces", rep.Raw, rep.Unchanged, len(got.Traces))
 	}
 	if rep.WinCols != 200 || rep.Cols != n || rep.SampleS != 1e-8 || rep.EdgeX != 123.625 || !rep.Trigd {
 		t.Fatalf("raw header: cols=%d sample_s=%v edge_x=%v trigd=%v", rep.Cols, rep.SampleS, rep.EdgeX, rep.Trigd)
@@ -307,15 +284,13 @@ func TestBinFrameRawShape(t *testing.T) {
 	if !rep.Degraded {
 		t.Fatal("raw header must carry the half-capture degraded flag (bandcheck reads it)")
 	}
-	if rep.M1 != nil || rep.M2 != nil {
-		t.Fatal("raw shape must not compute measurements")
-	}
-	if len(pay) != 2*n {
-		t.Fatalf("raw payload %d bytes, want %d", len(pay), 2*n)
-	}
-	for i := range n {
-		if pay[i] != c1[i] || pay[n+i] != c2[i] {
-			t.Fatalf("raw payload mismatch at %d: %d/%d vs %d/%d", i, pay[i], pay[n+i], c1[i], c2[i])
+	for ch, want := range [][]uint8{c1, c2} {
+		tr := &got.Traces[ch]
+		if tr.Meas != nil {
+			t.Fatal("raw shape must not compute measurements")
+		}
+		if !slices.Equal(tr.Codes.U8, want) {
+			t.Fatalf("C%d: the raw codes are not the record's (%d of %d)", ch+1, tr.Codes.Len(), n)
 		}
 	}
 	// ColSpanS is the whole-record time.
@@ -324,9 +299,8 @@ func TestBinFrameRawShape(t *testing.T) {
 	}
 
 	// unchanged short-circuit still applies.
-	rep2, flags2, pay2 := getBin(t, s, "/api/frame.bin?since=31&raw=1")
-	if !rep2.Unchanged || flags2&wire.FlagUnchanged == 0 || len(pay2) != 0 {
-		t.Fatalf("raw unchanged: %+v flags=%#x pay=%d", rep2, flags2, len(pay2))
+	if again := getBin(t, s, "/api/frame.bin?since=31&raw=1"); !again.Header.Unchanged || len(again.Traces) != 0 {
+		t.Fatalf("raw unchanged: %+v", again.Header)
 	}
 }
 
@@ -400,9 +374,9 @@ func TestBinTriggerPositionEndpoints(t *testing.T) {
 		f := &sample.Frame{Seq: 1, WinPoints: 512, TriggerAt: 1024, SampleS: 2e-9, Traces: []sample.Trace{{Codes8: make([]uint8, 2048), Valid: 2048}, {Ch: 1, Codes8: make([]uint8, 2048), Valid: 2048}}}
 		scope := &fakeScope{frameGen: func() *sample.Frame { return f }, stats: engine.Stats{TrigPosFrac: pos}}
 		s := newServer(scope, nil, nil, nil)
-		rep, _, _ := getBin(t, s, "/api/frame.bin?cols=800")
-		if rep.EdgeFrac != pos {
-			t.Fatalf("position %g served as %g", pos, rep.EdgeFrac)
+		rep := getBin(t, s, "/api/frame.bin?cols=800")
+		if rep.Header.EdgeFrac != pos {
+			t.Fatalf("position %g served as %g", pos, rep.Header.EdgeFrac)
 		}
 	}
 }

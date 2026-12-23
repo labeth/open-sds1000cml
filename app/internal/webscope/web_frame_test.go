@@ -42,9 +42,9 @@ func TestFrameEndpoint(t *testing.T) {
 		t.Fatalf("cols param ignored: len=%d cols=%d", len(rep2.C1), rep2.Cols)
 	}
 	// Clamp: absurd cols is bounded by the HANDLER (the /api/frame.bin path).
-	got, _, _ := getBin(t, s, "/api/frame.bin?since=0&cols=99999")
-	if got.Cols != 4096 {
-		t.Fatalf("cols not clamped: %d", got.Cols)
+	got := getBin(t, s, "/api/frame.bin?since=0&cols=99999")
+	if got.Header.Cols != 4096 {
+		t.Fatalf("cols not clamped: %d", got.Header.Cols)
 	}
 
 	// since == current seq → unchanged short-circuit, no samples.
@@ -130,8 +130,8 @@ func TestDtSTrueCapturePitch(t *testing.T) {
 	}
 	// The exporter reads dt_s from the binary transport's JSON header — pin
 	// that the corrected value (not the nominal) survives the wire.
-	if got, _, _ := getBin(t, s, "/api/frame.bin?since=0&cols=800"); math.Abs(got.DtS-2000*2e-9/800) > 1e-18 {
-		t.Fatalf("dt_s over the binary transport = %v, want %v", got.DtS, 2000*2e-9/800)
+	if got := getBin(t, s, "/api/frame.bin?since=0&cols=800"); math.Abs(got.Header.DtS-2000*2e-9/800) > 1e-18 {
+		t.Fatalf("dt_s over the binary transport = %v, want %v", got.Header.DtS, 2000*2e-9/800)
 	}
 
 	// ETS-shaped frame (equivalent-time publish: Valid == WinCols == nCols,

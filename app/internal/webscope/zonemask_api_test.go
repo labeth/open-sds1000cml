@@ -38,7 +38,7 @@ func TestZoneMaskAPI(t *testing.T) {
 
 	// mask upload + clear
 	rr = httptest.NewRecorder()
-	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(`{"lo":[10,10],"hi":[200,200],"win":2,"ch":0}`)))
+	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(`{"lo_b64":"Cgo=","hi_b64":"yMg=","win":2,"ch":0}`)))
 	if err := json.Unmarshal(rr.Body.Bytes(), &rep); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestZoneMaskAPI(t *testing.T) {
 	reinstall := func(ifGen uint64) map[string]any {
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(
-			fmt.Sprintf(`{"lo":[20,20],"hi":[220,220],"win":2,"ch":0,"if_gen":%d}`, ifGen),
+			fmt.Sprintf(`{"lo_b64":"FBQ=","hi_b64":"3Nw=","win":2,"ch":0,"if_gen":%d}`, ifGen),
 		)))
 		var out map[string]any
 		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
@@ -63,17 +63,17 @@ func TestZoneMaskAPI(t *testing.T) {
 		t.Fatalf("re-install of the mask installed: %v %+v", out, fs.mask)
 	}
 	if out := reinstall(gen); out["ok"] != false || out["stale"] != true || fs.mask.Lo[0] != 20 {
-		t.Fatalf("re-install naming an older install: %v %+v", out, fs.mask)
+		t.Fatalf("re-install naming an earlier install: %v %+v", out, fs.mask)
 	}
 	fs.SetMaskMode(1)
 	rr = httptest.NewRecorder()
-	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(`{"lo":[],"hi":[],"win":0}`)))
+	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(`{"win":0}`)))
 	if fs.mask != nil || fs.maskMode != 0 {
 		t.Fatalf("empty mask must clear the mask and its test: mask %v, mode %d", fs.mask != nil, fs.maskMode)
 	}
 	// length mismatch rejected
 	rr = httptest.NewRecorder()
-	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(`{"lo":[1,2,3],"hi":[4],"win":3}`)))
+	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(`{"lo_b64":"AQID","hi_b64":"BA==","win":3}`)))
 	if err := json.Unmarshal(rr.Body.Bytes(), &rep); err != nil {
 		t.Fatal(err)
 	}

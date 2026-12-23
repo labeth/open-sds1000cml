@@ -454,10 +454,25 @@ func (f *fakeScope) SetTdiv(s float64) (instrument.Timebase, bool) {
 	return b.Timebase(), ok
 }
 
+// post sets a control of no channel.
 // TRLC-LINKS: REQ-SDS-162
 func post(t *testing.T, s *Server, control string, value float64) map[string]any {
 	t.Helper()
-	body, _ := json.Marshal(map[string]any{"control": control, "value": value})
+	return postSet(t, s, map[string]any{"control": control, "value": value})
+}
+
+// postCh sets channel ch's control.
+// TRLC-LINKS: REQ-SDS-162
+func postCh(t *testing.T, s *Server, control string, ch int, value float64) map[string]any {
+	t.Helper()
+	return postSet(t, s, map[string]any{"control": control, "ch": ch, "value": value})
+}
+
+// postSet posts one /api/set body and returns the reply.
+// TRLC-LINKS: REQ-SDS-162
+func postSet(t *testing.T, s *Server, set map[string]any) map[string]any {
+	t.Helper()
+	body, _ := json.Marshal(set)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/set", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)

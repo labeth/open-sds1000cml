@@ -36,8 +36,8 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	// Instrumentation (realtime acquisition checker): log what we did so the
 	// acq log can be read against the command that preceded it.
 	name := req.Name
-	if req.V1 != "" {
-		name = req.V1
+	if webserver.PerChannel[name] {
+		name = fmt.Sprintf("%s C%d", name, req.Ch+1)
 	}
 	s.sc.NoteCmd(name, req.Value)
 	if webserver.PerChannel[req.Name] && (req.Ch < 0 || req.Ch > 1) {
@@ -93,10 +93,6 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 		return webserver.Applied{OK: true, Value: s.sc.SetMemDepth(int(req.Value)), Brief: true}
 	case "frameperiod":
 		return webserver.Applied{OK: true, Value: s.sc.SetFramePeriod(int(req.Value)), Brief: true}
-	case "decodeview":
-		// Accepted for older pages: decoding needs no lease now, the live
-		// envelope is time-ordered (engine orderEnvelope).
-		return webserver.Applied{OK: true, Value: 0, Brief: true}
 	case "rollstream":
 		// Roll on the stream image (gap-free; an image reload when roll starts
 		// or ends) instead of chunked captures.

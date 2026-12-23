@@ -2,7 +2,7 @@
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87231
+header Content-Length: 86940
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
 header Etag: "f8bf9709558b07c1"
@@ -16,9 +16,9 @@ header Cache-Control: no-cache
 header Content-Length: 1665
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "7db800f368873fa8"
+header Etag: "15b28c932ec078de"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 bb1e01a67b10e014fc90880c844e0d03d731eb94cf35363dfbe9eff675ad6218
+body: 1665 bytes, sha256 12eb6ad6c5be2891388b53e30a4b8890c828d766d9dc1777be65b1d312a7349e
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -102,8 +102,8 @@ body: 1665 bytes, sha256 bb1e01a67b10e014fc90880c844e0d03d731eb94cf35363dfbe9eff
 00000500  38 64 35 30 33 35 38 38  39 36 63 35 65 22 3e 3c  |8d50358896c5e"><|
 00000510  2f 73 63 72 69 70 74 3e  0a 3c 73 63 72 69 70 74  |/script>.<script|
 00000520  20 73 72 63 3d 22 72 65  6d 6f 74 65 5f 6e 65 74  | src="remote_net|
-00000530  2e 6a 73 3f 76 3d 32 32  39 39 66 39 32 30 39 39  |.js?v=2299f92099|
-00000540  61 63 34 30 30 66 22 3e  3c 2f 73 63 72 69 70 74  |ac400f"></script|
+00000530  2e 6a 73 3f 76 3d 34 63  63 65 66 33 39 31 66 31  |.js?v=4ccef391f1|
+00000540  37 30 64 34 34 33 22 3e  3c 2f 73 63 72 69 70 74  |70d443"></script|
 00000550  3e 0a 3c 73 63 72 69 70  74 20 73 72 63 3d 22 73  |>.<script src="s|
 00000560  6f 75 6e 64 2e 6a 73 3f  76 3d 62 36 38 63 65 65  |ound.js?v=b68cee|
 00000570  65 65 39 33 61 33 31 33  35 34 22 3e 3c 2f 73 63  |ee93a31354"></sc|
@@ -155,11 +155,11 @@ body: 55192 bytes, sha256 1f8d0fe67b04d42e94a608d04cd402171b132dde7b5bc4f83a5d0f
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 44670
+header Content-Length: 44575
 header Content-Type: text/css; charset=utf-8
-header Etag: "bd80bc7f2d167592"
+header Etag: "429c838c4d911ac7"
 header Vary: Accept-Encoding
-body: 44670 bytes, sha256 b8cf786bb25b478d41b8b3ebd6e7bf088ab9609e243a2e2d6669952e526c2731
+body: 44575 bytes, sha256 4a2b46355cfed08a1f058b70518643016063ba9cf8ba3237f8f8f3df3e62dab8
 
 === GET /remote.webmanifest
 status 200
@@ -518,7 +518,7 @@ request header If-None-Match: "x"
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87231
+header Content-Length: 86940
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
 header Etag: "f8bf9709558b07c1"

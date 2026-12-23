@@ -1,5 +1,5 @@
 === POST /api/mask
-request body: {"lo":[]}
+request body: {"win":0}
 status 200
 header Content-Type: application/json
 body: 35 bytes, sha256 452ad3a91963a920083b4e5f26e99d83af60e0e354129edf656563e74ec28b5b

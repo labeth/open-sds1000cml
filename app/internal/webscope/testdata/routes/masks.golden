@@ -6,14 +6,14 @@ body: 10 bytes, sha256 978f7dd0de5d186d546284812c48fef9bc571fe48c5bfea755679017e
 POST only
 
 === POST /api/mask
-request body: {"lo":[1,2],"hi":[3],"win":2}
+request body: {"lo_b64":"AQI=","hi_b64":"Aw==","win":2}
 status 200
 header Content-Type: application/json
 body: 37 bytes, sha256 0aa0ccc45d664a7165477b8f28eb4c257040142264d0c1481aee4c21931a295e
 {"err":"length mismatch","ok":false}
 
 === POST /api/mask
-request body: {"lo":[-1,300],"hi":[10,20],"win":2,"ch":3,"tdiv_s":1e-6,"sample_s":1e-8}
+request body: {"lo_b64":"AP8=","hi_b64":"ChQ=","win":2,"ch":3,"tdiv_s":1e-6,"sample_s":1e-8}
 status 200
 header Content-Type: application/json
 body: 28 bytes, sha256 c75c5b5bcdc7978731d4d7c30f8eaabc1bd620a34d162e0550e724d979035dae
@@ -41,7 +41,7 @@ body: 37 bytes, sha256 0aa0ccc45d664a7165477b8f28eb4c257040142264d0c1481aee4c219
 {"err":"length mismatch","ok":false}
 
 === POST /api/mask
-request body: {"lo":[]}
+request body: {"win":0}
 status 200
 header Content-Type: application/json
 body: 35 bytes, sha256 46726df4b681dd1424b472eee8ef749b3e70694e8df793851d2c90f3d0df92e5

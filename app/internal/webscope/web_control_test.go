@@ -43,8 +43,11 @@ func TestSetVerbs(t *testing.T) {
 	if out := post(t, s, "trigsource", 1); out["ok"] != true || fs.source == nil || *fs.source != 1 {
 		t.Fatalf("trigsource: %v", out)
 	}
-	if out := post(t, s, "bogus", 1); out["ok"] != false {
-		t.Fatalf("unknown control accepted: %v", out)
+	// a channel is a field of its own, never part of a control's name
+	for _, c := range []string{"bogus", "vdiv1", "coupling2"} {
+		if out := post(t, s, c, 1); out["ok"] != false || out["err"] != "unknown control" {
+			t.Fatalf("unknown control %s: %v", c, out)
+		}
 	}
 }
 
@@ -54,30 +57,30 @@ func TestVerticalVerbs(t *testing.T) {
 	fa := &fakeAnalog{}
 	s := newServer(fs, fa, nil, nil)
 
-	if out := post(t, s, "vdiv1", 0.1); out["ok"] != true || !fa.set || fa.ch != 0 || fa.idx != 5 {
-		t.Fatalf("vdiv1 100mV: %v fa=%+v", out, fa)
+	if out := postCh(t, s, "vdiv", 0, 0.1); out["ok"] != true || !fa.set || fa.ch != 0 || fa.idx != 5 {
+		t.Fatalf("vdiv C1 100mV: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "vdiv2", 2.0); out["ok"] != true || fa.ch != 1 || fa.idx != 9 {
-		t.Fatalf("vdiv2 2V: %v fa=%+v", out, fa)
+	if out := postCh(t, s, "vdiv", 1, 2.0); out["ok"] != true || fa.ch != 1 || fa.idx != 9 {
+		t.Fatalf("vdiv C2 2V: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "vdiv1", 0.003); out["ok"] != false {
+	if out := postCh(t, s, "vdiv", 0, 0.003); out["ok"] != false {
 		t.Fatalf("off-ladder vdiv accepted: %v", out)
 	}
 	// With a front end present, offsets route through fe.SetOffset (which
 	// re-anchors on V/div changes), not the engine directly.
-	if out := post(t, s, "offset1", 1.0); out["ok"] != true || fa.offCh != 0 || fa.offVolts != 1.0 {
+	if out := postCh(t, s, "offset", 0, 1.0); out["ok"] != true || fa.offCh != 0 || fa.offVolts != 1.0 {
 		t.Fatalf("offset1 1V: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "offset2", -0.5); out["ok"] != true || fa.offCh != 1 || fa.offVolts != -0.5 {
+	if out := postCh(t, s, "offset", 1, -0.5); out["ok"] != true || fa.offCh != 1 || fa.offVolts != -0.5 {
 		t.Fatalf("offset2 -0.5V: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "offset1", 50); out["ok"] != false {
+	if out := postCh(t, s, "offset", 0, 50); out["ok"] != false {
 		t.Fatalf("offset 50V accepted: %v", out)
 	}
 
 	// Without a front end, vdiv verbs must fail cleanly.
 	s2 := newServer(fs, nil, nil, nil)
-	if out := post(t, s2, "vdiv1", 0.1); out["ok"] != false {
+	if out := postCh(t, s2, "vdiv", 0, 0.1); out["ok"] != false {
 		t.Fatalf("vdiv without front end accepted: %v", out)
 	}
 }
@@ -90,16 +93,16 @@ func TestProbeAttenuation(t *testing.T) {
 	s := newServer(fs, fa, nil, nil)
 
 	// only 1/10/100 are valid factors.
-	if out := post(t, s, "probe1", 3); out["ok"] != false {
+	if out := postCh(t, s, "probe", 0, 3); out["ok"] != false {
 		t.Fatalf("probe 3× accepted: %v", out)
 	}
 	_, base := s.vertScales() // both channels ×1
 	tv1 := jsonAt[float64](t, getStatus(t, s), "trig_volts")
 
-	if out := post(t, s, "probe1", 10); out["ok"] != true || fa.probe[0] != 10 {
+	if out := postCh(t, s, "probe", 0, 10); out["ok"] != true || fa.probe[0] != 10 {
 		t.Fatalf("probe1 10×: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "probe2", 100); out["ok"] != true || fa.probe[1] != 100 {
+	if out := postCh(t, s, "probe", 1, 100); out["ok"] != true || fa.probe[1] != 100 {
 		t.Fatalf("probe2 100×: %v fa=%+v", out, fa)
 	}
 
@@ -129,13 +132,13 @@ func TestCouplingVerbs(t *testing.T) {
 	fa := &fakeAnalog{}
 	s := newServer(fs, fa, nil, nil)
 
-	if out := post(t, s, "coupling1", 2); out["ok"] != true || fa.cpl[0] != 2 {
+	if out := postCh(t, s, "coupling", 0, 2); out["ok"] != true || fa.cpl[0] != 2 {
 		t.Fatalf("coupling1 GND: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "coupling2", 1); out["ok"] != true || fa.cpl[1] != 1 {
+	if out := postCh(t, s, "coupling", 1, 1); out["ok"] != true || fa.cpl[1] != 1 {
 		t.Fatalf("coupling2 AC: %v fa=%+v", out, fa)
 	}
-	if out := post(t, s, "coupling1", 5); out["ok"] != false {
+	if out := postCh(t, s, "coupling", 0, 5); out["ok"] != false {
 		t.Fatalf("bad coupling accepted: %v", out)
 	}
 	rep := getStatus(t, s)
@@ -170,8 +173,8 @@ func TestACCouplingRemovesDC(t *testing.T) {
 	s := newServer(fs, fa, nil, nil)
 
 	frameV := func() map[string]any {
-		// The single frame path is buildReply; marshal its reply to a generic map
-		// so the coupling assertions read m1.vmean/vpp as before.
+		// Every frame is buildReply's; its reply as a generic map gives the
+		// coupling assertions m1.vmean/vpp.
 		b, err := json.Marshal(refReply(s, screenCols, false, 0))
 		if err != nil {
 			t.Fatalf("marshal frame: %v", err)
@@ -189,7 +192,7 @@ func TestACCouplingRemovesDC(t *testing.T) {
 		t.Fatalf("DC-coupled vmean unexpectedly ~0: %v", dc["vmean"])
 	}
 	// AC-coupled: software DC-block centres the record → Vmean ≈ 0, Vpp intact.
-	post(t, s, "coupling1", 1) // AC
+	postCh(t, s, "coupling", 0, 1) // AC
 	ac := jsonAt[map[string]any](t, frameV(), "m1")
 	if math.Abs(jsonAt[float64](t, ac, "vmean")) > math.Abs(jsonAt[float64](t, dc, "vmean"))*0.1 {
 		t.Fatalf("AC vmean not removed: dc=%v ac=%v", dc["vmean"], ac["vmean"])

@@ -74,9 +74,8 @@ func capsPage(t *testing.T, sc webserver.Scope) map[string]any {
 }
 
 // The page over this scope serving its capabilities is the page over it
-// serving none: the same channels, lists, tables, trigger types and drawn
-// frame, frames still in wire v1, and nothing asked besides the caps
-// document.
+// naming none, as it starts: the same channels, lists, tables, trigger types
+// and drawn frame, and nothing asked besides the caps document.
 // TRLC-LINKS: REQ-SDS-164
 func TestCapsBrowserSamePage(t *testing.T) {
 	testenv.NeedNode(t)
@@ -96,8 +95,8 @@ func TestCapsBrowserSamePage(t *testing.T) {
 	}
 	plain := capsPage(t, scope(false))
 	served := capsPage(t, scope(true))
-	if plain["capsServed"] != false || served["capsServed"] != true || plain["wire"] != 1.0 || served["wire"] != 1.0 {
-		t.Fatalf("caps served %v/%v, wire %v/%v; with caps the page asked %v", plain["capsServed"], served["capsServed"], plain["wire"], served["wire"], served["requests"])
+	if plain["capsServed"] != false || served["capsServed"] != true {
+		t.Fatalf("caps served %v/%v; with caps the page asked %v", plain["capsServed"], served["capsServed"], served["requests"])
 	}
 	// A request is its method and path: a body built from a live frame (the
 	// mask) differs between the two pages because the frames move on.

@@ -71,8 +71,8 @@ func TestAPIFuzz(t *testing.T) {
 		`{"control":"trigpos","value":-99}`, `{"control":"trigpos","value":99}`,
 		`{"control":"zonemode","value":9e9}`, `{"control":"maskmode","value":-3}`,
 		`{"control":"framePeriod","value":-1}`, `{"control":"zoom","value":1e9}`,
-		`{"control":"triglevelcode","value":1e9}`, `{"control":"vdiv1","value":0}`,
-		`{"control":"offset1","value":-1e308}`, `{"control":"decbaud","value":0}`,
+		`{"control":"triglevelcode","value":1e9}`, `{"control":"vdiv","ch":0,"value":0}`,
+		`{"control":"offset","ch":0,"value":-1e308}`, `{"control":"decbaud","value":0}`,
 		`{"control":"` + strings.Repeat("A", 3000) + `","value":1}`,
 		`{"control":"tdiv","value":` + strings.Repeat("9", 3500) + `}`,
 	}
@@ -104,12 +104,12 @@ func TestAPIFuzz(t *testing.T) {
 
 	// ---- /api/mask: shape lies + memory bombs ----
 	mbodies := []string{
-		``, `{}`, `{"win":-1,"lo":[],"hi":[]}`,
-		`{"win":3,"lo":[1,2],"hi":[3,4,5]}`,
-		`{"win":2,"lo":[999,-4],"hi":[1,2]}`,
-		`{"win":1000000000,"lo":[1],"hi":[2]}`,
-		`{"win":2,"lo":[1,2],"hi":[3,4],"ch":99}`,
-		fmt.Sprintf(`{"win":%d,"lo":[%s1],"hi":[%s2]}`, 60000, strings.Repeat("1,", 59999), strings.Repeat("2,", 59999)),
+		``, `{}`, `{"win":-1,"lo_b64":"","hi_b64":""}`,
+		`{"win":3,"lo_b64":"AQI=","hi_b64":"AwQF"}`,
+		`{"win":2,"lo_b64":"not base64","hi_b64":"AQI="}`,
+		`{"win":1000000000,"lo_b64":"AQ==","hi_b64":"Ag=="}`,
+		`{"win":2,"lo_b64":"AQI=","hi_b64":"AwQ=","ch":99}`,
+		fmt.Sprintf(`{"win":%d,"lo_b64":%q,"hi_b64":%q}`, 60000, strings.Repeat("AQEB", 20000), strings.Repeat("AgIC", 20000)),
 	}
 	for i, b := range mbodies {
 		if code := post("/api/mask", b); code >= 500 {

@@ -5,12 +5,12 @@ package webscope
 import (
 	"math"
 	"os/exec"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/testenv"
-	"github.com/labeth/open-dso-core/webserver/wire"
 	"github.com/labeth/open-sds1000-board/analog"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
@@ -55,8 +55,7 @@ func TestFramePollLeasesTheViewWindow(t *testing.T) {
 
 // A live envelope frame with the web's view window carries it: where its
 // first and last values lie among the served values (as the page draws them,
-// i/(n-1)), coupled as the trace is, and on the binary transport after the
-// payload.
+// i/(n-1)), coupled as the trace is, beside the trace on the wire.
 // TRLC-LINKS: REQ-SDS-163, REQ-SDS-202
 func TestBinFrameCarriesTheViewWindow(t *testing.T) {
 	const n, vn = 4096, 100
@@ -83,31 +82,28 @@ func TestBinFrameCarriesTheViewWindow(t *testing.T) {
 	f.Details = []sample.Detail{v}
 	fe := &fakeAnalog{}
 	s := newServer(&fakeScope{frameGen: func() *sample.Frame { return f }}, fe, nil, nil)
-	rep, flags, pay := getBin(t, s, "/api/frame.bin?cols=2048&full=1")
-	if flags&wire.FlagDeep == 0 || rep.ViewN != vn || math.Abs(rep.ViewA-1998.0/4095) > 1e-12 || math.Abs(rep.ViewB-2097.0/4095) > 1e-12 {
-		t.Fatalf("flags %#x view_n %d a %v b %v", flags, rep.ViewN, rep.ViewA, rep.ViewB)
+	got := getBin(t, s, "/api/frame.bin?cols=2048&full=1")
+	if h := got.Header; h.Depth == 0 || h.ViewN != vn || math.Abs(h.ViewA-1998.0/4095) > 1e-12 || math.Abs(h.ViewB-2097.0/4095) > 1e-12 {
+		t.Fatalf("depth %d view_n %d a %v b %v", h.Depth, h.ViewN, h.ViewA, h.ViewB)
 	}
-	if len(pay) != 2*n+2*vn {
-		t.Fatalf("payload %d bytes, want %d + the view's %d", len(pay), 2*n, 2*vn)
-	}
-	for i := range vn {
-		if pay[2*n+i] != vf.Codes8(0)[i] || pay[2*n+vn+i] != vf.Codes8(1)[i] {
-			t.Fatalf("view value %d: %d %d, want %d %d", i, pay[2*n+i], pay[2*n+vn+i], vf.Codes8(0)[i], vf.Codes8(1)[i])
+	for ch, tr := range got.Traces {
+		if tr.Codes.Len() != n || !slices.Equal(tr.View.U8, vf.Codes8(ch)) {
+			t.Fatalf("C%d: %d codes, view %v, want %d and %v", ch+1, tr.Codes.Len(), tr.View.U8, n, vf.Codes8(ch))
 		}
 	}
 	// AC on C1: the detail moves by the trace's DC (150 -> 128), C2 stays.
 	fe.cpl[0] = analog.CplAC
 	f.Seq++
-	rep, _, pay = getBin(t, s, "/api/frame.bin?cols=2048&full=1")
-	if pay[2*n] != 60-22 || pay[2*n+vn] != 200 || rep.VC1 != nil {
-		t.Fatalf("AC: first values %d %d, want 38 200 (and no arrays in the header)", pay[2*n], pay[2*n+vn])
+	got = getBin(t, s, "/api/frame.bin?cols=2048&full=1")
+	if a, b := got.Traces[0].View.U8[0], got.Traces[1].View.U8[0]; a != 60-22 || b != 200 {
+		t.Fatalf("AC: first values %d %d, want 38 200", a, b)
 	}
 	// The page's view is the web's: the scope's zoom view is not served.
 	v.Role = sample.RoleView(int(engine.ViewScope))
 	f.Details = []sample.Detail{v}
 	f.Seq++
-	if rep, _, pay = getBin(t, s, "/api/frame.bin?cols=2048&full=1"); rep.ViewN != 0 || len(pay) != 2*n {
-		t.Fatalf("the scope's view served: view_n %d, %d bytes", rep.ViewN, len(pay))
+	if got = getBin(t, s, "/api/frame.bin?cols=2048&full=1"); got.Header.ViewN != 0 || got.Traces[0].View.Len() != 0 {
+		t.Fatalf("the scope's view served: view_n %d, %d values", got.Header.ViewN, got.Traces[0].View.Len())
 	}
 	testenv.NeedNode(t)
 	if out, err := exec.CommandContext(t.Context(), "node", "view_window.test.cjs").CombinedOutput(); err != nil {
