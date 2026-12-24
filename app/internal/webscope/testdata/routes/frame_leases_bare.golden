@@ -1,10 +1,10 @@
 === GET /api/frame.bin?lease=raw&end=1&cols=64
 status 200
 header Cache-Control: no-store
-header Content-Length: 1880
+header Content-Length: 1912
 header Content-Type: application/octet-stream
-body: 1880 bytes, sha256 0e2d7f5c349f6c84004e5cbb0e2e6aaff92396d7a765810698af3b84df1baea8
-00000000  44 53 46 32 cb 06 00 00  7b 22 73 65 71 22 3a 33  |DSF2....{"seq":3|
+body: 1912 bytes, sha256 2bde993c82ecb699c0cfaea8fb0da6837527cebeeb1aace6fa102d7598d553a0
+00000000  44 53 46 32 ef 06 00 00  7b 22 73 65 71 22 3a 33  |DSF2....{"seq":3|
 00000010  31 2c 22 63 6f 6e 74 65  6e 74 22 3a 22 72 61 77  |1,"content":"raw|
 00000020  2d 66 75 6c 6c 2d 72 61  74 65 22 2c 22 73 61 6d  |-full-rate","sam|
 00000030  70 6c 65 5f 73 22 3a 32  65 2d 39 2c 22 61 63 71  |ple_s":2e-9,"acq|
@@ -101,25 +101,27 @@ body: 1880 bytes, sha256 0e2d7f5c349f6c84004e5cbb0e2e6aaff92396d7a765810698af3b8
 000005e0  30 30 30 30 30 30 30 34  65 2d 37 2c 22 6e 65 67  |00000004e-7,"neg|
 000005f0  5f 77 69 64 74 68 5f 73  22 3a 32 2e 35 30 30 30  |_width_s":2.5000|
 00000600  30 30 30 30 30 30 30 30  30 30 30 34 65 2d 37 2c  |000000000004e-7,|
-00000610  22 68 61 73 5f 74 69 6d  69 6e 67 22 3a 74 72 75  |"has_timing":tru|
-00000620  65 2c 22 65 6e 76 5f 74  69 6d 69 6e 67 22 3a 66  |e,"env_timing":f|
-00000630  61 6c 73 65 2c 22 65 64  67 65 5f 73 68 61 70 65  |alse,"edge_shape|
-00000640  22 3a 66 61 6c 73 65 2c  22 65 6e 76 5f 61 6c 69  |":false,"env_ali|
-00000650  61 73 65 64 22 3a 66 61  6c 73 65 7d 7d 5d 2c 22  |ased":false}}],"|
-00000660  73 65 67 73 22 3a 5b 7b  22 63 68 22 3a 30 2c 22  |segs":[{"ch":0,"|
-00000670  72 6f 6c 65 22 3a 22 63  6f 64 65 73 22 2c 22 73  |role":"codes","s|
-00000680  74 6f 72 61 67 65 22 3a  22 75 38 22 2c 22 6e 22  |torage":"u8","n"|
-00000690  3a 36 34 2c 22 61 74 22  3a 30 7d 2c 7b 22 63 68  |:64,"at":0},{"ch|
-000006a0  22 3a 31 2c 22 72 6f 6c  65 22 3a 22 63 6f 64 65  |":1,"role":"code|
-000006b0  73 22 2c 22 73 74 6f 72  61 67 65 22 3a 22 75 38  |s","storage":"u8|
-000006c0  22 2c 22 6e 22 3a 36 34  2c 22 61 74 22 3a 36 34  |","n":64,"at":64|
-000006d0  7d 5d 7d 00 00 00 00 00  bc b6 a4 89 6c 54 46 46  |}]}.........lTFF|
-000006e0  53 6c 89 a3 b6 bc b4 9f  84 66 50 45 48 57 71 8e  |Sl.......fPEHWq.|
-000006f0  a8 b8 bc b1 9a 7d 61 4c  44 4a 5c 77 94 ac ba ba  |.....}aLDJ\w....|
-00000700  ad 94 78 5d 4a 44 4c 61  7d 9a b0 bb b8 a9 8f 72  |..x]JDLa}......r|
-00000710  58 48 45 4f 66 83 9f b4  be be be be be 46 46 46  |XHEOf........FFF|
-00000720  46 46 46 46 46 be be be  be be be be be 46 46 46  |FFFFF........FFF|
-00000730  46 46 46 46 46 be be be  be be be be be 46 46 46  |FFFFF........FFF|
+00000610  22 72 69 73 65 5f 6c 69  6d 5f 73 22 3a 32 65 2d  |"rise_lim_s":2e-|
+00000620  39 2c 22 66 61 6c 6c 5f  6c 69 6d 5f 73 22 3a 32  |9,"fall_lim_s":2|
+00000630  65 2d 39 2c 22 68 61 73  5f 74 69 6d 69 6e 67 22  |e-9,"has_timing"|
+00000640  3a 74 72 75 65 2c 22 65  6e 76 5f 74 69 6d 69 6e  |:true,"env_timin|
+00000650  67 22 3a 66 61 6c 73 65  2c 22 65 64 67 65 5f 73  |g":false,"edge_s|
+00000660  68 61 70 65 22 3a 66 61  6c 73 65 2c 22 65 6e 76  |hape":false,"env|
+00000670  5f 61 6c 69 61 73 65 64  22 3a 66 61 6c 73 65 7d  |_aliased":false}|
+00000680  7d 5d 2c 22 73 65 67 73  22 3a 5b 7b 22 63 68 22  |}],"segs":[{"ch"|
+00000690  3a 30 2c 22 72 6f 6c 65  22 3a 22 63 6f 64 65 73  |:0,"role":"codes|
+000006a0  22 2c 22 73 74 6f 72 61  67 65 22 3a 22 75 38 22  |","storage":"u8"|
+000006b0  2c 22 6e 22 3a 36 34 2c  22 61 74 22 3a 30 7d 2c  |,"n":64,"at":0},|
+000006c0  7b 22 63 68 22 3a 31 2c  22 72 6f 6c 65 22 3a 22  |{"ch":1,"role":"|
+000006d0  63 6f 64 65 73 22 2c 22  73 74 6f 72 61 67 65 22  |codes","storage"|
+000006e0  3a 22 75 38 22 2c 22 6e  22 3a 36 34 2c 22 61 74  |:"u8","n":64,"at|
+000006f0  22 3a 36 34 7d 5d 7d 00  bc b6 a4 89 6c 54 46 46  |":64}]}.....lTFF|
+00000700  53 6c 89 a3 b6 bc b4 9f  84 66 50 45 48 57 71 8e  |Sl.......fPEHWq.|
+00000710  a8 b8 bc b1 9a 7d 61 4c  44 4a 5c 77 94 ac ba ba  |.....}aLDJ\w....|
+00000720  ad 94 78 5d 4a 44 4c 61  7d 9a b0 bb b8 a9 8f 72  |..x]JDLa}......r|
+00000730  58 48 45 4f 66 83 9f b4  be be be be be 46 46 46  |XHEOf........FFF|
 00000740  46 46 46 46 46 be be be  be be be be be 46 46 46  |FFFFF........FFF|
-00000750  46 46 46 46 46 be be be                           |FFFFF...|
+00000750  46 46 46 46 46 be be be  be be be be be 46 46 46  |FFFFF........FFF|
+00000760  46 46 46 46 46 be be be  be be be be be 46 46 46  |FFFFF........FFF|
+00000770  46 46 46 46 46 be be be                           |FFFFF...|
 

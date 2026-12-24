@@ -1,10 +1,10 @@
 === GET /api/frame.bin?cols=128
 status 200
 header Cache-Control: no-store
-header Content-Length: 2008
+header Content-Length: 2048
 header Content-Type: application/octet-stream
-body: 2008 bytes, sha256 dd5082f9e4d92d982b626395f987a99776406603de333e5980c2a46ac27e18ea
-00000000  44 53 46 32 cf 06 00 00  7b 22 73 65 71 22 3a 33  |DSF2....{"seq":3|
+body: 2048 bytes, sha256 2f65872abaf3c9216989f205c98522b6131a36a1048e609dfe118a59192b38a7
+00000000  44 53 46 32 f3 06 00 00  7b 22 73 65 71 22 3a 33  |DSF2....{"seq":3|
 00000010  31 2c 22 63 6f 6e 74 65  6e 74 22 3a 22 72 61 77  |1,"content":"raw|
 00000020  2d 66 75 6c 6c 2d 72 61  74 65 22 2c 22 73 61 6d  |-full-rate","sam|
 00000030  70 6c 65 5f 73 22 3a 32  65 2d 39 2c 22 61 63 71  |ple_s":2e-9,"acq|
@@ -101,35 +101,37 @@ body: 2008 bytes, sha256 dd5082f9e4d92d982b626395f987a99776406603de333e5980c2a46
 000005e0  30 30 30 30 30 30 30 30  34 65 2d 37 2c 22 6e 65  |000000004e-7,"ne|
 000005f0  67 5f 77 69 64 74 68 5f  73 22 3a 32 2e 35 30 30  |g_width_s":2.500|
 00000600  30 30 30 30 30 30 30 30  30 30 30 30 34 65 2d 37  |0000000000004e-7|
-00000610  2c 22 68 61 73 5f 74 69  6d 69 6e 67 22 3a 74 72  |,"has_timing":tr|
-00000620  75 65 2c 22 65 6e 76 5f  74 69 6d 69 6e 67 22 3a  |ue,"env_timing":|
-00000630  66 61 6c 73 65 2c 22 65  64 67 65 5f 73 68 61 70  |false,"edge_shap|
-00000640  65 22 3a 66 61 6c 73 65  2c 22 65 6e 76 5f 61 6c  |e":false,"env_al|
-00000650  69 61 73 65 64 22 3a 66  61 6c 73 65 7d 7d 5d 2c  |iased":false}}],|
-00000660  22 73 65 67 73 22 3a 5b  7b 22 63 68 22 3a 30 2c  |"segs":[{"ch":0,|
-00000670  22 72 6f 6c 65 22 3a 22  63 6f 64 65 73 22 2c 22  |"role":"codes","|
-00000680  73 74 6f 72 61 67 65 22  3a 22 75 38 22 2c 22 6e  |storage":"u8","n|
-00000690  22 3a 31 32 38 2c 22 61  74 22 3a 30 7d 2c 7b 22  |":128,"at":0},{"|
-000006a0  63 68 22 3a 31 2c 22 72  6f 6c 65 22 3a 22 63 6f  |ch":1,"role":"co|
-000006b0  64 65 73 22 2c 22 73 74  6f 72 61 67 65 22 3a 22  |des","storage":"|
-000006c0  75 38 22 2c 22 6e 22 3a  31 32 38 2c 22 61 74 22  |u8","n":128,"at"|
-000006d0  3a 31 32 38 7d 5d 7d 00  bc bb b6 ae a4 97 89 7a  |:128}]}........z|
-000006e0  6c 5f 54 4b 46 44 46 4b  53 5e 6c 79 89 97 a3 ae  |l_TKFDFKS^ly....|
-000006f0  b6 bb bc ba b4 aa 9f 92  84 75 66 5a 50 49 45 44  |.........ufZPIED|
-00000700  48 4e 57 63 71 80 8e 9c  a8 b2 b8 bc bc b8 b1 a6  |HNWcq...........|
-00000710  9a 8c 7d 6f 61 56 4c 47  44 45 4a 52 5c 69 77 86  |..}oaVLGDEJR\iw.|
-00000720  94 a1 ac b5 ba bc ba b5  ad a2 94 87 78 69 5d 52  |............xi]R|
-00000730  4a 45 44 46 4c 56 61 6e  7d 8b 9a a6 b0 b7 bb bc  |JEDFLVan}.......|
-00000740  b8 b2 a9 9d 8f 80 72 64  58 4e 48 44 45 48 4f 5a  |......rdXNHDEHOZ|
-00000750  66 74 83 91 9f aa b4 b9  be be be be be be be be  |ft..............|
-00000760  be be 46 46 46 46 46 46  46 46 46 46 46 46 46 46  |..FFFFFFFFFFFFFF|
-00000770  46 46 be be be be be be  be be be be be be be be  |FF..............|
-00000780  be be 46 46 46 46 46 46  46 46 46 46 46 46 46 46  |..FFFFFFFFFFFFFF|
-00000790  46 46 be be be be be be  be be be be be be be be  |FF..............|
-000007a0  be be 46 46 46 46 46 46  46 46 46 46 46 46 46 46  |..FFFFFFFFFFFFFF|
-000007b0  46 46 be be be be be be  be be be be be be be be  |FF..............|
-000007c0  be be 46 46 46 46 46 46  46 46 46 46 46 46 46 46  |..FFFFFFFFFFFFFF|
-000007d0  46 46 be be be be be be                           |FF......|
+00000610  2c 22 72 69 73 65 5f 6c  69 6d 5f 73 22 3a 32 65  |,"rise_lim_s":2e|
+00000620  2d 39 2c 22 66 61 6c 6c  5f 6c 69 6d 5f 73 22 3a  |-9,"fall_lim_s":|
+00000630  32 65 2d 39 2c 22 68 61  73 5f 74 69 6d 69 6e 67  |2e-9,"has_timing|
+00000640  22 3a 74 72 75 65 2c 22  65 6e 76 5f 74 69 6d 69  |":true,"env_timi|
+00000650  6e 67 22 3a 66 61 6c 73  65 2c 22 65 64 67 65 5f  |ng":false,"edge_|
+00000660  73 68 61 70 65 22 3a 66  61 6c 73 65 2c 22 65 6e  |shape":false,"en|
+00000670  76 5f 61 6c 69 61 73 65  64 22 3a 66 61 6c 73 65  |v_aliased":false|
+00000680  7d 7d 5d 2c 22 73 65 67  73 22 3a 5b 7b 22 63 68  |}}],"segs":[{"ch|
+00000690  22 3a 30 2c 22 72 6f 6c  65 22 3a 22 63 6f 64 65  |":0,"role":"code|
+000006a0  73 22 2c 22 73 74 6f 72  61 67 65 22 3a 22 75 38  |s","storage":"u8|
+000006b0  22 2c 22 6e 22 3a 31 32  38 2c 22 61 74 22 3a 30  |","n":128,"at":0|
+000006c0  7d 2c 7b 22 63 68 22 3a  31 2c 22 72 6f 6c 65 22  |},{"ch":1,"role"|
+000006d0  3a 22 63 6f 64 65 73 22  2c 22 73 74 6f 72 61 67  |:"codes","storag|
+000006e0  65 22 3a 22 75 38 22 2c  22 6e 22 3a 31 32 38 2c  |e":"u8","n":128,|
+000006f0  22 61 74 22 3a 31 32 38  7d 5d 7d 00 00 00 00 00  |"at":128}]}.....|
+00000700  bc bb b6 ae a4 97 89 7a  6c 5f 54 4b 46 44 46 4b  |.......zl_TKFDFK|
+00000710  53 5e 6c 79 89 97 a3 ae  b6 bb bc ba b4 aa 9f 92  |S^ly............|
+00000720  84 75 66 5a 50 49 45 44  48 4e 57 63 71 80 8e 9c  |.ufZPIEDHNWcq...|
+00000730  a8 b2 b8 bc bc b8 b1 a6  9a 8c 7d 6f 61 56 4c 47  |..........}oaVLG|
+00000740  44 45 4a 52 5c 69 77 86  94 a1 ac b5 ba bc ba b5  |DEJR\iw.........|
+00000750  ad a2 94 87 78 69 5d 52  4a 45 44 46 4c 56 61 6e  |....xi]RJEDFLVan|
+00000760  7d 8b 9a a6 b0 b7 bb bc  b8 b2 a9 9d 8f 80 72 64  |}.............rd|
+00000770  58 4e 48 44 45 48 4f 5a  66 74 83 91 9f aa b4 b9  |XNHDEHOZft......|
+00000780  be be be be be be be be  be be 46 46 46 46 46 46  |..........FFFFFF|
+00000790  46 46 46 46 46 46 46 46  46 46 be be be be be be  |FFFFFFFFFF......|
+000007a0  be be be be be be be be  be be 46 46 46 46 46 46  |..........FFFFFF|
+000007b0  46 46 46 46 46 46 46 46  46 46 be be be be be be  |FFFFFFFFFF......|
+000007c0  be be be be be be be be  be be 46 46 46 46 46 46  |..........FFFFFF|
+000007d0  46 46 46 46 46 46 46 46  46 46 be be be be be be  |FFFFFFFFFF......|
+000007e0  be be be be be be be be  be be 46 46 46 46 46 46  |..........FFFFFF|
+000007f0  46 46 46 46 46 46 46 46  46 46 be be be be be be  |FFFFFFFFFF......|
 
 === GET /api/frame.bin?raw=1
 status 200
