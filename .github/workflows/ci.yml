@@ -165,6 +165,7 @@ jobs:
     # Ubuntu 24.04, not ubuntu-latest: the pinned Playwright has no Chromium
     # build for Ubuntu 26.04.
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
     env:
       PW_VERSION: 1.58.2 # pin: cache key + reproducible lane (matches the dev machines)
     steps:
@@ -231,7 +232,16 @@ jobs:
         env:
           CI_REQUIRE_BROWSER: "1"
           CI_REQUIRE_SIGROK: "1"
-        run: go test -timeout 25m ./internal/webscope/
+        run: go test -timeout 60m -skip '^TestChaosBrowser$' ./internal/webscope/
+      # The random clicks (three seeds of 400 actions: 12 minutes on a loaded
+      # PC) have a step and a limit of their own: together with the lane above
+      # they could pass its limit, and a timeout names no test.
+      - name: browser chaos monkey (a skip is a failure here)
+        if: ${{ !cancelled() }}
+        working-directory: app
+        env:
+          CI_REQUIRE_BROWSER: "1"
+        run: go test -timeout 30m -run '^TestChaosBrowser$' ./internal/webscope/
       # also after a red step above: one red must not hide another
       - name: core browser / node / JS-parity tests (skips are failures here)
         if: ${{ !cancelled() }}
