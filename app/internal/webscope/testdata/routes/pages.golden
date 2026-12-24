@@ -5,9 +5,9 @@ header Cache-Control: no-cache
 header Content-Length: 86831
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "af81156c93b16b2e"
+header Etag: "bc4c75db915352a1"
 header Vary: Accept-Encoding
-body: 86831 bytes, sha256 23564f684f6019e4fa799905ed8affdaac233c078e27bfbbdeec0291a93d4e19
+body: 86831 bytes, sha256 f44f458cb6c25f450991fdfe4e0f105738a8710ba802513b71f750f6094ba769
 
 === GET /remote
 status 200
@@ -145,11 +145,11 @@ body: 30 bytes, sha256 b7419965e3b91642ef8efe43a592b3b4e0b6d4fb4c5eb416f8bc11ad4
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 54180
+header Content-Length: 54399
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "fc66ba3d9b941c37"
+header Etag: "c7a35ad66f824300"
 header Vary: Accept-Encoding
-body: 54180 bytes, sha256 1c352edbd440359ef33d4aeb73cf2ebb7ea4a023ba0c0209de2ad60a928baa25
+body: 54399 bytes, sha256 7ede4c56e2fadba9391b7eea8b7de53e969aaa73837d7d153b853f710427f888
 
 === GET /base.css
 status 200
@@ -497,9 +497,9 @@ header Accept-Ranges: bytes
 header Cache-Control: no-cache
 header Content-Encoding: gzip
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "fc66ba3d9b941c37-gz"
+header Etag: "c7a35ad66f824300-gz"
 header Vary: Accept-Encoding
-gzip body: 54180 bytes, sha256 1c352edbd440359ef33d4aeb73cf2ebb7ea4a023ba0c0209de2ad60a928baa25
+gzip body: 54399 bytes, sha256 7ede4c56e2fadba9391b7eea8b7de53e969aaa73837d7d153b853f710427f888
 
 === GET /remote-awake.mp4
 request header Range: bytes=0-15
@@ -521,9 +521,9 @@ header Cache-Control: no-cache
 header Content-Length: 86831
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "af81156c93b16b2e"
+header Etag: "bc4c75db915352a1"
 header Vary: Accept-Encoding
-body: 86831 bytes, sha256 23564f684f6019e4fa799905ed8affdaac233c078e27bfbbdeec0291a93d4e19
+body: 86831 bytes, sha256 f44f458cb6c25f450991fdfe4e0f105738a8710ba802513b71f750f6094ba769
 
 === GET /debug/pprof/
 status 200
