@@ -34,7 +34,7 @@ func PlanHardwarePacket(p *core.SerialParams, mask uint16, arinc uint32) sramcap
 	if !SerialThresholdOK(p) || p.Proto < 0 || p.Proto > 15 || mask&(1<<p.Proto) == 0 {
 		return off
 	}
-	c := sramcapture.PacketTriggerConfig{Enabled: true, Protocol: uint8(p.Proto), Channel: uint8(p.ChA)} //nolint:gosec // G115: the protocol is checked to 0..15 above, the channel is 0 or 1
+	c := sramcapture.PacketTriggerConfig{Enabled: true, Protocol: uint8(p.Proto), Channel: uint8(p.ChA), Inverted: p.Inverted && p.Proto != core.SerARINC} //nolint:gosec // G115: the protocol is checked to 0..15 above, the channel is 0 or 1
 	bytes := func(limit int) bool {
 		if len(p.Bytes) > limit {
 			return false
@@ -54,7 +54,6 @@ func PlanHardwarePacket(p *core.SerialParams, mask uint16, arinc uint32) sramcap
 		if p.DataBaud > 0 {
 			c.Aux = q8Ticks(p.DataBaud)
 		}
-		// The registry decodes dominant-low regardless of the polarity control.
 		if c.Ticks < 2048 || c.Ticks > 0xffffff || c.Aux < 2048 || c.Aux > 0xffffff || !bytes(8) {
 			return off
 		}

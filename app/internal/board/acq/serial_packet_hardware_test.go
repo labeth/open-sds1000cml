@@ -31,6 +31,14 @@ func TestPlanHardwarePacket(t *testing.T) {
 			"flexray", with(func(p *core.SerialParams) { p.Proto, p.Baud, p.Bytes = core.SerFlexRay, 10000000, []int{0x55} }), all, 0,
 			sramcapture.PacketTriggerConfig{Enabled: true, Protocol: 10, Channel: 1, Ticks: 3200, Pattern: 0x55, Length: 1},
 		},
+		{
+			"can-resting-low", with(func(p *core.SerialParams) { p.Proto, p.Baud, p.Inverted = core.SerCAN, 500000, true }), all, 0,
+			sramcapture.PacketTriggerConfig{Enabled: true, Protocol: 6, Channel: 1, Inverted: true, Ticks: 64000, Aux: 64000},
+		},
+		{
+			"flexray-resting-low", with(func(p *core.SerialParams) { p.Proto, p.Baud, p.Inverted = core.SerFlexRay, 10000000, true }), all, 0,
+			sramcapture.PacketTriggerConfig{Enabled: true, Protocol: 10, Channel: 1, Inverted: true, Ticks: 3200},
+		},
 		{"flexray-absent", with(func(p *core.SerialParams) { p.Proto, p.Baud = core.SerFlexRay, 10000000 }), 1 << 6, 0, sramcapture.PacketTriggerConfig{}},
 		{
 			"arinc", with(func(p *core.SerialParams) { p.Proto, p.Baud, p.Bytes = core.SerARINC, 100000, []int{0x2abcd} }), all, 0x8d72a15c,
