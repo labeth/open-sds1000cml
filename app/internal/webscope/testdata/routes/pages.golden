@@ -5,9 +5,9 @@ header Cache-Control: no-cache
 header Content-Length: 86831
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "0cd5043549196ce0"
+header Etag: "7500737c11db38f9"
 header Vary: Accept-Encoding
-body: 86831 bytes, sha256 18ee423bda555d3cb52e6b6b6560248f31cb5a1c702abf1d103589403122ecf6
+body: 86831 bytes, sha256 3a643931a72ef3bbb7de8a3a878be9b32a87bc7f98a0c08674b1551ba68eb7fe
 
 === GET /remote
 status 200
@@ -16,9 +16,9 @@ header Cache-Control: no-cache
 header Content-Length: 1665
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "874b889f586e90f1"
+header Etag: "0765912fa6ab7c25"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 0bcf733b3959524bc5cec8f767c580f76c31db97296f448d34db6e3c45cb086d
+body: 1665 bytes, sha256 2b038586cd8de18c0c7c5651aca0e38e4df8d445529567ebe8aa67b971cb9c71
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -102,8 +102,8 @@ body: 1665 bytes, sha256 0bcf733b3959524bc5cec8f767c580f76c31db97296f448d34db6e3
 00000500  38 64 35 30 33 35 38 38  39 36 63 35 65 22 3e 3c  |8d50358896c5e"><|
 00000510  2f 73 63 72 69 70 74 3e  0a 3c 73 63 72 69 70 74  |/script>.<script|
 00000520  20 73 72 63 3d 22 72 65  6d 6f 74 65 5f 6e 65 74  | src="remote_net|
-00000530  2e 6a 73 3f 76 3d 34 63  63 65 66 33 39 31 66 31  |.js?v=4ccef391f1|
-00000540  37 30 64 34 34 33 22 3e  3c 2f 73 63 72 69 70 74  |70d443"></script|
+00000530  2e 6a 73 3f 76 3d 63 35  63 36 34 62 63 63 63 32  |.js?v=c5c64bccc2|
+00000540  66 66 38 35 38 30 22 3e  3c 2f 73 63 72 69 70 74  |ff8580"></script|
 00000550  3e 0a 3c 73 63 72 69 70  74 20 73 72 63 3d 22 73  |>.<script src="s|
 00000560  6f 75 6e 64 2e 6a 73 3f  76 3d 62 36 38 63 65 65  |ound.js?v=b68cee|
 00000570  65 65 39 33 61 33 31 33  35 34 22 3e 3c 2f 73 63  |ee93a31354"></sc|
@@ -145,11 +145,11 @@ body: 30 bytes, sha256 b7419965e3b91642ef8efe43a592b3b4e0b6d4fb4c5eb416f8bc11ad4
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 53671
+header Content-Length: 53908
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "fcf89491bd8b1fe4"
+header Etag: "b8eefca537d1e17c"
 header Vary: Accept-Encoding
-body: 53671 bytes, sha256 fc3490eb4861d673ca75c74742046de2e19c9645b7c17f0d7dddba87a0dddd79
+body: 53908 bytes, sha256 8d77b43e267403c8bfd6e97b21bc71266bc674e90c5af1b02864520cd49fbe6f
 
 === GET /base.css
 status 200
@@ -497,9 +497,9 @@ header Accept-Ranges: bytes
 header Cache-Control: no-cache
 header Content-Encoding: gzip
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "fcf89491bd8b1fe4-gz"
+header Etag: "b8eefca537d1e17c-gz"
 header Vary: Accept-Encoding
-gzip body: 53671 bytes, sha256 fc3490eb4861d673ca75c74742046de2e19c9645b7c17f0d7dddba87a0dddd79
+gzip body: 53908 bytes, sha256 8d77b43e267403c8bfd6e97b21bc71266bc674e90c5af1b02864520cd49fbe6f
 
 === GET /remote-awake.mp4
 request header Range: bytes=0-15
@@ -521,9 +521,9 @@ header Cache-Control: no-cache
 header Content-Length: 86831
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "0cd5043549196ce0"
+header Etag: "7500737c11db38f9"
 header Vary: Accept-Encoding
-body: 86831 bytes, sha256 18ee423bda555d3cb52e6b6b6560248f31cb5a1c702abf1d103589403122ecf6
+body: 86831 bytes, sha256 3a643931a72ef3bbb7de8a3a878be9b32a87bc7f98a0c08674b1551ba68eb7fe
 
 === GET /debug/pprof/
 status 200
