@@ -360,6 +360,15 @@ type frameSource struct{ s *Scope }
 // TRLC-LINKS: REQ-SDS-163
 func (f frameSource) WithFrame(fn func(*sample.Frame)) { f.s.sc.WithFrame(fn) }
 
+// Hold is the engine's (scopeweb.FrameHolder); none without it.
+// TRLC-LINKS: REQ-SDS-163
+func (f frameSource) Hold(want func(*sample.Frame) bool) (*sample.Frame, func()) {
+	if h, ok := f.s.sc.(scopeweb.FrameHolder); ok {
+		return h.Hold(want)
+	}
+	return nil, nil
+}
+
 // WaitNext parks until a frame after since has published, or timeout.
 // TRLC-LINKS: REQ-SDS-163
 func (f frameSource) WaitNext(since uint64, timeout time.Duration) uint64 {

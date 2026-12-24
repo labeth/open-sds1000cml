@@ -437,8 +437,9 @@ func (b *Board) quadLanes(ch int, x []uint8, q []uint16) bool {
 	c := &b.cond
 	half := len(x) / 2
 	if c.cal != nil && half > 0 {
-		if cap(c.quadPaths) < 2*half {
-			c.quadPaths, c.quadPathsQ = make([]uint8, 2*half), make([]uint16, 2*half)
+		c.quadPathsQ = core.QBuffer(c.quadPathsQ, 2*half) // a deep record's is let go under live frames again
+		if n := cap(c.quadPathsQ); cap(c.quadPaths) != n {
+			c.quadPaths = make([]uint8, n)
 		}
 		e, o := c.quadPaths[:half], c.quadPaths[half:2*half]
 		qe, qo := c.quadPathsQ[:half], c.quadPathsQ[half:2*half]

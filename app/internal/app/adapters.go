@@ -29,6 +29,12 @@ type scopeSource struct {
 // TRLC-LINKS: REQ-SDS-167
 func (s scopeSource) WithFrame(fn func(*sample.Frame)) { s.fo.WithFrame(fn) }
 
+// Hold is the fan-out's: a long record read where it lies, copied by no reader.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-167
+func (s scopeSource) Hold(want func(*sample.Frame) bool) (*sample.Frame, func()) {
+	return s.fo.Hold(want)
+}
+
 // WaitNextFrame lets the web layer park a long-poll until the fan-out
 // snapshots a frame newer than last.
 // TRLC-LINKS: REQ-SDS-167
