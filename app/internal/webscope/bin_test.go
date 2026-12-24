@@ -21,7 +21,7 @@ func getBin(t *testing.T, s *Server, url string) wire.Frame {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
-	f, err := wire.DecodeFrame2(rec.Body.Bytes())
+	f, err := wire.DecodeFrame(rec.Body.Bytes())
 	if err != nil {
 		t.Fatalf("%s: %d bytes: %v", url, rec.Body.Len(), err)
 	}
@@ -178,11 +178,11 @@ func TestBinFrameParity(t *testing.T) {
 			}
 			var ref wire.Frame
 			ref.FromReply(want)
-			b, err := wire.EncodeFrame2(&ref)
+			b, err := wire.EncodeFrame(&ref)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ref, err = wire.DecodeFrame2(b); err != nil {
+			if ref, err = wire.DecodeFrame(b); err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(got.Header, ref.Header) {
