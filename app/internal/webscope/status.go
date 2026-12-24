@@ -36,6 +36,8 @@ type statusReply struct {
 	Vdiv2         float64       `json:"vdiv2,omitempty"`
 	Probe1        float64       `json:"probe1,omitempty"`
 	Probe2        float64       `json:"probe2,omitempty"`
+	On1           *bool         `json:"on1,omitempty"` // the channel is on; none on a front end that does not switch
+	On2           *bool         `json:"on2,omitempty"`
 	Cpl1          int           `json:"cpl1"` // 0=DC 1=AC 2=GND
 	Cpl2          int           `json:"cpl2"`
 	Inv1          bool          `json:"inv1"` // display-level trace invert (SCPI Cn:INVS shadow — the truth)
@@ -142,6 +144,10 @@ func (s *Scope) status() any {
 		// the same slope the server uses (measured global fit, 911 codes/V).
 		rep.TrigVolts = s.fe.TrigVolts(st.TrigCode, st.TrigSource)
 		rep.TrigZero, rep.TrigCpv = s.fe.TrigCalActive(st.TrigSource)
+	}
+	if sw, ok := s.fe.(channelSwitch); ok {
+		on1, on2 := sw.ChannelOn(0), sw.ChannelOn(1)
+		rep.On1, rep.On2 = &on1, &on2
 	}
 	if s.fe != nil {
 		rep.CalSource = s.fe.CalSource()

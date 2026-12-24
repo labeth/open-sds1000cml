@@ -91,6 +91,14 @@ type Analog interface {
 	TrigCalActive(srcCh int) (zero, cpv float64)
 }
 
+// channelSwitch is a front end whose channels switch on and off: the page's
+// CH switches set them, and follow the scope's keys (on1, on2 of the status).
+// TRLC-LINKS: REQ-SDS-162, REQ-SDS-293
+type channelSwitch interface {
+	ChannelOn(ch int) bool
+	SetChannelOn(ch int, on bool)
+}
+
 // Levels is the board's trigger level and offsets: offsets in volts at the
 // BNC, and the page's trigger control as the DAC code it sends.
 // TRLC-LINKS: REQ-SDS-161, REQ-SDS-162

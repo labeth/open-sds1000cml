@@ -246,6 +246,14 @@ jobs:
         env:
           CI_REQUIRE_BROWSER: "1"
         run: go test -timeout 30m -run '^TestChaosBrowser$' ./internal/webscope/
+      # The whole application over a simulated board, at every time/div with one
+      # channel and with both: the page draws what the scope's display draws.
+      - name: every time/div on the page and on the display (a skip is a failure here)
+        if: ${{ !cancelled() }}
+        working-directory: app
+        env:
+          CI_REQUIRE_BROWSER: "1"
+        run: go test -timeout 20m -run '^TestTimebaseWalkBrowser$' ./internal/app/
       # also after a red step above: one red must not hide another
       - name: core browser / node / JS-parity tests (skips are failures here)
         if: ${{ !cancelled() }}

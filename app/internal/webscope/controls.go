@@ -45,6 +45,13 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	}
 	ok, applied, errStr := true, req.Value, ""
 	switch req.Name {
+	case "on":
+		// the channel itself, as its key does: one channel off frees its converters
+		sw, can := s.fe.(channelSwitch)
+		if !can {
+			return webserver.Applied{Err: "the channels do not switch here"}
+		}
+		sw.SetChannelOn(req.Ch, req.Value != 0)
 	case "run":
 		s.endWebCapture(ctx)
 		s.sc.SetRunning(req.Value != 0)

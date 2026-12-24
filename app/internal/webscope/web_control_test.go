@@ -413,3 +413,38 @@ func TestPanelAutoForThePagesWorkspace(t *testing.T) {
 		t.Fatalf("AUTO for %v, keys %v", p.forWs, p.button)
 	}
 }
+
+// switchAnalog is a front end whose channels switch.
+// TRLC-LINKS: REQ-SDS-293
+type switchAnalog struct {
+	fakeAnalog
+	on [2]bool
+}
+
+// TRLC-LINKS: REQ-SDS-293
+func (f *switchAnalog) ChannelOn(ch int) bool { return f.on[ch] }
+
+// TRLC-LINKS: REQ-SDS-293
+func (f *switchAnalog) SetChannelOn(ch int, on bool) { f.on[ch] = on }
+
+// The page's CH switch turns the scope's channel, and the status says which
+// channels are on, so a channel switched at the scope shows on the page; a
+// front end that does not switch says nothing of it.
+// TRLC-LINKS: REQ-SDS-162, REQ-SDS-293
+func TestChannelSwitchedFromThePage(t *testing.T) {
+	fe := &switchAnalog{on: [2]bool{true, true}}
+	s := newServer(&fakeScope{}, fe, nil, nil)
+	if _, r := httpCall(t, s, "POST", "/api/set", `{"control":"on","ch":1,"value":0}`); r["ok"] != true || fe.on != [2]bool{true, false} {
+		t.Fatalf("CH2 off: %v, the channels on %v", r, fe.on)
+	}
+	if _, st := httpCall(t, s, "GET", "/api/status", nil); st["on1"] != true || st["on2"] != false {
+		t.Errorf("the status says CH1 on %v, CH2 on %v", st["on1"], st["on2"])
+	}
+	plain := newServer(&fakeScope{}, &fakeAnalog{}, nil, nil)
+	if _, r := httpCall(t, plain, "POST", "/api/set", `{"control":"on","ch":1,"value":0}`); r["ok"] == true {
+		t.Errorf("a front end that does not switch took it: %v", r)
+	}
+	if _, st := httpCall(t, plain, "GET", "/api/status", nil); st["on1"] != nil {
+		t.Errorf("its status says CH1 on %v", st["on1"])
+	}
+}
