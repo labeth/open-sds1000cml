@@ -4,8 +4,14 @@ package app
 
 import (
 	"fmt"
+	"math"
+	"math/rand"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/labeth/open-dso-core/siggen"
 )
 
 // autoset presses AUTO and waits until its sweep is over.
@@ -51,5 +57,51 @@ func TestAutosetFitsTheSameEveryTime(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// AUTO shows a bus's bursts the same at every press, whatever the scope was set
+// to and wherever in a burst the captures fall: two cycles of the shortest bit of
+// the first line (CH1's data; the clock beside it swings as far), 500 mV a
+// division. On the CML+ 40 presses gave 2, 5 and 20 us a division, at 500 mV and
+// 1 V.
+// TRLC-LINKS: REQ-SDS-293
+func TestAutosetOfABusIsOneAnswer(t *testing.T) {
+	const rigs, presses = 10, 10
+	starts := [][3]string{{}, {"5us", "500mV", "0V"}, {"100us", "2V", "0V"}, {"2ms", "200mV", "0V"}, {"1us", "1V", "-3V"}}
+	var mu sync.Mutex
+	got := map[string]int{}
+	t.Run("rigs", func(t *testing.T) {
+		for i := range rigs {
+			t.Run(strconv.Itoa(i), func(t *testing.T) {
+				t.Parallel()
+				at := rand.New(rand.NewSource(int64(i)))
+				b := siggen.NewBank(2)
+				bus := fmt.Sprintf(",200000,3.3,1.65,data=9f3ac5170081e42b,idle=97e-6,noise=%g", []float64{.01, .04}[i%2])
+				if err := b.SetMany(map[int]string{0: "spi.mosi" + bus, 1: "spi.clk" + bus}); err != nil {
+					t.Fatal(err)
+				}
+				r := reviewRigOn(t, "scope", b)
+				for range presses {
+					r.pc.DefaultSetup()
+					if s := starts[at.Intn(len(starts))]; s[0] != "" {
+						r.set(t, "time.tdiv", s[0])
+						r.set(t, "ch1.vdiv", s[1])
+						r.set(t, "ch1.offset", s[2])
+					}
+					time.Sleep(time.Duration(at.Intn(200)) * time.Millisecond)
+					r.autoset(t)
+					if v := r.level(); math.Abs(v-1.65) > .25 {
+						t.Errorf("the level is %.3f V, want 1.65", v)
+					}
+					mu.Lock()
+					got[fmt.Sprintf("%s a division, %s and %s, triggered on input %d", r.text(t, "time.tdiv"), r.text(t, "ch1.vdiv"), r.text(t, "ch2.vdiv"), r.m.State().Trigger.Source().Index)]++
+					mu.Unlock()
+				}
+			})
+		}
+	})
+	if want := "2us a division, 500mV and 500mV, triggered on input 0"; len(got) != 1 || got[want] != rigs*presses {
+		t.Errorf("%d presses gave %v, want %q", rigs*presses, got, want)
 	}
 }

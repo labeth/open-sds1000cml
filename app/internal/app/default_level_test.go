@@ -3,6 +3,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -86,6 +87,35 @@ func TestDefaultSetupLevelFromAClippedTrace(t *testing.T) {
 		put(line)
 		r.show(t, 600*time.Millisecond)
 		if v := r.level(); math.Abs(v-1.65) > .1 {
+			t.Errorf("the level is %.3f V, want 1.65", v)
+		}
+	}
+}
+
+// From an offset of -3 V the trace drifts back for longer than the inputs' settling
+// time: the level waits until it stands. On the CML+ it went to 1.07 to 1.44 V.
+// TRLC-LINKS: REQ-SDS-098
+func TestDefaultSetupLevelWaitsForTheOffset(t *testing.T) {
+	b := siggen.NewBank(2)
+	line := func(low float64) {
+		if err := b.SetMany(map[int]string{0: fmt.Sprintf("square,20000,3.3,%.3f", 1.65-low), 1: "dc,0,0,0"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line(0)
+	r := newLiveRigOf(t, b)
+	for range 3 {
+		r.set(t, "ch1.vdiv", "1V")
+		r.set(t, "ch1.offset", "-3V")
+		r.show(t, 50*time.Millisecond)
+		r.pc.DefaultSetup()
+		for t0 := time.Now(); time.Since(t0) < time.Second; { // a time constant of 120 ms
+			line(3 * math.Exp(-time.Since(t0).Seconds()/.12))
+			r.pc.OnFrame(r.frame(t))
+		}
+		line(0)
+		r.show(t, 500*time.Millisecond)
+		if v := r.level(); math.Abs(v-1.65) > .15 {
 			t.Errorf("the level is %.3f V, want 1.65", v)
 		}
 	}
