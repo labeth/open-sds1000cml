@@ -5,6 +5,7 @@ package app
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
@@ -28,13 +29,8 @@ func TestDefaultSetupTriggersInTheMiddle(t *testing.T) {
 		r := newLiveRigOf(t, b)
 		r.frame(t)
 		r.pc.DefaultSetup()
-		r.pc.OnFrame(r.frame(t)) // the display hands the panel each frame it draws
-		for range 6 {
-			r.pc.OnFrame(r.frame(t))
-		}
-		var level float64
-		_ = r.m.Change(func(s *instrument.State) error { level = s.Trigger.LevelV(); return nil })
-		if math.Abs(level-x.level) > .1 {
+		r.show(t, time.Second)
+		if level := r.level(); math.Abs(level-x.level) > .1 {
 			t.Errorf("%s: the level is %.3f V, want %g", x.c1, level, x.level)
 		}
 		if x.level == 0 {
@@ -44,6 +40,53 @@ func TestDefaultSetupTriggersInTheMiddle(t *testing.T) {
 			if f := r.frame(t); f.TrigKind != sample.HardwareNode && f.TrigKind != sample.SoftwareRefined {
 				t.Errorf("%s: capture %d is not triggered: %v", x.c1, i, f.TrigKind)
 			}
+		}
+	}
+}
+
+// show hands the panel, as the display does, each frame there is for d.
+// TRLC-LINKS: REQ-SDS-098
+func (r liveRig) show(t *testing.T, d time.Duration) {
+	t.Helper()
+	for end := time.Now().Add(d); time.Now().Before(end); {
+		r.pc.OnFrame(r.frame(t))
+	}
+}
+
+// level is the trigger level in volts.
+// TRLC-LINKS: REQ-SDS-098
+func (r liveRig) level() (v float64) {
+	_ = r.m.Change(func(s *instrument.State) error { v = s.Trigger.LevelV(); return nil })
+	return v
+}
+
+// From a clipped trace at 200 mV/div the inputs take a while to show the signal
+// after the reset: what is captured meanwhile, made with the new settings, does
+// not decide the level. On the CML+ it went to -84 mV of a 3.3 V logic line.
+// TRLC-LINKS: REQ-SDS-098
+func TestDefaultSetupLevelFromAClippedTrace(t *testing.T) {
+	const line, unsettled = "square,20000,3.3,1.65", "square,3000,4,-0.084"
+	b := siggen.NewBank(2)
+	put := func(c1 string) {
+		if err := b.SetMany(map[int]string{0: c1, 1: "dc,0,0,0"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(line)
+	r := newLiveRigOf(t, b)
+	for range 5 {
+		r.set(t, "ch1.vdiv", "200mV")
+		r.show(t, 50*time.Millisecond)
+		put(unsettled)
+		r.pc.DefaultSetup()
+		r.show(t, 150*time.Millisecond)
+		if v := r.level(); v != 0 {
+			t.Fatalf("the level is %.3f V before the inputs have settled", v)
+		}
+		put(line)
+		r.show(t, 600*time.Millisecond)
+		if v := r.level(); math.Abs(v-1.65) > .1 {
+			t.Errorf("the level is %.3f V, want 1.65", v)
 		}
 	}
 }
