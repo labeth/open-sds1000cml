@@ -105,18 +105,59 @@ func (b *Board) sizeWindows(req hal.ReadRequest, dst []*sample.Frame) (hal.ReadR
 			raw = sample.RawFullRate
 		}
 		out.Windows[i] = hal.Window{Role: w.Role, StartSample: a0, Span: a1 - a0, Want: raw}
-		*f = *RecordFrame(int(a1 - a0))
+		if err := b.recordStore(req.Store, f, int(a1-a0)); err != nil {
+			return req, nil, err
+		}
 		f.SampleS = b.armedPlan.SampleS
 		if m.SampleRateHz > 0 {
 			f.SampleS = 1 / m.SampleRateHz
 		}
 		if m.FractionBits == 8 {
 			for ch := range f.Traces {
-				f.Traces[ch].Precision = make([]uint16, a1-a0)
+				t := &f.Traces[ch]
+				if t.Precision = t.Precision[:cap(t.Precision)]; len(t.Precision) == 0 {
+					t.Precision = make([]uint16, a1-a0)
+				}
 			}
 		}
 	}
 	return out, sz, nil
+}
+
+// recordStore makes f a frame of n samples a channel, its words in the memory
+// store gives for them (hal.ReadRequest.Store), its own where it gives none.
+// The precision words are empty, with room for the conditioning's. A record of
+// the one-channel mode takes store's memory for the channel shown.
+// TRLC-LINKS: REQ-SDS-007, REQ-SDS-010, REQ-SDS-040
+func (b *Board) recordStore(store func(int) (sample.Hold, error), f *sample.Frame, n int) error {
+	in := []int{0, 1} // the channels store holds
+	if b.rec.Quad {
+		in = []int{b.armedQuadCh()}
+	}
+	var h sample.Hold
+	if store != nil {
+		var err error
+		if h, err = store(n * len(in)); err != nil {
+			return err
+		}
+	}
+	if !h.Held() {
+		*f = *RecordFrame(n)
+		return nil
+	}
+	*f = *RecordFrame(0)
+	f.Store = h
+	codes, words := h.Memory()
+	for i, ch := range in {
+		t := &f.Traces[ch]
+		t.Codes8, t.Precision = codes[i*n:(i+1)*n:(i+1)*n], words[i*n:i*n:(i+1)*n]
+	}
+	for ch := range f.Traces {
+		if f.Traces[ch].Valid = n; len(f.Traces[ch].Codes8) != n {
+			f.Traces[ch].Codes8 = make([]uint8, n) // the channel the record does not hold
+		}
+	}
+	return nil
 }
 
 // fabricEnvelope reports a peak-pairs window w of record m that the

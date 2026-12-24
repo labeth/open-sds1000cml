@@ -9,6 +9,8 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,9 +133,7 @@ func (m *sram) recall(offset, count, bucket uint32, dst io.Writer) (int64, error
 				copy(m.buf[k:], []byte{0, lo, 0, lo})
 				k += 4
 			default:
-				// CH1's and CH2's, CH2's half a sample later: a record of the
-				// one-channel mode is all four in time order
-				copy(m.buf[k:], []byte{lo, m.code(t + word/4), hi, m.code(t + 3*word/4)})
+				copy(m.buf[k:], []byte{lo, lo, hi, hi})
 				k += 4
 			}
 		}
@@ -173,8 +173,9 @@ type recordRig struct {
 	url string
 }
 
-// newRecordRig runs the application on signal. It ends with
-// the test.
+// newRecordRig runs the application on signal. When the test ends no hold on a
+// long record may have been forgotten or dropped twice; a record given back is
+// overwritten meanwhile, so that who still reads it is seen.
 func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *recordRig {
 	t.Helper()
 	b := acq.New(acq.Config{Memory: &sram{signal: signal}, Panel: nullBus{}})
@@ -211,6 +212,7 @@ func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *rec
 		cancel()
 		t.Fatal(err)
 	}
+	env.Records.Poison()
 	srv := httptest.NewServer(<-handler)
 	t.Cleanup(func() {
 		srv.Close()
@@ -218,8 +220,21 @@ func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *rec
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
+		slotsKept(t, env)
 	})
 	return &recordRig{Env: env, t: t, url: srv.URL}
+}
+
+// slotsKept fails the test when a hold on a long record was forgotten or
+// dropped twice.
+func slotsKept(t *testing.T, env *scopeapp.Env) {
+	t.Helper()
+	runtime.GC()
+	runtime.GC()
+	time.Sleep(10 * time.Millisecond) // the collector's cleanups run beside
+	if st := env.Records.Stats(); st.Lost != 0 || st.Twice != 0 {
+		t.Errorf("holds on the long records: %d forgotten, %d dropped twice", st.Lost, st.Twice)
+	}
 }
 
 // set changes the instrument's state.
@@ -256,7 +271,74 @@ func (r *recordRig) after(seq uint64, what string, ok func(*sample.Frame) bool) 
 		}
 		if time.Now().After(end) {
 			st := r.Model.Snapshot()
-			r.t.Fatalf("no %s after %d; %s; running %v single %v shots %d; captures %d, coherent %d, false triggers %d, noise %v", what, seq, last, st.Running, st.Single, r.Model.Shots(), st.Frames, st.Coherent, st.FalseTriggers, st.NoiseTriggers)
+			r.t.Fatalf("no %s after %d; %s; running %v single %v shots %d, slots %+v held by %s; captures %d, coherent %d, false triggers %d, noise %v", what, seq, last, st.Running, st.Single, r.Model.Shots(), r.Records.Stats(), r.Records.Holders(), st.Frames, st.Coherent, st.FalseTriggers, st.NoiseTriggers)
 		}
 	}
+}
+
+func whole(f *sample.Frame) bool { return f.Depth > 0 && samplesOf(f) == f.Depth }
+
+// samplesOf is the samples frame f holds, whichever channels are on.
+func samplesOf(f *sample.Frame) int {
+	for i := range f.Traces {
+		if !f.Traces[i].Unread {
+			return f.Traces[i].Valid
+		}
+	}
+	return 0
+}
+
+// run runs until a few frames are new, stop and single until the whole record
+// is on screen.
+func (r *recordRig) run() {
+	r.t.Helper()
+	n := r.seq()
+	r.Model.SetRunning(true)
+	r.after(n+3, "live picture", func(*sample.Frame) bool { return true })
+}
+
+func (r *recordRig) stop() {
+	r.t.Helper()
+	n := r.seq()
+	r.Model.SetRunning(false)
+	r.after(n, "stopped record", whole)
+}
+
+func (r *recordRig) single() {
+	r.t.Helper()
+	n := r.seq()
+	r.Model.SetSingle()
+	r.after(n, "single record", whole)
+}
+
+func (r *recordRig) post(path, body string) string {
+	r.t.Helper()
+	req, err := http.NewRequestWithContext(r.t.Context(), http.MethodPost, r.url+path, strings.NewReader(body))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return r.do(req)
+}
+
+func (r *recordRig) get(path string) string {
+	r.t.Helper()
+	req, err := http.NewRequestWithContext(r.t.Context(), http.MethodGet, r.url+path, nil)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return r.do(req)
+}
+
+func (r *recordRig) do(req *http.Request) string {
+	r.t.Helper()
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		r.t.Fatalf("%s: %d %v %.200s", req.URL.Path, res.StatusCode, err, b)
+	}
+	return string(b)
 }
