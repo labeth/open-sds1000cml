@@ -259,8 +259,8 @@ image's symbol trigger.
 ## Decoded streams
 
 BUS's Stream view decodes the bus continuously, not one capture at a time, into a scrolling
-transcript on the LCD, the web page and the phone; leaving the view ends the stream. It stops on a
-decode error, on a value, or by hand, and then shows the full-rate record around the event.
+transcript on the LCD, the web page and the phone; leaving the view ends the stream. It runs until it is
+stopped by hand, errors counted, or on request until a value or a decode error, and then shows the full-rate record around the event.
 
 * **The first ten, MIDI and USB full speed** stream from their FPGA receivers' decoded events, with
   the full-rate record kept for every frame. UART at **921,600 baud ran lossless for 3 minutes**

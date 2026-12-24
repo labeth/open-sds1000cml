@@ -131,6 +131,7 @@ func (h *Handler) measure(ch int) *measure.Result {
 		} else {
 			r = measure.ComputeAcquisition(sig[from:valid], q, vpc, offV*probe, f.SampleS, cpl, f.Cond.Guard)
 		}
+		r = r.WithClip(measure.TraceClips(t, min(f.Len(), len(sig))))
 		if r != nil && f.Content == sample.PeakPairs {
 			r = r.WithEnvelopeTiming(sig[:valid], vpc, offV*probe, f.SampleS).WithEdgeDetail(vpc, offV*probe, measure.EdgeWindows(f, ch)...)
 		}
