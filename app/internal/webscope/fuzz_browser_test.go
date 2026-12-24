@@ -53,7 +53,6 @@ type fuzzScope struct {
 	trigSrc  int
 	trigPos  float64
 	holdoff  float64
-	ets      bool
 	trigType int
 	acqMode  int
 	avgCount int
@@ -136,7 +135,7 @@ func (z *fuzzScope) Snapshot() engine.Stats {
 		FPS: 20, Running: z.running, Norm: z.norm, Single: z.single,
 		TrigPosFrac: z.trigPos, TdivS: z.tdiv, DisplayedS: z.tdiv,
 		TrigCode: z.trigCode, TrigRising: z.trigRise, TrigSource: z.trigSrc,
-		HoldoffS: z.holdoff, ETS: z.ets, TrigType: z.trigType,
+		HoldoffS: z.holdoff, TrigType: z.trigType,
 		AcqMode: z.acqMode, AvgCount: z.avgCount, EresLen: z.eresLen,
 		BandKind: bandKindName(z.tdiv), HaltMode: "capture-halt",
 		LastPtp: 120, MmapDrain: true, WinCols: fuzzN, MemDepth: z.memDepth,
@@ -223,9 +222,6 @@ func (z *fuzzScope) SetTrigSource(ch int) { z.mu.Lock(); z.trigSrc = ch & 1; z.m
 
 // TRLC-LINKS: REQ-SDS-180
 func (z *fuzzScope) SetOffsetDAC(_ int, _ uint16) {}
-
-// TRLC-LINKS: REQ-SDS-180
-func (z *fuzzScope) SetETS(on bool) { z.mu.Lock(); z.ets = on; z.mu.Unlock() }
 
 // TRLC-LINKS: REQ-SDS-180
 func (z *fuzzScope) SetTrigType(t int) { z.mu.Lock(); z.trigType = t; z.mu.Unlock() }

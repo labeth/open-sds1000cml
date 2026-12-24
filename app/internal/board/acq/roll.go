@@ -67,7 +67,7 @@ func rollPlanOf(r hal.Request) hal.Plan {
 	r.Channels = []int{0, 1} // the record holds both: a channel turned on keeps its view
 	return hal.Plan{
 		Request: r, Mode: hal.RollMode, SampleS: p.SampleS, Depth: p.Chunk, AcqDecim: 1 << p.Log,
-		ETSFactor: 1, Segments: 1, WinSamples: p.Screen, Content: sample.ContentSetOf(sample.RawDecimated),
+		Segments: 1, WinSamples: p.Screen, Content: sample.ContentSetOf(sample.RawDecimated),
 		Note: "roll: back-to-back decimated captures; gaps between them hold the last value",
 	}
 }

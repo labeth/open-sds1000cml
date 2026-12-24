@@ -59,7 +59,7 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	}
 	plan := hal.Plan{
 		Request: r, Mode: r.Mode, SampleS: p.SampleS, Depth: p.Samples, AcqDecim: 1 << p.Log,
-		ETSFactor: 1, Segments: 1, WinSamples: p.Screen,
+		Segments: 1, WinSamples: p.Screen,
 		Content: sample.ContentSetOf(sample.RawFullRate, sample.PeakPairs),
 	}
 	if p.Log != 0 {
@@ -100,7 +100,7 @@ func soundPlan(r hal.Request) hal.Plan {
 	r.Channels = []int{0, 1}
 	return hal.Plan{
 		Request: r, Mode: hal.Stream, SampleS: float64(uint64(1)<<soundLog2) / 500e6, Depth: int(sramcapture.Words), AcqDecim: 1 << soundLog2,
-		ETSFactor: 1, Segments: 1, Content: sample.ContentSetOf(sample.RawDecimated), Note: "the audio stream: averages of 2^13 samples",
+		Segments: 1, Content: sample.ContentSetOf(sample.RawDecimated), Note: "the audio stream: averages of 2^13 samples",
 	}
 }
 

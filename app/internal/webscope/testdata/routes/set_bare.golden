@@ -47,10 +47,3 @@ header Content-Type: application/json
 body: 73 bytes, sha256 650af8738087eb96a21aa231aad2f889b31c4c0d41946bae4794a0a8750ab1d7
 {"applied":1000000,"err":"precision sample rate unavailable","ok":false}
 
-=== POST /api/set
-request body: {"control":"ets","value":1}
-status 200
-header Content-Type: application/json
-body: 33 bytes, sha256 76551c56f6d5d8f7b906d7e99b0a31094ef33e53cb6fc086bafb26dbc7c75d36
-{"applied":1,"err":"","ok":true}
-

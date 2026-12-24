@@ -76,14 +76,6 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 		applied = float64(s.lv.SetTrigLevelCode(uint16(req.Value)))
 	case "trigslope":
 		s.sc.SetTrigSlope(req.Value != 0)
-	case "ets":
-		s.sc.SetETS(req.Value != 0)
-		// The SRAM fabric has no equivalent-time mode and the engine keeps it
-		// off; report that instead of a silent success.
-		if req.Value != 0 && !s.sc.Snapshot().ETS {
-			ok, errStr = false, "equivalent-time sampling is not available on this acquisition fabric"
-			applied = 0
-		}
 	case "single":
 		s.endWebCapture(ctx)
 		s.sc.SetSingle()

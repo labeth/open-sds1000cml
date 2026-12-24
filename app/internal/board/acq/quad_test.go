@@ -54,7 +54,7 @@ func quadBoard(ch int) (*Board, *fakeMem) {
 // One channel on at the full rate, its trigger on
 // it, plans the one-channel mode: half the sample interval, twice the
 // samples, four a word in the capture configuration, the record marked as
-// the mode's; two channels, a decimated timebase, equivalent time or the
+// the mode's; two channels, a decimated timebase or the
 // mode off plan the two-channel rate.
 // TRLC-LINKS: REQ-SDS-293
 func TestQuadPlan(t *testing.T) {
@@ -72,7 +72,6 @@ func TestQuadPlan(t *testing.T) {
 	}
 	for _, r := range []hal.Request{
 		{Channels: []int{1}, TimePerDivS: 1},
-		{Channels: []int{1}, TimePerDivS: 20e-9, ETS: true},
 	} {
 		if p, err := b.Planner().Plan(r); err != nil || quadPlan(p) {
 			t.Fatalf("%+v planned the one-channel mode: %+v %v", r, p, err)

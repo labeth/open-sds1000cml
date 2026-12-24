@@ -63,7 +63,7 @@ func peakRollPlanOf(r hal.Request) hal.Plan {
 	r.Channels = []int{0, 1}
 	return hal.Plan{
 		Request: r, Mode: hal.RollMode, SampleS: p.SampleS, Depth: p.Screen, AcqDecim: 1 << p.Log,
-		ETSFactor: 1, Segments: 1, WinSamples: p.Screen, Content: sample.ContentSetOf(sample.PeakPairs),
+		Segments: 1, WinSamples: p.Screen, Content: sample.ContentSetOf(sample.PeakPairs),
 		Note: "roll view: continuous peak-detect stream (stream image)",
 	}
 }

@@ -38,24 +38,6 @@ func TestAnOffChannelIsNoLineAtZero(t *testing.T) {
 	}
 }
 
-// Equivalent time is taken where the board has it, and refused with the reason
-// where it has none.
-// TRLC-LINKS: REQ-SDS-293
-func TestEquivalentTimeIsHadOrRefused(t *testing.T) {
-	r := reviewRig(t, "scope", "square,1e6,3,0")
-	r.set(t, "time.tdiv", "10ns")
-	res := r.pc.SheetSet("acq.ets", 1.0, "")
-	r.frame(t)
-	p := r.planned(t)
-	t.Logf("set %+v, staged %v, planned factor %d", res, r.m.State().ETS, p.ETSFactor)
-	if res.OK && p.ETSFactor <= 1 {
-		t.Errorf("taken, and the board samples in real time")
-	}
-	if !res.OK && res.Error == "" {
-		t.Errorf("refused without a reason")
-	}
-}
-
 // A pulse, slope or video trigger runs with the condition set for it, whatever
 // is set after it: the type, its limits, the level, the V/div or the source.
 // TRLC-LINKS: REQ-SDS-293, REQ-SDS-011

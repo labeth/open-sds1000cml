@@ -3839,7 +3839,7 @@ requirements:
   - test
   verificationCriteria: one channel at the full rate in the sensitive range with its trigger on it plans half the
     sample interval and twice the record, four samples a word, in either range; two channels, a decimated timebase,
-    equivalent time, the mode off or a trigger on the other channel do not, and a trigger moved to the other
+    the mode off or a trigger on the other channel do not, and a trigger moved to the other
     channel after the plan configures it again at the two-channel rate; a record of the mode reads its four bytes a
     word in time order and its envelope over both paths; each path's interleave calibration applies at every
     rotation; a 325 MHz tone sampled with the CH2 converters' skew, a gain ratio and an offset reads within a code

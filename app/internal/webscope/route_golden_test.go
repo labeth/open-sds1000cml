@@ -720,7 +720,7 @@ func routeCases() []routeCase {
 			rpost("/api/set", `{"control":"runtoggle"}`), rpost("/api/set", `{"control":"single"}`),
 			rpost("/api/set", `{"control":"norm","value":1}`), rpost("/api/set", `{"control":"triglevelcode","value":70000}`),
 			rpost("/api/set", `{"control":"triglevelcode","value":30000}`), rpost("/api/set", `{"control":"trigslope","value":1}`),
-			rpost("/api/set", `{"control":"ets","value":1}`), rpost("/api/set", `{"control":"trigpos","value":0.3}`),
+			rpost("/api/set", `{"control":"trigpos","value":0.3}`),
 			rpost("/api/set", `{"control":"memdepth","value":4096}`), rpost("/api/set", `{"control":"frameperiod","value":40}`),
 			rpost("/api/set", `{"control":"rollstream","value":1}`),
 			rpost("/api/set", `{"control":"holdoff","value":0.001}`), rpost("/api/set", `{"control":"stream","value":1}`),
@@ -746,7 +746,7 @@ func routeCases() []routeCase {
 			rpost("/api/set", `{"control":"vdiv","ch":0,"value":0.5}`), rpost("/api/set", `{"control":"offset","ch":1,"value":0.5}`),
 			rpost("/api/set", `{"control":"probe","ch":0,"value":10}`), rpost("/api/set", `{"control":"coupling","ch":0,"value":1}`),
 			rpost("/api/set", `{"control":"bwlimit","ch":1,"value":1}`), rpost("/api/set", `{"control":"rollstream","value":1}`),
-			rpost("/api/set", `{"control":"precisionrate","value":1e6}`), rpost("/api/set", `{"control":"ets","value":1}`),
+			rpost("/api/set", `{"control":"precisionrate","value":1e6}`),
 		}},
 		{name: "panel", srv: full(goldenNative), reqs: []routeReq{
 			rpost("/api/panel", "x"), rpost("/api/panel", `{"button":"F1"}`), rpost("/api/panel", `{"knob":"adjust","dir":-1}`),

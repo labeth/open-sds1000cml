@@ -144,9 +144,6 @@ func (e *remoteEngine) SetAvgCount(n int) { e.lock(func() { e.fakeScope.SetAvgCo
 func (e *remoteEngine) SetEresLen(l int) { e.lock(func() { e.fakeScope.SetEresLen(l) }) }
 
 // TRLC-LINKS: REQ-SDS-220
-func (e *remoteEngine) SetETS(on bool) { e.lock(func() { e.fakeScope.SetETS(on) }) }
-
-// TRLC-LINKS: REQ-SDS-220
 func (e *remoteEngine) SetTrigPosFrac(f float64) { e.lock(func() { e.fakeScope.SetTrigPosFrac(f) }) }
 
 // TRLC-LINKS: REQ-SDS-220
