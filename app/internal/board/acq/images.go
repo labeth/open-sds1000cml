@@ -181,7 +181,15 @@ func (b *Board) LoadImage(image string) error {
 	if b.images == nil {
 		return errNoLoader
 	}
-	err := b.loader(image)()
+	// Nobody else is on the bus while the fabric is configured: the panel's
+	// poll wrote its registers as the image came up, and the one stream epoch
+	// ever seen wrong (0xfffff6ee) followed such a load.
+	var err error
+	if load := b.loader(image); b.mem == nil {
+		err = load()
+	} else {
+		b.mem.Locked(func() { err = load() })
+	}
 	b.state, b.stopped = hal.Idle, true // the fabric applies nothing staged before: the next Arm commits
 	b.reloads++
 	if err == nil {

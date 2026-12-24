@@ -32,6 +32,10 @@ type fakeMem struct {
 	envelopes int // bucketed (envelope) reads
 }
 
+// Locked runs fn: this fabric has one user.
+// TRLC-LINKS: REQ-SDS-135
+func (*fakeMem) Locked(fn func()) { fn() }
+
 func (m *fakeMem) Arm(_ context.Context, c sramcapture.Config) error {
 	m.armed, m.polls = append(m.armed, c), 0
 	return nil

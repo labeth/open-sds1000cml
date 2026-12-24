@@ -255,13 +255,10 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 		var mem runtime.MemStats
 		runtime.ReadMemStats(&mem)
 		d.decodedService = decodedServiceStats{started: time.Now(), pauseTotal: mem.PauseTotalNs}
-		if dev, ok := d.h.bus().(*bus.Dev); ok && d.decodedDeadline == nil {
-			d.decodedDeadline, err = dev.StartDecodedDeadline()
-			if err != nil {
-				return nil, err
-			}
+		session, err := d.startSession(ctx, cfg)
+		if errors.Is(err, sramcapture.ErrEpoch) && d.h.hasImages() {
+			session, err = d.startReloaded(ctx, cfg, err)
 		}
-		session, err := d.h.memory().StartDecodedCapture(ctx, cfg)
 		// Select the transcript consumer before the owner can pump events. A
 		// second owner call would strand the first batch in decodedBuffer.
 		lines := false
@@ -285,6 +282,34 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 		return session.Identity, nil
 	})
 	return core.OwnerResult[sramcapture.RecordIdentity](value, err)
+}
+
+// startSession arms the capture with its events, under the bus's deadline.
+// TRLC-LINKS: REQ-SDS-013
+func (d *DecodedStreams) startSession(ctx context.Context, cfg sramcapture.Config) (*sramcapture.DecodedCapture, error) {
+	if dev, ok := d.h.bus().(*bus.Dev); ok && d.decodedDeadline == nil {
+		var err error
+		if d.decodedDeadline, err = dev.StartDecodedDeadline(); err != nil {
+			return nil, err
+		}
+	}
+	return d.h.memory().StartDecodedCapture(ctx, cfg)
+}
+
+// startReloaded starts the capture once more on the image loaded again,
+// after why: a fabric whose epoch is impossible fails every start until its
+// next load.
+// TRLC-LINKS: REQ-SDS-013
+func (d *DecodedStreams) startReloaded(ctx context.Context, cfg sramcapture.Config, why error) (*sramcapture.DecodedCapture, error) {
+	image := d.h.protocolImage()
+	d.h.logf("engine: %v - loading the image again", why)
+	if err := errors.Join(d.closeDecodedDeadline(), d.h.memory().Halt(ctx)); err != nil {
+		return nil, errors.Join(why, err)
+	}
+	if d.h.loadImage(image); d.h.protocolImage() != image {
+		return nil, fmt.Errorf("%w; the image did not load again", why)
+	}
+	return d.startSession(ctx, cfg)
 }
 
 // decodedTaken refuses a web page's decoded capture while the scope's own

@@ -43,7 +43,8 @@ import (
 // A stop on a decode error is refused: the symbol trigger matches no error
 // token, and the FPGA decides every trigger.
 
-// softEpochBase marks the record identities of software-decoded streams.
+// softEpochBase starts the record identities of software-decoded streams,
+// past every epoch the fabric's have (sramcapture.EpochLimit).
 const softEpochBase = 0xC0000000
 
 // softPhase is where a software-decoded stream stands.
@@ -1645,7 +1646,7 @@ func (d *DecodedStreams) softCapture(s *softStream) {
 // softFor reports whether id names the running software stream.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
 func (d *DecodedStreams) softFor(id sramcapture.RecordIdentity) bool {
-	return id.Epoch&softEpochBase == softEpochBase
+	return d.soft != nil && d.soft.id == id
 }
 
 // softIdentity checks id against the running software stream.

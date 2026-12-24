@@ -5,6 +5,7 @@ package sramcapture
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 )
@@ -16,6 +17,16 @@ type RecordIdentity struct {
 	Epoch  uint32 `json:"epoch"`
 	Record uint32 `json:"record"`
 }
+
+// EpochLimit is past every epoch an image reaches: it counts one a stream
+// from its load, so a value from here on (or 0) is no count but a fabric in
+// a state its source does not know. Identities from here on are free for
+// streams that have no fabric epoch.
+const EpochLimit = 1 << 30
+
+// ErrEpoch refuses a decoded capture whose fabric epoch is impossible;
+// loading the image again starts the count anew.
+var ErrEpoch = errors.New("sramcapture: impossible decoded stream epoch")
 
 // DecodedCapture separates continuous decoded output from later raw retrieval.
 // The acquisition owner must serialize StartDecodedCapture with other arm calls.
@@ -63,6 +74,9 @@ func (c *Capture) StartDecodedCapture(ctx context.Context, cfg Config) (*Decoded
 		return nil, err
 	}
 	epoch := uint32(e[0]) | uint32(e[1])<<16
+	if epoch == 0 || epoch >= EpochLimit {
+		return nil, fmt.Errorf("%w %#x", ErrEpoch, epoch)
+	}
 	// Command acknowledgement precedes priming and the actual SRAM arm.
 	// Do not return the previous frozen record's identity during that interval.
 	for {

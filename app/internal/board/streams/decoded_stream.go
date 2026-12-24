@@ -185,54 +185,49 @@ func getLineBuf() *[]byte {
 func (d *DecodedStreams) FreezeDecodedStream(ctx context.Context, id sramcapture.RecordIdentity) (sramcapture.Metadata, bool, error) {
 	var adopted bool
 	var meta sramcapture.Metadata
-	if d.softFor(id) {
-		_, err := d.decodedCall(ctx, func() (any, error) {
+	_, err := d.decodedCall(ctx, func() (any, error) {
+		if d.softFor(id) {
 			var err error
 			meta, adopted, err = d.softFreeze(ctx, id)
 			return nil, err
-		})
-		return meta, adopted, err
-	}
-	{
-		_, err := d.decodedCall(ctx, func() (any, error) {
-			if err := d.decodedIdentity(id); err != nil {
+		}
+		if err := d.decodedIdentity(id); err != nil {
+			return nil, err
+		}
+		// A manual stop has no trigger yet: force one so the fabric fills
+		// the post-trigger half and freezes the record around this moment.
+		m, err := d.h.memory().Status()
+		if err != nil {
+			return nil, err
+		}
+		if !m.Frozen || !m.Ready {
+			if err := d.h.memory().Force(ctx); err != nil {
 				return nil, err
 			}
-			// A manual stop has no trigger yet: force one so the fabric fills
-			// the post-trigger half and freezes the record around this moment.
-			m, err := d.h.memory().Status()
+			for deadline := time.Now().Add(500 * time.Millisecond); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+				if m, err = d.h.memory().Status(); err != nil || (m.Frozen && m.Ready) {
+					break
+				}
+			}
 			if err != nil {
 				return nil, err
 			}
-			if !m.Frozen || !m.Ready {
-				if err := d.h.memory().Force(ctx); err != nil {
-					return nil, err
-				}
-				for deadline := time.Now().Add(500 * time.Millisecond); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-					if m, err = d.h.memory().Status(); err != nil || (m.Frozen && m.Ready) {
-						break
-					}
-				}
-				if err != nil {
-					return nil, err
-				}
-			}
-			if err := d.h.memory().Halt(ctx); err != nil {
-				return nil, err
-			}
-			d.h.logf("decoded stream end: triggered=%v frozen=%v ready=%v words=%d trigger_index=%d", m.Triggered, m.Frozen, m.Ready, m.Length, m.TriggerIndex)
-			meta = m
-			if m.Frozen && m.Ready && m.Length > 0 {
-				d.mu.Lock()
-				d.adopt = &adoptedRecord{m: m, cfg: d.decodedCfg}
-				d.mu.Unlock()
-				adopted = true
-			}
-			return nil, nil
-		})
-		if err != nil {
-			return meta, false, err
 		}
+		if err := d.h.memory().Halt(ctx); err != nil {
+			return nil, err
+		}
+		d.h.logf("decoded stream end: triggered=%v frozen=%v ready=%v words=%d trigger_index=%d", m.Triggered, m.Frozen, m.Ready, m.Length, m.TriggerIndex)
+		meta = m
+		if m.Frozen && m.Ready && m.Length > 0 {
+			d.mu.Lock()
+			d.adopt = &adoptedRecord{m: m, cfg: d.decodedCfg}
+			d.mu.Unlock()
+			adopted = true
+		}
+		return nil, nil
+	})
+	if err != nil {
+		return meta, false, err
 	}
 	return meta, adopted, nil
 }

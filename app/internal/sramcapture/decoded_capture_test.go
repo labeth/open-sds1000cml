@@ -220,3 +220,37 @@ func TestDecodedSessionRetainsAndRejectsReplacement(t *testing.T) {
 		t.Fatal("accepted replacement")
 	}
 }
+
+// A stream's epoch counts from its image's load: the last ones below the
+// limit start, and one at it, past it or back at 0 is refused as impossible
+// rather than named in an identity (seen on a unit: 0xfffff6ee).
+// TRLC-LINKS: REQ-SDS-013
+func TestDecodedCaptureRefusesAnImpossibleEpoch(t *testing.T) {
+	for _, tc := range []struct {
+		epoch uint32
+		ok    bool
+	}{
+		{1, true},
+		{EpochLimit - 1, true},
+		{EpochLimit, false},
+		{EpochLimit + 1, false},
+		{0xBFFFFFFF, false},
+		{0xC0000000, false},
+		{0xfffff6ee, false},
+		{0xffffffff, false},
+		{0, false},
+	} {
+		f := frozenBus()
+		f.revision = 10
+		c := client(t, f)
+		c.bus = &decodedCaptureBus{fakeBus: f, epoch: tc.epoch - 1} // the start's enable counts one
+		cfg := Config{Normal: true, PostWords: 16, SPI: SPITriggerConfig{Enabled: true, GapTicks: 938, MSB: true}}
+		s, err := c.StartDecodedCapture(context.Background(), cfg)
+		if tc.ok && (err != nil || s.Identity.Epoch != tc.epoch) {
+			t.Errorf("epoch %#x: %+v %v", tc.epoch, s, err)
+		}
+		if !tc.ok && !errors.Is(err, ErrEpoch) {
+			t.Errorf("epoch %#x started: %+v %v", tc.epoch, s, err)
+		}
+	}
+}
