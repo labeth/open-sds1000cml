@@ -35,6 +35,7 @@ type liveRig struct {
 	m    *instrument.Model
 	pc   *panel.Controller
 	last *atomic.Pointer[sample.Frame]
+	sim  *simboard.Board
 }
 
 // TRLC-LINKS: REQ-SDS-293
@@ -65,6 +66,7 @@ func newLiveRigOf(t *testing.T, bank *siggen.Bank) liveRig {
 	c := deviceComposition(t)
 	m := instrument.New(board.PowerOn(2), nil)
 	m.SetTimebases(scopeapi.SupportedTdivs())
+	m.OnTrigType(instrument.CarryTrigger) // as scopeapp builds the model
 	c.attach(m)
 	mask := engine.NewFrameMask() // scopeapp.Options.SoftwareMask
 	env := &scopeapp.Env{Mask: mask, Board: sim, Model: m, HALScope: panel.NewHALScope(m, sim, "").WithMask(mask)}
@@ -76,13 +78,18 @@ func newLiveRigOf(t *testing.T, bank *siggen.Bank) liveRig {
 	pc.SetFrameSource(func(fn func(*sample.Frame)) { fn(last.Load()) })
 	loop, _ := engine.NewHALLoop(engine.HALConfig{
 		Board: sim, Instrument: m, IdleWait: time.Millisecond, WaitSlice: time.Millisecond, Mask: mask,
-		Publish: func(f *sample.Frame) { last.Store(f) },
+		Publish: func(f *sample.Frame) {
+			if _, err := c.afe.Flush(); err != nil { // this scope's own board flushes its front end between captures
+				t.Error(err)
+			}
+			last.Store(f)
+		},
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { loop.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	return liveRig{c, m, pc, last}
+	return liveRig{c, m, pc, last, sim}
 }
 
 // TRLC-LINKS: REQ-SDS-293
