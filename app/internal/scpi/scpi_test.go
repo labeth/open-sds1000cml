@@ -956,3 +956,24 @@ func (unusedControls) SetEresLen(int) {}
 
 // TRLC-LINKS: REQ-SDS-024
 func (unusedControls) SetETS(bool) {}
+
+// A channel that is off is not sampled: it has no waveform, no descriptor and
+// no measurement to give, and the one that is on keeps its own.
+// TRLC-LINKS: REQ-SDS-024
+func TestAnOffChannelHasNoWaveform(t *testing.T) {
+	h, sc := newH(t)
+	for ch := range sc.frame.Traces {
+		sc.frame.Traces[ch].Unread = ch == 1
+	}
+	for _, q := range []string{"C2:WF? DAT2", "C2:WF? DESC", "C2:WF? ALL"} {
+		if got := do(t, h, q); got != "Settings conflict\n" {
+			t.Errorf("%s: %q", q, got)
+		}
+	}
+	if got := do(t, h, "C2:PAVA? PKPK"); !strings.Contains(got, "****") {
+		t.Errorf("a measurement of a channel that is off: %q", got)
+	}
+	if got := do(t, h, "C1:WF? DAT2"); !strings.HasPrefix(got, "C1:WF ALL,#9") {
+		t.Errorf("C1, which is on: %.20q", got)
+	}
+}

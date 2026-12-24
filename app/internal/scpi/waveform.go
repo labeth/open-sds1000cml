@@ -20,12 +20,15 @@ func (h *Handler) waveform(c *core.Call, ch int, sel string) error {
 		return c.Error(core.ErrHeader)
 	}
 	var payload []byte
-	var ok bool
+	var ok, off bool
 	h.sc.WithFrame(func(f *sample.Frame) {
 		if f == nil || f.Len() == 0 {
 			return
 		}
 		ok = true
+		if off = acq.TraceOf(f, ch) == nil; off {
+			return
+		}
 		switch sel {
 		case "DESC":
 			payload = h.wavedesc(ch, f)
@@ -33,6 +36,12 @@ func (h *Handler) waveform(c *core.Call, ch int, sel string) error {
 			payload = h.dat2(ch, f)
 		}
 	})
+	if off {
+		// A channel that is off is not sampled: it has no waveform. The factory
+		// firmware sampled both always; the dialect's documents say nothing of
+		// it, and a line of zeros would be taken for a signal.
+		return c.Error(core.ErrSettingsConflict)
+	}
 	if !ok || payload == nil {
 		// FP beyond the record: the factory firmware CRASHES here — we
 		// reject instead (spec 11 §3.5 trap).

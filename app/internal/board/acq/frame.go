@@ -26,11 +26,12 @@ func HalfScale(f *sample.Frame) bool {
 
 // TraceOf is channel ch's trace in frame f, nil when the frame does not
 // carry it: a frame holds the channels on, in order, so with one of them
-// off a trace's index is not its channel.
+// off a trace's index is not its channel, and a flat line may hold the place
+// of one that was not read.
 // TRLC-LINKS: REQ-SDS-015
 func TraceOf(f *sample.Frame, ch int) *sample.Trace {
 	for i := range f.Traces {
-		if f.Traces[i].Ch == ch {
+		if f.Traces[i].Ch == ch && !f.Traces[i].Unread {
 			return &f.Traces[i]
 		}
 	}
