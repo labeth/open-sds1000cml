@@ -51,7 +51,8 @@ func modelHandler(tb testing.TB) *Handler {
 	fe.OnOffset(codes.SetOffsetDAC)
 	lv := board.New(codes, fe)
 	lv.Project(m)
-	m.OnTrigType(board.ShareTrigger) // one comparator for every type, as the device composes it
+	m.OnTrigType(inst.CarryTrigger)
+	m.OnTrigType(lv.ShareTrigger) // one comparator for every type, as the device composes it
 	m.OnTrigSlope(board.KeepSlope)
 	prof, err := scope.Profile(scope.Identity())
 	if err != nil {

@@ -69,10 +69,36 @@ func (l *Levels) Project(m *instrument.Model) {
 // Reproject puts the comparator's level into the instrument model again:
 // the code stays where it is when the source, its V/div or its probe
 // changes, and its volts move with them. A comparator never set (the boot
-// level) leaves the model's level unset.
+// level) leaves the model's level unset, and a trigger measured at shares of
+// the swing keeps them.
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) Reproject() {
+	if inVolts, _ := l.running(); inVolts {
+		l.put()
+	}
+}
+
+// running reports whether the model's trigger runs at its level in volts,
+// and whether it is a pulse trigger at its share of the swing instead.
+// TRLC-LINKS: REQ-SDS-098
+func (l *Levels) running() (inVolts, share bool) {
 	if l.m == nil {
+		return true, false
+	}
+	l.m.View(func(s *instrument.State) { inVolts, share = s.Trigger.LevelInVolts(), s.Trigger.LevelIsShare() })
+	return inVolts, share
+}
+
+// put puts the comparator's level, just set, into the instrument model: a
+// pulse trigger at its share of the swing runs at the level from now on. A
+// slope or video trigger measures at shares of its own: the level waits for
+// the next type (ShareTrigger).
+// TRLC-LINKS: REQ-SDS-098
+func (l *Levels) put() {
+	if l.m == nil {
+		return
+	}
+	if inVolts, share := l.running(); !inVolts && !share {
 		return
 	}
 	st := l.eng.Snapshot()
@@ -113,7 +139,7 @@ func clampCode(code float64) uint16 {
 // TRLC-LINKS: REQ-SDS-098, REQ-SDS-212
 func (l *Levels) SetTrigLevel(v float64, src int) float64 {
 	c := l.eng.SetTrigLevelCode(clampCode(l.trigCodeOf(v, src)))
-	l.Reproject()
+	l.put()
 	return l.trigVoltsOf(c, src)
 }
 
@@ -160,14 +186,14 @@ func TrigStepsV(n int) float64 { return float64(n) / trigCPVFit }
 // within the DAC's range, and returns the level applied.
 // TRLC-LINKS: REQ-SDS-098, REQ-SDS-213
 func (l *Levels) StepTrigLevel(n, src int) float64 {
-	c := l.eng.Snapshot().TrigCode
+	c := l.codesIn(l.eng.Snapshot()).TrigCode
 	if c == 0 {
 		c = clampCode(trigZeroFit)
 	}
 	// The code falls as the level rises.
 	nc := min(max(int(c)-n, engine.TrigCodeMin), engine.TrigCodeMax)
 	got := l.eng.SetTrigLevelCode(uint16(nc))
-	l.Reproject()
+	l.put()
 	return l.trigVoltsOf(got, src)
 }
 
@@ -185,7 +211,7 @@ func (l *Levels) TrigLevelGrid(src int) hal.Grid {
 // TRLC-LINKS: REQ-SDS-098, REQ-SDS-162
 func (l *Levels) SetTrigLevelCode(c uint16) uint16 {
 	got := l.eng.SetTrigLevelCode(c)
-	l.Reproject()
+	l.put()
 	return got
 }
 
@@ -195,20 +221,19 @@ type TrigLevelSaved = instrument.TrigLevelSaved
 
 // SaveTrigLevel keeps the comparator's level.
 // TRLC-LINKS: REQ-SDS-098
-func (l *Levels) SaveTrigLevel() TrigLevelSaved { return SaveTrigLevelIn(l.eng.Snapshot()) }
-
-// SaveTrigLevelIn keeps the level in engine state st already read.
-// TRLC-LINKS: REQ-SDS-098
-func SaveTrigLevelIn(st engine.Stats) TrigLevelSaved {
-	return TrigLevelSaved{Word: uint64(st.TrigCode)}
-}
+func (l *Levels) SaveTrigLevel() TrigLevelSaved { return l.SaveTrigLevelIn(l.eng.Snapshot()) }
 
 // RestoreTrigLevel puts a kept level back; the boot comparator's is left.
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) RestoreTrigLevel(s TrigLevelSaved) {
-	if s.Set() {
+	switch {
+	case s.Word == instrument.TrigLevelShare:
+		if l.m != nil {
+			l.m.PlacePulse()
+		}
+	case s.Set():
 		l.eng.SetTrigLevelCode(uint16(s.Word)) //nolint:gosec // G115: the word is the DAC code SaveTrigLevelIn kept
-		l.Reproject()
+		l.put()
 	}
 }
 
@@ -217,7 +242,7 @@ func (l *Levels) RestoreTrigLevel(s TrigLevelSaved) {
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) ResetTrigLevel() {
 	l.eng.SetTrigLevelCode(uint16(l.trigCodeOf(0, 0)))
-	l.Reproject()
+	l.put()
 }
 
 // SetOffset stages channel ch's offset at v volts at the BNC (the front end
@@ -278,10 +303,14 @@ func (l *Levels) offsetOf(ch int, st engine.Stats) float64 {
 	return analog.OffsetVolts(ch, code)
 }
 
-// SaveTrigLevelIn is the package's SaveTrigLevelIn as the UI model's levels.
+// SaveTrigLevelIn keeps the level in engine state st already read: its code,
+// or that it is a share of the swing.
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) SaveTrigLevelIn(st engine.Stats) TrigLevelSaved {
-	return SaveTrigLevelIn(l.codesIn(st))
+	if _, share := l.running(); share {
+		return TrigLevelSaved{Word: instrument.TrigLevelShare}
+	}
+	return TrigLevelSaved{Word: uint64(l.codesIn(st).TrigCode)}
 }
 
 // TrigStepsV is the package's TrigStepsV as the UI model's levels.
@@ -327,13 +356,33 @@ func (l *Levels) TrigLevelBNCIn(st engine.Stats, src int) (v float64, ok bool) {
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) LevelCode(v float64, src int) uint16 { return clampCode(l.trigCodeOf(v, src)) }
 
+// StagedCode is the comparator's DAC code for the model's trigger, 0 while no
+// level was ever set.
+// TRLC-LINKS: REQ-SDS-098
+func (l *Levels) StagedCode() uint16 {
+	st := l.m.State()
+	switch {
+	case !st.Trigger.LevelInVolts():
+		return l.codesIn(l.eng.Snapshot()).TrigCode
+	case !st.LevelSet:
+		return 0
+	}
+	return l.LevelCode(st.Trigger.LevelV(), st.Trigger.Source().Index)
+}
+
 // codesIn is st, a snapshot of the controllers' controls, with the DAC
 // codes the levels keep: over the engine its snapshot carries them; over
-// the instrument model alone (ModelCodes) they are kept beside it.
+// the instrument model alone (ModelCodes) they are kept beside it. A pulse
+// trigger at its share of the swing has the code of where the board has it.
 // TRLC-LINKS: REQ-SDS-098, REQ-SDS-095
 func (l *Levels) codesIn(st engine.Stats) engine.Stats {
 	if c, ok := l.eng.(*ModelCodes); ok {
-		return c.overlay(st)
+		st = c.overlay(st)
+	}
+	if _, share := l.running(); share {
+		if v, ok := l.m.PlacedLevel(); ok {
+			st.TrigCode = clampCode(l.trigCodeOf(v, st.TrigSource))
+		}
 	}
 	return st
 }

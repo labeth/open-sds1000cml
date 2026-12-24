@@ -66,6 +66,7 @@ func modelRig(tb testing.TB) setupRig {
 	c := deviceComposition(tb)
 	m := instrument.New(board.PowerOn(2), nil)
 	m.SetTimebases(engine.SupportedTdivs())
+	m.OnTrigType(instrument.CarryTrigger) // as scopeapp builds the model
 	c.attach(m)
 	ctl := panel.NewHALScope(m, c.acq, "").Engine()
 	pc := panel.New(ctl, c.afe, c.levels, cmlpanel.Hardware{}, engine.SupportedTdivs(), uiStartTdiv, tb.Logf)

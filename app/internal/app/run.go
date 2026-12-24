@@ -279,14 +279,11 @@ func (c *composition) attach(m *instrument.Model) {
 	if c.afe != nil {
 		c.afe.attach(m, c.levels)
 	}
-	m.OnTrigType(board.ShareTrigger)
+	m.OnTrigType(c.levels.ShareTrigger)
 	m.OnTrigSlope(board.KeepSlope)
 	c.acq.SetLevelDAC(func() (uint16, bool) {
-		st := m.State()
-		if !st.LevelSet {
-			return 0, false // the boot comparator stays until a level is set
-		}
-		return c.levels.LevelCode(st.Trigger.LevelV(), st.Trigger.Source().Index), true
+		code := c.levels.StagedCode()
+		return code, code != 0 // the boot comparator stays until a level is set
 	})
 	c.acq.SetWantedTrigger(func() hal.TriggerSpec {
 		st, _ := m.Wanted()

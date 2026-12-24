@@ -49,6 +49,14 @@ func (c *ModelCodes) overlay(st engine.Stats) engine.Stats {
 	return st
 }
 
+// level is the comparator's code kept, 0 while it was never set.
+// TRLC-LINKS: REQ-SDS-098
+func (c *ModelCodes) level() uint16 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.trig
+}
+
 // SetTrigLevelCode keeps the comparator code given within the DAC's operating
 // window, as the engine does; 0 is no level and changes nothing.
 // TRLC-LINKS: REQ-SDS-098
