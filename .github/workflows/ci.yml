@@ -58,7 +58,9 @@ jobs:
       # suite (engine, front end, LCD, panel, measure, SCPI, web guardrails) runs.
       # The images' top-level simulations (*TopRTL) run in the rtl-sim lane.
       - name: test
-        run: go test -skip 'TopRTL' ./...
+        # -timeout is per package: board/acq takes 5 min of processor time, too
+        # close to the default of 10 min on a slow runner
+        run: go test -timeout 30m -skip 'TopRTL' ./...
 
       # The core's own suite, checked against this repository's FPGA sources
       # and web UI (DSO_SCOPE_DIR).
