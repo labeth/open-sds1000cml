@@ -188,7 +188,7 @@ func newBoard(ctx context.Context) (*composition, bool) {
 	}
 	acqBoard := acq.New(acq.Config{Memory: mem, Panel: b})
 	c := &composition{bus: b, acq: acqBoard, keyFD: keyFD}
-	c.wireBoard(imageSwitcher{fd: gpmcFD}, interleaveCal)
+	c.wireBoard(imageSwitcher{fd: gpmcFD, beat: acqBoard.Beat}, interleaveCal)
 
 	// Per-unit calibration (spec 10): file → backup → compiled defaults.
 	calTab := cal.Load(logf)

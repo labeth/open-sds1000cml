@@ -4,6 +4,7 @@ package app
 
 import (
 	"errors"
+	"time"
 
 	"github.com/labeth/open-dso-core/render"
 	"github.com/labeth/open-sds1000-board/lcd"
@@ -59,11 +60,30 @@ func loadGeneralImage(fd int) error {
 // protocol triggering without LCD takeover; the engine owner calls it between
 // acquisitions only.
 // TRLC-LINKS: REQ-SDS-005, REQ-SDS-141
-type imageSwitcher struct{ fd int }
+type imageSwitcher struct {
+	fd   int
+	beat func() // the owner's heartbeat; nil: none
+}
+
+// options are a reload's: the owner's heartbeat beats with every piece of the
+// image shifted and every wait for the FPGA. The shift takes under a second
+// alone and was 4.2 s beside a bus search, more than the supervisor waits.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-141
+func (s imageSwitcher) options() fpgaload.Options {
+	beat := s.beat
+	if beat == nil {
+		beat = func() {}
+	}
+	return fpgaload.Options{
+		BitOrder: fpgaload.BitOrderReverse, Force: true, Attempts: 1, Logf: logf,
+		Progress: func(int, int) { beat() },
+		Sleep:    func(d time.Duration) { time.Sleep(d); beat() },
+	}
+}
 
 // TRLC-LINKS: REQ-SDS-005, REQ-SDS-141
 func (s imageSwitcher) load(rbf []byte) error {
-	return fpgaload.ConfigureVolatile(s.fd, rbf, fpgaload.Options{BitOrder: fpgaload.BitOrderReverse, Force: true, Attempts: 1, Logf: logf})
+	return fpgaload.ConfigureVolatile(s.fd, rbf, s.options())
 }
 
 // TRLC-LINKS: REQ-SDS-141

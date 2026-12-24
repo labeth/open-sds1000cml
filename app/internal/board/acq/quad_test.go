@@ -438,3 +438,20 @@ func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
 		}
 	}
 }
+
+// A whole record of the one-channel mode is conditioned with the owner's
+// heartbeat beating all through it: 2 M samples take seconds on a busy unit,
+// longer than its supervisor waits.
+// TRLC-LINKS: REQ-SDS-025, REQ-SDS-293
+func TestAWholeQuadRecordBeats(t *testing.T) {
+	const n = 1 << 21
+	b, _ := quadBoard(0)
+	b.armedPlan = hal.Plan{Request: hal.Request{Channels: []int{0}}, AcqDecim: 1, SampleS: 1e-9}
+	b.cond.scale = [2]float64{.1, .1}
+	beats := 0
+	b.SetBeat(func() { beats++ })
+	b.conditionQuad(sample.Main, 0, quadFrame(n))
+	if want := 2 * n / beatSamples; beats < want {
+		t.Errorf("%d beats in a record of %d samples, want %d: one in every %d of its two passes", beats, n, want, beatSamples)
+	}
+}

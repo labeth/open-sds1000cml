@@ -339,8 +339,10 @@ func (q *quadEstimator) observe(ch int, scale float64, x []uint16) {
 // path's over the CH1 path's) about quadMidCode, then its timing
 // (quadSkewNs) from its neighbours' slope; its offset (delta, the CH2
 // path's less the CH1 path's, codes) is taken off when known.
+// beat hears every beatSamples samples of a pass: a whole record of 2 M samples
+// takes over a second, and more on a busy core.
 // TRLC-LINKS: REQ-SDS-293
-func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool) {
+func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool, beat func()) {
 	// the other path's samples: odd on C1 (the CH2 converters), even on C2
 	other := 1 - ch&1
 	gain := 1 / ratio
@@ -356,6 +358,9 @@ func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool) {
 	g := int(math.Round(gain * (1 << 16)))
 	base := quadMidCode<<8 + int(math.Round(shift*256))
 	for k, v := range x {
+		if k%beatSamples == beatSamples-1 {
+			beat()
+		}
 		w := int(v)
 		if k&1 == other {
 			w = base + (int(v)-quadMidCode<<8)*g>>16
@@ -380,6 +385,9 @@ func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool) {
 		if k == 0 || k+1 >= n {
 			continue
 		}
+		if k%beatSamples <= 1 {
+			beat()
+		}
 		var d int
 		if k >= len(taps) && k+len(taps) < n {
 			for m, t := range taps {
@@ -391,6 +399,10 @@ func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool) {
 		out[k] = clampQ88(int(out[k]) + d>>16)
 	}
 }
+
+// beatSamples is the samples of a record's processing between two beats of
+// the owner's heartbeat.
+const beatSamples = 1 << 16
 
 // clampQ88 is Q8.8 value w within the converter's range.
 // TRLC-LINKS: REQ-SDS-293
@@ -477,7 +489,8 @@ func (b *Board) conditionQuad(role sample.Role, bucket uint32, f *sample.Frame) 
 	if role == sample.Main {
 		c.quad.observe(ch, c.scale[ch], c.quadQ)
 	}
-	quadMerge(ch, c.quadQ, shown, c.quad.gain(), c.quad.delta, c.quad.ready)
+	b.beat()
+	quadMerge(ch, c.quadQ, shown, c.quad.gain(), c.quad.delta, c.quad.ready, b.beat)
 	// the codes the screen, measurements and readout take are the merged
 	// words rounded, as a two-channel record's calibration leaves them
 	dsp.RoundQ8(f.Codes8(ch)[:n], shown)

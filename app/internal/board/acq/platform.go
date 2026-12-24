@@ -192,6 +192,11 @@ func (b *Board) ARINCAux() uint32 { return b.arincAux.Load() }
 // TRLC-LINKS: REQ-SDS-025
 func (b *Board) SetBeat(beat func()) { b.beatFn = beat }
 
+// Beat beats the owner's heartbeat from the board's parts outside this
+// package (the image loader). OWNER.
+// TRLC-LINKS: REQ-SDS-001
+func (b *Board) Beat() { b.beat() }
+
 // beat beats the owner's heartbeat after a step of LONG work. OWNER.
 // TRLC-LINKS: REQ-SDS-025
 func (b *Board) beat() {

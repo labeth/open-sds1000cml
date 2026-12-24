@@ -147,6 +147,7 @@ func (b *Board) conditionMain(m sramcapture.Metadata, bucket uint32, f *sample.F
 	} else if full && bucket == 0 {
 		c.scratch = core.QBuffer(c.scratch, n)
 		dsp.ConditionQ8(f.Precision(0), c.scratch)
+		b.beat() // a channel of a whole record is a step of its own
 		dsp.ConditionQ8(f.Precision(1), c.scratch)
 		f.Cond.Guard = dsp.PrecisionGuard
 		if c.respDecim != m.Decimation {
@@ -169,6 +170,7 @@ func (b *Board) conditionMain(m sramcapture.Metadata, bucket uint32, f *sample.F
 		OrderEnvelope(f.Codes8(1)[:n], f.Precision(1))
 		f.Flags.Set(sample.Ordered, true)
 	case m.FractionBits == 0 && c.cal != nil:
+		b.beat()
 		b.calibrateRecord(f, q1, q2)
 	}
 }

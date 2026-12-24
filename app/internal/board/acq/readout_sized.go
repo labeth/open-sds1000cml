@@ -336,6 +336,7 @@ func (b *Board) readSized(ctx context.Context, req hal.ReadRequest, dst []*sampl
 			continue
 		}
 		b.condition(b.rec, rr.Windows[i], b.scratch.windows[i], f)
+		b.beat() // a window conditioned is progress
 	}
 	b.finishSized(sz, dst)
 	b.placeTrigger(rr.Windows, dst)
