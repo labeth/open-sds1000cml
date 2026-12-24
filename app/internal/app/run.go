@@ -13,8 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
-	"runtime/debug"
 	"strconv"
 	"sync/atomic"
 	"syscall"
@@ -73,8 +71,13 @@ func findInheritedFD(path string) int {
 }
 
 // TRLC-LINKS: REQ-SDS-002, REQ-SDS-003, REQ-SDS-004, REQ-SDS-167
-// appMemoryLimit is the Go runtime's soft memory limit on the device.
-const appMemoryLimit = 48 << 20
+// appMemoryLimit is the Go runtime's soft memory limit on the device. The
+// unit has 125 MB: about 12 MB are the kernel's and the agent's, 20 MB the
+// page cache that holds the programs, and 20 MB stay free for the kernel's own
+// bursts, which leaves some 70 MB, of which up to 15 MB are this program's
+// pages outside the heap's limit. A stopped record of 2 M samples needs some
+// 35 MB live: a limit at that would keep the collector running without end.
+const appMemoryLimit = 56 << 20
 
 // startAt is the app's start, for the start-up stages in the log.
 var startAt = time.Now()
@@ -291,24 +294,7 @@ func (c *composition) attach(m *instrument.Model) {
 	})
 	if c.acq.HasMemory() {
 		c.acq.SetReadProgress(m.SetBusyProgress)
-		setMemoryBackstop()
 	}
-}
-
-// memBackstopMin is the least soft memory limit on the device: above a
-// stopped deep record's working set, below the RSS the unit has room for
-// (71 MB of its 125 MB left 25 MB free).
-const memBackstopMin = 60 << 20
-
-// setMemoryBackstop sets the soft memory limit above the measured working
-// set: only a genuine leak climbs to it, where the collector beats an
-// OOM-kill into a slot rollback. A stopped deep record holds about 35 MB
-// live: a limit at or under that keeps the collector running without end.
-// TRLC-LINKS: REQ-SDS-001, REQ-SDS-006
-func setMemoryBackstop() {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	debug.SetMemoryLimit(max(int64(ms.Sys)+32<<20, memBackstopMin)) //nolint:gosec // G115: the process memory, far below 2^63
 }
 
 // options are the SDS1000CML+'s parts of the core's application over its
@@ -323,11 +309,8 @@ func (c *composition) options() scopeapp.Options {
 	}
 	return scopeapp.Options{
 		Logf: logf, Mark: startMark,
-		// The unit has 125 MB and the default collector lets the heap reach
-		// twice the live set: after 1 M-sample stopped records and
-		// full-depth WF?/frame transfers the app reaches 71 MB RSS with 25 MB
-		// left free. A soft limit makes the collector work harder near it
-		// instead of growing.
+		// The default collector lets the heap reach twice the live set; near
+		// a soft limit it works harder instead.
 		MemoryLimit: appMemoryLimit,
 		Defaults:    board.PowerOn,
 		OnModel:     c.attach,

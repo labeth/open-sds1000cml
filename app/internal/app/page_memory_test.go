@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/hal/simboard"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/scopeapp"
@@ -29,6 +30,13 @@ import (
 // TRLC-LINKS: REQ-SDS-164, REQ-SDS-167
 func pageRig(t *testing.T) (*scopeapp.Env, string) {
 	t.Helper()
+	return pageRigOn(t, nil)
+}
+
+// pageRigOn is pageRig over the board on makes of the simulated one.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-167
+func pageRigOn(t *testing.T, on func(*simboard.Board) hal.Board) (*scopeapp.Env, string) {
+	t.Helper()
 	prof, err := scope.Profile(scope.Identity())
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +50,10 @@ func pageRig(t *testing.T) (*scopeapp.Env, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var b hal.Board = sim
+	if on != nil {
+		b = on(sim)
+	}
 	o := deviceComposition(t).options()
 	handler, envs := make(chan http.Handler, 1), make(chan *scopeapp.Env, 1)
 	o.Logf, o.Mark = t.Logf, func(string) {}
@@ -51,7 +63,7 @@ func pageRig(t *testing.T) (*scopeapp.Env, string) {
 	o.Started = func(e *scopeapp.Env) { envs <- e }
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- scopeapp.Run(ctx, sim, o) }()
+	go func() { done <- scopeapp.Run(ctx, b, o) }()
 	var env *scopeapp.Env
 	select {
 	case env = <-envs:
