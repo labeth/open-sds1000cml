@@ -45,7 +45,7 @@ func createSharedRing() (*os.File, error) {
 			continue
 		}
 		_ = os.Remove(f.Name())
-		if err = f.Truncate(workerStreamBytes); err != nil {
+		if err = f.Truncate(workerSharedBytes); err != nil {
 			_ = f.Close()
 			last = err
 			continue
@@ -55,17 +55,17 @@ func createSharedRing() (*os.File, error) {
 	return nil, last
 }
 
-// mapSharedRing maps the ring read-only in the app.
+// mapSharedRing maps the ring and the reply area behind it read-only in the app.
 // TRLC-LINKS: REQ-SDS-035
 func mapSharedRing(f *os.File) ([]byte, error) {
-	return syscall.Mmap(int(f.Fd()), 0, workerStreamBytes, syscall.PROT_READ, syscall.MAP_SHARED)
+	return syscall.Mmap(int(f.Fd()), 0, workerSharedBytes, syscall.PROT_READ, syscall.MAP_SHARED)
 }
 
 // workerHasSharedRing reports whether the app handed the worker a ring.
 // TRLC-LINKS: REQ-SDS-035
 func workerHasSharedRing() bool {
 	var st syscall.Stat_t
-	return syscall.Fstat(sharedRingFD, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFREG && st.Size == workerStreamBytes
+	return syscall.Fstat(sharedRingFD, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFREG && st.Size == workerSharedBytes
 }
 
 // Reserve hands DrainStream the ring's free room for n bytes, in two pieces

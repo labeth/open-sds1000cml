@@ -89,6 +89,27 @@ func (f *workerFake) PopBytesChecked(sel uint16, dst []byte) error {
 	return nil
 }
 
+// sharedReply is the reply area as the worker maps it and as the app does: two
+// maps of one file, as two processes have them.
+// TRLC-LINKS: REQ-SDS-013
+func sharedReply(tb testing.TB) (worker, app []byte) {
+	tb.Helper()
+	f, err := createSharedRing()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	shared, err := mapSharedRing(f)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if worker, err = mapReply(int(f.Fd())); err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(func() { _, _ = syscall.Munmap(shared), syscall.Munmap(worker) })
+	return worker, shared[workerStreamBytes:]
+}
+
 // TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
 func workerFixture(tb testing.TB) (*Dev, *workerFake) {
 	tb.Helper()
@@ -108,9 +129,11 @@ func workerFixture(tb testing.TB) (*Dev, *workerFake) {
 	if err != nil {
 		tb.Fatal(err)
 	}
+	var area []byte
+	w.reply, area = sharedReply(tb)
 	done := make(chan error, 1)
 	go func() { done <- w.serve(fds[1]); _ = syscall.Close(fds[1]) }()
-	d := &Dev{fd: -1, remote: &workerClient{conn: conn, fast: true}}
+	d := &Dev{fd: -1, remote: &workerClient{conn: conn, fast: true, reply: area}}
 	tb.Cleanup(func() {
 		_ = d.RawWrite(57, 0)
 		_ = conn.Close()
@@ -402,5 +425,91 @@ func TestWorkerReplyAfterTheDeadlineIsTaken(t *testing.T) {
 	}
 	if err := <-d.WorkerLost(); err == nil {
 		t.Fatal("lost without a reason")
+	}
+}
+
+// packetConn notes the largest packet that comes from the worker.
+type packetConn struct {
+	net.Conn
+	most int
+}
+
+// TRLC-LINKS: REQ-SDS-013
+func (c *packetConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.most = max(c.most, n)
+	return n, err
+}
+
+// No reply makes the kernel look for a large piece of memory in a row: the
+// largest goes through the shared memory, whole and right, and the next small one
+// through the socket again.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func TestWorkerLargeRepliesTakeNoLargePacket(t *testing.T) {
+	d, _ := workerFixture(t)
+	conn := &packetConn{Conn: d.remote.conn}
+	d.remote.conn = conn
+	got := make([]byte, 65024)
+	if err := d.PopBytesChecked(25, got); err != nil {
+		t.Fatal(err)
+	}
+	for i, v := range got {
+		if v != byte(i+17) {
+			t.Fatalf("byte %d is %d", i, v)
+		}
+	}
+	if conn.most > 4096 {
+		t.Errorf("a packet of %d bytes", conn.most)
+	}
+	if v, err := d.Read(1, 61); err != nil || v != 7 {
+		t.Errorf("then a register: %d, %v", v, err)
+	}
+}
+
+// A read that took long is logged with where its time went; a short one is not.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-033
+func TestWorkerTellsOfASlowRead(t *testing.T) {
+	var said []string
+	logf := func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) }
+	var s slowRead
+	s.begin(workerRecall)
+	s.handled()
+	s.end(logf)
+	s.begin(workerRead)
+	s.end(logf)
+	if len(said) != 0 {
+		t.Fatalf("logged %q", said)
+	}
+	s.begin(workerRecall)
+	s.asked = s.asked.Add(-3 * time.Second)
+	s.handled()
+	s.refused = 12
+	s.end(logf)
+	if len(said) != 1 || !strings.Contains(said[0], "refused 12 times") {
+		t.Fatalf("logged %q", said)
+	}
+}
+
+// The reply area lies behind the stream ring in the file both processes map.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-035
+func TestTheReplyAreaIsBehindTheRing(t *testing.T) {
+	f, err := createSharedRing()
+	if err != nil {
+		t.Skip("no RAM file system here:", err)
+	}
+	defer func() { _ = f.Close() }()
+	app, err := mapSharedRing(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Munmap(app) }()
+	area, err := mapReply(int(f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Munmap(area) }()
+	area[0], area[workerPayload-1] = 3, 4
+	if len(app) != workerSharedBytes || app[workerStreamBytes-1] != 0 || app[workerStreamBytes] != 3 || app[len(app)-1] != 4 {
+		t.Error("the app does not see the worker's reply where it looks")
 	}
 }
