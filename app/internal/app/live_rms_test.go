@@ -193,3 +193,70 @@ func near(a, b readings, n int, tol float64) bool {
 	}
 	return true
 }
+
+// A running triangle has its whole swing for amplitude, half its period high and
+// no overshoot, on the page, over SCPI and on the LCD: its samples as its
+// envelope. (It read half its amplitude and a duty of 73 %.)
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-164
+func TestARunningTriangleMeasuresAlikeEverywhere(t *testing.T) {
+	var now atomic.Pointer[float64]
+	first := 500e-9
+	now.Store(&first)
+	r := newRecordRigOn(t, &sram{every: true, signal: func(_ uint32, ns float64) float64 {
+		x := ns / (3.7e9 * *now.Load())
+		return 60 - 240*math.Abs(x-math.Floor(x)-.5) // -60 to 60 codes
+	}})
+	if a := r.UI.RemoteWorkspace("measure"); !a.OK {
+		t.Fatal(a.Error)
+	}
+	v := r.UI.SettingsView()
+	v.UI.MeasAll = true
+	r.UI.ApplySettingsView(v)
+	for _, tdiv := range []float64{500e-9, 100e-6} {
+		now.Store(&tdiv)
+		n := r.seq()
+		r.set(func(st *instrument.State) { st.Running, st.TimeDivS = true, tdiv })
+		r.after(n+2, "live picture", func(f *sample.Frame) bool { return f.Snapshot.TdivS == tdiv })
+		_, _, _, vpc := r.surfaces()
+		f, err := wire.DecodeFrame(ask(t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=2048&full=1", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := f.Traces[0].Meas
+		page := map[string]float64{"AMPL": m.Vampl, "DUTY": m.Duty, "RISE": m.RiseS}
+		for name, want := range map[string]float64{"AMPL": 120 * vpc, "DUTY": 50, "RISE": .4 * 3.7 * tdiv} {
+			reply := strings.TrimSpace(string(r.c.scpi.HandleLine([]byte("C1:PAVA? " + name + "\n"))))
+			got, err := strconv.ParseFloat(strings.TrimRight(reply[strings.LastIndex(reply, ",")+1:], "Vs%"), 64)
+			if err != nil || math.Abs(got-want) > .03*want || math.Abs(page[name]-want) > .03*want {
+				t.Errorf("%g s/div: %s is %q, on the page %.4g, want %.4g", tdiv, name, reply, page[name], want)
+			}
+		}
+		if reply := string(r.c.scpi.HandleLine([]byte("C1:PAVA? OVSP\n"))); !strings.Contains(reply, "****") || !m.ShootUnknown {
+			t.Errorf("%g s/div: overshoot %q, on the page unknown: %v", tdiv, reply, m.ShootUnknown)
+		}
+		_, ui := r.UI.Snapshot()
+		seen := 0
+		for _, row := range ui.Meas.AllRows {
+			switch row[0] {
+			case "Vampl":
+				seen++
+				if got := volts(t, row[1]); math.Abs(got-120*vpc) > .03*120*vpc {
+					t.Errorf("%g s/div: amplitude %q on the LCD", tdiv, row[1])
+				}
+			case "Duty":
+				seen++
+				if got, err := strconv.ParseFloat(strings.TrimRight(row[1], " %"), 64); err != nil || math.Abs(got-50) > 1.5 {
+					t.Errorf("%g s/div: duty %q on the LCD", tdiv, row[1])
+				}
+			case "Overshoot":
+				seen++
+				if row[1] != "—" {
+					t.Errorf("%g s/div: overshoot %q on the LCD", tdiv, row[1])
+				}
+			}
+		}
+		if seen != 3 {
+			t.Errorf("%d of the three rows on the LCD: %v", seen, ui.Meas.AllRows)
+		}
+	}
+}
