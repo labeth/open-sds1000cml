@@ -170,12 +170,11 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   loses nothing; a loss is reported, never silent.
 * **Responsive controls:** front-panel keys and lamps answer within tens of milliseconds, even
   during a long readout; a LOADING indicator (LCD and web) shows while a record is being read.
-* **The LCD and the acquisition share one core, by who is looking.** The panel refreshes at
-  52 Hz, so the LCD draws at most 52 pictures a second. With no web page open on the scope the LCD
-  is the only view and comes first: as many pictures as the core allows, a new spectrum in each,
-  the acquisition slowed (never under 20 frames a second) only while the LCD falls behind it. With
-  a web page showing the scope the acquisition comes first, for the page: the LCD gives way, but
-  never below 20 pictures a second.
+* **The LCD, the acquisition and the web page share one core, the LCD first.** The panel refreshes at
+  52 Hz, so the LCD draws at most 52 pictures a second: as many as the core allows, a new spectrum
+  in each, the acquisition slowed (never under 20 frames a second) only while the LCD falls behind
+  it. A web page gets at most 25 frames a second, and on a busy core one for every two LCD
+  pictures (never under 10 a second), so an open page leaves the LCD its pictures.
 
 ## Triggering
 
