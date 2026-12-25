@@ -235,8 +235,6 @@ func (a *acquirerFacet) Arm() error {
 	b.followACLevel()
 	settle, commit := b.stopped, b.stopped || b.stageGen != b.armedGen
 	b.quadFrontEnd(b.planned.quad, int(b.planned.quadCh))
-	b.scaleBuf = [2]sample.Scale{b.levelScale(0), b.levelScale(1)}
-	b.armedScale = b.scaleBuf[:]
 	if b.frontEnd != nil {
 		applied, err := b.writeFrontEnd()
 		if err != nil {
@@ -248,6 +246,7 @@ func (a *acquirerFacet) Arm() error {
 	// capture: written after it, they moved the trace within the record.
 	b.flushPanel()
 	b.settleFrontEnd()
+	b.takeRecordAt(b.armFrontEnd())
 	cfg := b.staged()
 	var err error
 	if b.planned.peaks {
@@ -413,13 +412,13 @@ func (b *Board) FrontEndPending() bool { return b.frontEnd != nil && b.frontEnd.
 // TRLC-LINKS: REQ-SDS-008
 func (b *Board) SetRecord(m sramcapture.Metadata) { b.rec = m; b.state = hal.Ready }
 
-// AdoptRecord makes m, captured with configuration cfg by a decoded stream
-// outside the owner's plans, the record Readout reads, read as the
+// AdoptRecord makes m, captured with configuration cfg and at the front end at
+// by a decoded stream outside the owner's plans, the record Readout reads, read as the
 // engine's stopped loop read an adopted record: a full-rate record at 2 ns,
 // a decimated one (a software stream's capture) at its own rate and
 // decimation, its screen at the timebase now, triggered on an edge. OWNER.
 // TRLC-LINKS: REQ-SDS-008, REQ-SDS-013
-func (b *Board) AdoptRecord(m sramcapture.Metadata, cfg sramcapture.Config) {
+func (b *Board) AdoptRecord(m sramcapture.Metadata, cfg sramcapture.Config, at RecordFrontEnd) {
 	p := SRAMPlan{Samples: int(m.Length) * 2, SampleS: 2e-9}
 	if m.SampleRateHz > 0 && m.SamplesPerWord > 0 {
 		p = SRAMPlan{Log: cfg.DecimationLog2, Samples: int(m.Length) * int(m.SamplesPerWord), SampleS: 1 / m.SampleRateHz}
@@ -432,6 +431,7 @@ func (b *Board) AdoptRecord(m sramcapture.Metadata, cfg sramcapture.Config) {
 		plan.Content = sample.ContentSetOf(sample.RawDecimated, sample.PeakPairs)
 	}
 	b.rec, b.state = m, hal.Ready
+	b.takeRecordAt(at)
 	b.armedPlan, b.armedFree, b.armedNode, b.armedNorm = plan, false, hal.NodeEdge, true
 	b.armedPlace, b.cond.armedPick = triggerPlace{}, cfg.Pick
 	b.recStatus = hal.Status{Triggered: m.Triggered, Done: true, Coherent: true, Record: recordID(m)}

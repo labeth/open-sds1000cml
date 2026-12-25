@@ -77,12 +77,12 @@ func TestAdoptedRecordIsReadAtItsOwnRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	full := sramcapture.Metadata{Length: 1 << 18, TriggerIndex: 1 << 17, SamplesPerWord: 2, Triggered: true, Frozen: true, Ready: true}
-	b.AdoptRecord(full, sramcapture.Config{})
+	b.AdoptRecord(full, sramcapture.Config{}, b.FrontEndNow())
 	if a := b.armedPlan; a.SampleS != 2e-9 || a.AcqDecim != 1 || a.Depth != 1<<19 || a.WinSamples != 1<<19 || b.armedNode != hal.NodeEdge || !b.recStatus.Triggered {
 		t.Fatalf("a full-rate record: %+v node %v status %+v", a, b.armedNode, b.recStatus)
 	}
 	dec := sramcapture.Metadata{Length: 1 << 16, TriggerIndex: 1 << 15, SamplesPerWord: 1, SampleRateHz: 500e6 / 256, Frozen: true, Ready: true}
-	b.AdoptRecord(dec, sramcapture.Config{DecimationLog2: 8})
+	b.AdoptRecord(dec, sramcapture.Config{DecimationLog2: 8}, b.FrontEndNow())
 	want := RetainedSRAMPlan(SRAMPlan{Log: 8, Samples: 1 << 16, SampleS: 256 / 500e6}, 1e-3)
 	if a := b.armedPlan; a.SampleS != want.SampleS || a.AcqDecim != 256 || a.Depth != want.Samples || a.WinSamples != want.Screen || b.Acquirer().State() != hal.Ready {
 		t.Fatalf("a decimated record: %+v, want %+v", a, want)
@@ -162,5 +162,24 @@ func TestLongWorkBeats(t *testing.T) {
 	beats = 0
 	if _, err := b.StackSession(context.Background(), sramcapture.Config{}, superres.StackRequest{Records: 2}); err == nil || beats < 4 {
 		t.Fatalf("%d beats in a stacking session (%v)", beats, err)
+	}
+}
+
+// An adopted record's codes are in the volts it was taken at, whatever the
+// front end's V/div is by now.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-013
+func TestAdoptedRecordIsReadInItsOwnVolts(t *testing.T) {
+	b, _, _ := newTestBoard()
+	cpl, vdiv, off := hal.DC, 1., .5
+	b.SetFrontEnd(couplingFrontEnd{cpl: &cpl, vdiv: &vdiv, off: &off})
+	if err := b.Acquirer().Arm(); err != nil {
+		t.Fatal(err)
+	}
+	vdiv, off = .1, 0
+	at := b.FrontEndNow()
+	vdiv, off = 5, 2
+	b.AdoptRecord(sramcapture.Metadata{Length: 1 << 18, SamplesPerWord: 2, Frozen: true, Ready: true}, sramcapture.Config{}, at)
+	if s := b.recordScale(0); s.PerCode != .1/CodesPerDiv || s.OffsetV != 0 {
+		t.Fatalf("the record reads %+v, want 0.1 V/div without offset", s)
 	}
 }

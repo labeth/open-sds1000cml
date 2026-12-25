@@ -273,7 +273,7 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 			return nil, errors.Join(err, haltErr, streamErr, d.closeDecodedDeadline())
 		}
 		d.decodedSession = session
-		d.decodedCfg = cfg
+		d.decodedCfg, d.decodedFroze = cfg, nil
 		d.decodedLines = lines
 		d.decodedWeb, d.decodedContact = web, time.Now()
 		d.mu.Lock()

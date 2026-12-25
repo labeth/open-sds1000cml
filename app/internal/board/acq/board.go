@@ -51,12 +51,12 @@ type Board struct {
 	armedPlan  hal.Plan // the plan the last arm committed: its record's
 	armedFree  bool     // the last arm's trigger ran free (TriggerSpec.FreeRun)
 	armedNode  hal.TrigNode
-	armedNorm  bool            // the last arm's sweep was not AUTO
-	armedScale []sample.Scale  // the channels' scales the last arm captures at (stateFrame); nil: none armed
-	scaleBuf   [2]sample.Scale // armedScale's
-	armedPlace triggerPlace    // how the last arm's trigger point is placed on its record
-	recStatus  hal.Status      // the halted record's, as Wait reported it
-	stopped    bool            // Stop, or a front-end write with nothing armed, since the last arm: the next one is a commit arm
+	armedNorm  bool           // the last arm's sweep was not AUTO
+	taken      RecordFrontEnd // the front end the last arm captures at (stateFrame)
+	takenOK    bool           // taken is one: a capture was armed
+	armedPlace triggerPlace   // how the last arm's trigger point is placed on its record
+	recStatus  hal.Status     // the halted record's, as Wait reported it
+	stopped    bool           // Stop, or a front-end write with nothing armed, since the last arm: the next one is a commit arm
 	commitArms int
 	composed   sramcapture.Config
 	composedOK bool // composed is the staged plan and trigger
@@ -246,11 +246,12 @@ func (b *Board) Readout() hal.Readout { return (*readoutFacet)(b) }
 func (b *Board) Trigger() hal.Trigger { return (*triggerFacet)(b) }
 
 // FrontEnd is the analog front end the composition attached, its settings
-// staged until the next Arm.
+// staged until the next Arm; without one (its SPI did not open) noFrontEnd,
+// so the scope captures on at the range it has.
 // TRLC-LINKS: REQ-SDS-001
 func (b *Board) FrontEnd() hal.FrontEnd {
 	if b.frontEnd == nil {
-		return nil
+		return noFrontEnd{}
 	}
 	return b.frontEnd
 }

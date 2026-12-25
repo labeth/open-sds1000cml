@@ -177,6 +177,7 @@ type softStream struct {
 	// The record shown at the stop.
 	recCfg  sramcapture.Config
 	recMeta sramcapture.Metadata
+	recAt   acq.RecordFrontEnd
 	recOK   bool
 	recDue  time.Time
 }
@@ -1518,6 +1519,7 @@ func (d *DecodedStreams) softWaitRecord(s *softStream) {
 		err = d.h.memory().Halt(ctx)
 		cancel()
 		s.recMeta, s.recOK, s.err, s.phase = m, err == nil, err, softDone
+		s.recAt = d.h.board().FrontEndNow()
 	case d.h.clock().Now().After(s.recDue):
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		_ = d.h.memory().Halt(ctx)
@@ -1726,6 +1728,7 @@ func (d *DecodedStreams) softCapture(s *softStream) {
 		_ = d.h.memory().Halt(ctx)
 		cancel()
 		s.recCfg, s.recMeta, s.recOK, s.phase = s.capCfg, m, true, softDone
+		s.recAt = d.h.board().FrontEndNow()
 	}
 }
 
@@ -1816,7 +1819,7 @@ func (d *DecodedStreams) softFreeze(ctx context.Context, id sramcapture.RecordId
 	}
 	d.h.logf("software stream end: record words=%d trigger_index=%d", s.recMeta.Length, s.recMeta.TriggerIndex)
 	d.mu.Lock()
-	d.adopt = &adoptedRecord{m: s.recMeta, cfg: s.recCfg}
+	d.adopt = &adoptedRecord{m: s.recMeta, cfg: s.recCfg, at: s.recAt}
 	d.mu.Unlock()
 	return sramcapture.Metadata{
 		Triggered: true, Frozen: true, Ready: true, HasSampleTimeline: true,

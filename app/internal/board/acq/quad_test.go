@@ -455,3 +455,89 @@ func TestAWholeQuadRecordBeats(t *testing.T) {
 		t.Errorf("%d beats in a record of %d samples, want %d: one in every %d of its two passes", beats, n, want, beatSamples)
 	}
 }
+
+// A clipped trace stays at its rail in the one-channel mode, at any gain
+// ratio and offset the estimate believes: the merge's product fits the
+// scope's 32-bit int. Only a 32-bit build shows it (GOARCH=386).
+// TRLC-LINKS: REQ-SDS-293
+func TestQuadClippedStaysAtItsRail(t *testing.T) {
+	const n = 64
+	for _, ch := range []int{0, 1} {
+		for _, ratio := range []float64{1 - quadMaxGain, .99, 1, 1.01, 1 + quadMaxGain} {
+			for _, rail := range []int{0, 255} {
+				near := func(v uint16) bool { return math.Abs(float64(v)/256-float64(rail)) <= 128*quadMaxGain*1.1+1 }
+				x, out := make([]uint16, n), make([]uint16, n)
+				for k := range x {
+					x[k] = uint16(rail << 8)
+				}
+				quadMerge(ch, x, out, ratio, 0, true, func() {})
+				for k, v := range out {
+					if !near(v) {
+						t.Fatalf("C%d at a ratio of %g: sample %d of a trace at code %d reads code %d", ch+1, ratio, k, rail, v>>8)
+					}
+				}
+				// an envelope's extremes a code inside the rails, which its
+				// merge corrects
+				b, _ := quadBoard(ch)
+				b.cond.quad = quadEstimator{ratio: ratio, ratioKnown: true, ready: true}
+				f := quadFrame(n)
+				for path := range 2 {
+					for k := range n {
+						f.Codes8(path)[k] = uint8(max(1, min(254, rail)))
+					}
+				}
+				b.mergeQuadEnvelope(ch, f)
+				for k, v := range f.Precision(ch) {
+					if !near(v) {
+						t.Fatalf("C%d at a ratio of %g: envelope code %d beside rail %d reads code %d", ch+1, ratio, k, rail, v>>8)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Another V/div starts the one-channel mode's fit over, and its first records
+// are merged with the corrections of the range before until it is made.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func TestQuadFollowsTheRange(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 11))
+	b, _ := quadBoard(0)
+	cpl, vdiv, off := hal.DC, .1, 0.
+	b.SetFrontEnd(couplingFrontEnd{cpl: &cpl, vdiv: &vdiv, off: &off})
+	arm := func() {
+		t.Helper()
+		if err := b.Acquirer().Arm(); err != nil {
+			t.Fatal(err)
+		}
+		b.armedPlan = hal.Plan{Request: hal.Request{Channels: []int{0}}, AcqDecim: 1, SampleS: 1e-9}
+	}
+	records := func(n int, delta float64) {
+		for range n {
+			x, _ := quadSignal(0, 8192, 40, 1e-4, 2*math.Pi*rng.Float64(), quadGainRatio, delta, .3, rng)
+			f := quadFrame(len(x))
+			copy(f.Codes8(0), x)
+			b.conditionQuad(sample.Main, 0, f)
+		}
+	}
+	arm()
+	records(16, 3)
+	q := &b.cond.quad
+	if !q.ready || math.Abs(q.delta-3) > .2 {
+		t.Fatalf("offset %+.2f (ready %v), want +3", q.delta, q.ready)
+	}
+	n := q.n
+	vdiv = 1
+	arm()
+	records(1, -2)
+	if q.n >= n || q.scale != 1 {
+		t.Fatalf("the fit of 0.1 V/div goes on at 1 V/div (range %g, weight %g after %g)", q.scale, q.n, n)
+	}
+	if !q.ready {
+		t.Fatal("the first record at another range is merged without corrections")
+	}
+	records(15, -2)
+	if math.Abs(q.delta+2) > .2 {
+		t.Fatalf("offset %+.2f at the new range, want -2: the old range's records count", q.delta)
+	}
+}

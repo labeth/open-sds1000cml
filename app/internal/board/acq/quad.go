@@ -37,6 +37,11 @@ const (
 	quadGainRatio = 1.0
 	// quadMidCode is the code the converters' gain is taken about.
 	quadMidCode = 128
+	// quadGainBits is the fraction bits of the merge's gain. A sample lies up
+	// to 2^15 (128 codes in Q8.8) from quadMidCode, so its product with a gain
+	// below 2 fits the ARM's 32-bit int at 15; at 16 a rail times a gain
+	// of 1.01 wrapped to the other rail.
+	quadGainBits = 15
 	// quadIndexStep is the samples of a record word, which the trigger's
 	// index names.
 	quadIndexStep = 4
@@ -284,11 +289,17 @@ func (q *quadEstimator) caption() string {
 }
 
 // observe adds the merged Q8.8 words x of channel ch at range scale
-// (V/div) to the fit, starting afresh on another channel or range.
+// (V/div) to the fit, starting afresh on another channel or range. The
+// corrections of the range before stand until the new one's are measured: they
+// are nearer than none, which draws the two paths as a comb.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
 func (q *quadEstimator) observe(ch int, scale float64, x []uint16) {
 	if ch != q.ch || scale != q.scale {
+		was := *q
 		*q = quadEstimator{ch: ch, scale: scale}
+		if ch == was.ch {
+			q.delta, q.ready, q.ratio, q.ratioKnown = was.delta, was.ready, was.ratio, was.ratioKnown
+		}
 	}
 	// integer sums of the frame's terms, in Q8.8: the scope's floating
 	// point is slow
@@ -355,8 +366,8 @@ func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool, beat f
 		shift = 0
 	}
 	// in fixed point, the scope's floating point being slow: the gain in
-	// 2^-16, the offset in Q8.8
-	g := int(math.Round(gain * (1 << 16)))
+	// 2^-quadGainBits, the offset in Q8.8
+	g := int(math.Round(gain * (1 << quadGainBits)))
 	base := quadMidCode<<8 + int(math.Round(shift*256))
 	for k, v := range x {
 		if k%beatSamples == beatSamples-1 {
@@ -364,7 +375,7 @@ func quadMerge(ch int, x, out []uint16, ratio, delta float64, known bool, beat f
 		}
 		w := int(v)
 		if k&1 == other {
-			w = base + (int(v)-quadMidCode<<8)*g>>16
+			w = base + (int(v)-quadMidCode<<8)*g>>quadGainBits
 		}
 		out[k] = clampQ88(w)
 	}
@@ -646,11 +657,11 @@ func (b *Board) mergeQuadEnvelope(ch int, f *sample.Frame) {
 	if !c.quad.ready {
 		shift = 0
 	}
-	g := int(math.Round(gain * (1 << 16)))
+	g := int(math.Round(gain * (1 << quadGainBits)))
 	base := quadMidCode<<8 + int(math.Round(shift*256))
 	for k, v := range q[1-ch] {
 		if v > 128 && v < 254*256+128 {
-			q[1-ch][k] = clampQ88(base + (int(v)-quadMidCode<<8)*g>>16)
+			q[1-ch][k] = clampQ88(base + (int(v)-quadMidCode<<8)*g>>quadGainBits)
 		}
 	}
 	shown := core.QBuffer(f.Precision(ch), n)

@@ -20,29 +20,34 @@ import (
 // smoothed, and moves the trigger by whole codes only (acZero), each arm
 // planning it again when it moved.
 
-// acMean is the channels' smoothed mean codes of the records read, and the
-// whole code an AC-coupled channel's scale is zeroed at (0: none yet).
-// OWNER.
+// acMean is the channels' smoothed means of the records read, in volts at
+// the probe tip: a V/div or an offset set since moves the signal's codes, and
+// the mean is read as the code it then has. With it, the whole code an
+// AC-coupled channel's scale is zeroed at, at the scale at. OWNER.
 type acMean struct {
-	mean [2]float64
-	zero [2]float64
+	known [2]bool
+	volts [2]float64
+	zero  [2]float64
+	at    [2]sample.Scale
 }
 
 // acMeanSamples bounds the samples a record's mean reads (strided).
 const acMeanSamples = 65536
 
-// noteMeans folds frame f's channel means into the smoothed means, both
-// channels whatever their coupling, so a switch to AC starts from a known
-// mean; the zero an AC channel's scale uses moves once the mean is a whole
-// code away. OWNER.
+// noteMeans folds the channel means of frame f, a window of the halted
+// record, into the smoothed means, both channels whatever their coupling, so
+// a switch to AC starts from a known mean; the zero an AC channel's scale
+// uses moves once the mean is a whole code away. A one-channel record tells
+// nothing of the channel it does not show. OWNER.
 // TRLC-LINKS: REQ-SDS-011, REQ-SDS-096
 func (b *Board) noteMeans(f *sample.Frame) {
 	a := &b.acMean
+	at := b.recordFrontEnd()
 	for i := range f.Traces {
 		t := &f.Traces[i]
 		ch := t.Ch & 1
 		n := min(f.Len(), len(t.Codes8))
-		if n <= 0 {
+		if n <= 0 || b.rec.Quad && ch != b.armedQuadCh() {
 			continue
 		}
 		step := max(1, n/acMeanSamples)
@@ -51,25 +56,38 @@ func (b *Board) noteMeans(f *sample.Frame) {
 			sum += int(t.Codes8[k])
 			cnt++
 		}
-		mean := float64(sum) / float64(cnt)
-		if old := a.mean[ch]; old > 0 {
+		dc := at.dc[ch]
+		mean := dc.Volts(float64(sum) / float64(cnt))
+		if old := a.volts[ch]; a.known[ch] {
+			if sum == 0 && old < mean || sum == 255*cnt && old > mean {
+				mean = old // all off the screen: the rail is only a bound of it
+			}
 			mean = old + .25*(mean-old)
 		}
-		a.mean[ch] = mean
-		if a.zero[ch] == 0 || math.Abs(mean-a.zero[ch]) >= 1 {
-			a.zero[ch] = math.Round(mean)
+		if code := acCode(dc, mean); !a.known[ch] || a.at[ch] != dc || math.Abs(code-a.zero[ch]) >= 1 {
+			a.zero[ch], a.at[ch] = math.Round(code), dc
 		}
+		a.volts[ch], a.known[ch] = mean, true
 	}
 }
 
-// acScale is channel ch's scale when it is AC-coupled and its mean known:
-// codes relative to the mean, no offset.
+// acCode is mean volts v as a record code at scale dc, within the codes.
 // TRLC-LINKS: REQ-SDS-011, REQ-SDS-096
-func (b *Board) acScale(ch int, fe hal.Channel) (sample.Scale, bool) {
-	if fe.Coupling != hal.AC || b.acMean.zero[ch&1] <= 0 {
+func acCode(dc sample.Scale, v float64) float64 { return min(max(dc.Word(v), 0), 255) }
+
+// acScale is the scale of channel ch, whose DC scale is dc, when it is
+// AC-coupled and its mean known: codes relative to the mean, no offset.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-096
+func (b *Board) acScale(ch int, fe hal.Channel, dc sample.Scale) (sample.Scale, bool) {
+	a := &b.acMean
+	if ch &= 1; fe.Coupling != hal.AC || !a.known[ch] {
 		return sample.Scale{}, false
 	}
-	return sample.Scale{Zero: b.acMean.zero[ch&1], PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe)}, true
+	zero := a.zero[ch]
+	if a.at[ch] != dc { // set since the mean was read
+		zero = math.Round(acCode(dc, a.volts[ch]))
+	}
+	return sample.Scale{Zero: zero, PerCode: dc.PerCode}, true
 }
 
 // followACLevel plans the programmed trigger again when an AC-coupled

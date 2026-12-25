@@ -60,11 +60,27 @@ func (d *DecodedStreams) Serve() {
 	} else {
 		d.serviceDecodedRequests()
 	}
+	d.noteFrozen()
 	b.TimeService(d.decodedSession != nil)
 	d.pumpDecodedEvents()
 	d.expireDecoded()
 	if d.Active() {
 		d.h.board().ReleaseCapture()
+	}
+}
+
+// noteFrozen keeps the front end a decoded capture's record froze at, before
+// the board's service writes a V/div or offset set since: the record is only
+// taken once the reader ends the stream.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-013
+func (d *DecodedStreams) noteFrozen() {
+	b := d.h.board()
+	if d.decodedSession == nil || d.decodedFroze != nil || !b.FrontEndPending() {
+		return
+	}
+	if m, err := d.h.memory().Status(); err == nil && m.Frozen && m.Ready {
+		at := b.FrontEndNow()
+		d.decodedFroze = &at
 	}
 }
 
@@ -100,7 +116,7 @@ func (d *DecodedStreams) TakeRecord() bool {
 	if a == nil {
 		return false
 	}
-	d.h.board().AdoptRecord(a.m, a.cfg)
+	d.h.board().AdoptRecord(a.m, a.cfg, a.at)
 	d.h.logf("engine: showing the decoded stream's record (%d words, trigger word %d)", a.m.Length, a.m.TriggerIndex)
 	return true
 }
