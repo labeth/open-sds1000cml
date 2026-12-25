@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand"
 	"testing"
+	"time"
 )
 
 // unitCores are a unit's five cores' offsets (codes at code 128) and gain
@@ -332,5 +333,32 @@ func TestLiveGainsHeldOnAStillLevel(t *testing.T) {
 		if math.Abs(after[k]-before[k]) > .002 || after[k] == 0 {
 			t.Errorf("core %d: gain %.4f after a still level, %.4f before", k, after[k], before[k])
 		}
+	}
+}
+
+// The tables follow the cores with every few records; the log is told once a
+// minute at the most, and only of a core that moved by a code.
+// TRLC-LINKS: REQ-SDS-016
+func TestTheLogIsToldOfTheCoresOnlyWhenTheyMove(t *testing.T) {
+	now, lines := time.Unix(1000, 0), 0
+	b := New(Config{})
+	b.SetLog(func(string, ...any) { lines++ }, func() time.Time { return now })
+	cal := &InterleaveCalibration{}
+	b.cond.cal = cal
+	for i := range 10_000 { // two hours of retables that tell nothing new
+		now = now.Add(700 * time.Millisecond)
+		cal.Offset[0][1] = .1 * float64(i%5)
+		b.logCoreSpread()
+	}
+	if lines != 1 {
+		t.Errorf("%d lines for cores that stand still", lines)
+	}
+	for i := range 1000 { // and ten minutes of cores that jump about
+		now = now.Add(600 * time.Millisecond)
+		cal.Offset[1][2] = float64(5 * (i % 2))
+		b.logCoreSpread()
+	}
+	if lines < 3 || lines > 12 {
+		t.Errorf("%d lines in ten minutes", lines)
 	}
 }

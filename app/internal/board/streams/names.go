@@ -43,6 +43,10 @@ const ClientReplyMax = core.ClientReplyMax
 // ErrStopped is returned when the streams' owner has stopped.
 var ErrStopped = errors.New("engine: stopped")
 
+// streamHolder is a pump whose ring's memory is taken before the stream starts:
+// it takes longer than the fabric waits (bus.Dev with a worker).
+type streamHolder interface{ HoldIsolatedStreamRing() error }
+
 // streamPumper is the bus worker's stream-bank pump (bus.Dev with a worker).
 type streamPumper interface {
 	SetIsolatedStreamPump(bool) (bool, error)

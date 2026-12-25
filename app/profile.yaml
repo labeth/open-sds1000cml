@@ -78,6 +78,12 @@ budget:
   target_fps: 60
   display_hz: 52        # the LCD's fixed cadence
   quiet_acquire: true   # one core shares its time with arm-settle and drain
+  # The long records held at one time: the one stopped on, the one read next
+  # and one a bus search or a page works on.
+  record_slots: 3
+  record_slot: 2097152  # the samples of the whole SRAM: 2 channels of 1 M, or one of 2 M
+  depth_caps:
+    superres_bins: 163840   # 6.5 MB: 40 bytes a bin with the picture made of them
 
 # This firmware loads its own FPGA images.
 stage: 2

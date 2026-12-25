@@ -19,7 +19,8 @@ type plannerFacet Board
 // Plan is the SRAM record for r: the full record at 2 ns a sample while
 // ten divisions fit, else the smallest decimation that fits them (PlanSRAM),
 // both channels always; a roll request is the roll the roll-stream
-// preference chooses (chunks, or the stream image's peak pairs). A decimated record is filtered to Q8.8 precision
+// preference chooses (chunks, or the stream image's peak pairs), the peak
+// pairs whatever the preference when peak detect asks for them (r.Peaks). A decimated record is filtered to Q8.8 precision
 // words (or box averages, or picked samples, on images that do so). The
 // record is always the whole memory, so any depth up to it is served; a
 // deeper one, or a feature of r.Need the record's content or depth cannot
@@ -33,12 +34,14 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 		return hal.Plan{}, hal.Refuse("segmented memory", "the SRAM holds one record")
 	case r.Mode == hal.Stream && slices.ContainsFunc(r.Need, func(f hal.Feature) bool { return f.Name == FeatureSound }):
 		return soundPlan(r), nil
-	case r.Mode == hal.RollMode && b.mem != nil && b.rollStream.Load() && b.HasImage(ImageStream):
+	case r.Mode == hal.RollMode && b.mem != nil && (r.Peaks || b.rollStream.Load()) && b.HasImage(ImageStream):
 		return peakRollPlanOf(r), nil
 	case r.Mode == hal.RollMode && b.mem != nil:
 		return rollPlanOf(r), nil
 	case r.Mode == hal.RollMode || r.Mode == hal.Stream:
 		return hal.Plan{}, hal.Refuse("roll and stream plans", "they run on the stream image through the Streamer")
+	case r.Mode == hal.Average || r.Mode == hal.HighRes && r.PrecisionHz <= 0:
+		return hal.Plan{}, hal.Refuse(hal.ModeRefusal, "the FPGA records samples as they come: averaging and the enhanced resolution's filter are math on the records")
 	case r.Depth < 0:
 		return hal.Plan{}, hal.Refuse("record depth", "a depth is a count of samples")
 	}
@@ -50,6 +53,9 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	trig := r.Trigger
 	r.Trigger = nil
 	p := PlanSRAM(r.TimePerDivS)
+	if r.Mode == hal.HighRes {
+		p = precisionPlan(r.TimePerDivS, r.PrecisionHz)
+	}
 	if live, ok := LiveSRAMPlan(p, r.ScreenSamples); r.ScreenSamples > 0 && ok {
 		// a reader of about ScreenSamples a screen: a record of a screen
 		// and a half, decimated to them, is captured and read in a fraction
@@ -63,11 +69,14 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 		Content: sample.ContentSetOf(sample.RawFullRate, sample.PeakPairs),
 	}
 	if p.Log != 0 {
+		if r.Mode == hal.PeakDetect {
+			return b.planPeak(r, trig)
+		}
 		plan.Content = sample.ContentSetOf(sample.RawDecimated, sample.PeakPairs)
 		caps := b.trig.caps
 		plan.Pick = caps.PickDecim
 		if !caps.BoxDecim {
-			plan.Precision = hal.PrecisionSpec{RateHz: 1 / p.SampleS, Guard: dsp.PrecisionGuard, PassbandHz: .075 / p.SampleS}
+			plan.Precision = hal.PrecisionSpec{RateHz: 1 / p.SampleS, PassbandHz: dsp.CIC3Passband / p.SampleS}
 		}
 	}
 	if p.Log == 0 && b.quadFor(r, trig) {
@@ -93,6 +102,9 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	return plan, nil
 }
 
+// noPeakDetect is why a decimated record has no peak detect.
+const noPeakDetect = "not available at 500 us/div and slower yet, except while it rolls"
+
 // soundPlan is the audio stream: both channels' averages over 2^soundLog2
 // samples, gap-free on the stream image (Streamer), whatever the timebase.
 // TRLC-LINKS: REQ-SDS-265
@@ -113,6 +125,10 @@ func planConfig(p hal.Plan) (planPart, error) {
 		return pp, hal.Refuse("decimation", "the fabric decimates by powers of two")
 	}
 	log := bits.TrailingZeros(uint(p.AcqDecim))
+	peaks := p.Mode == hal.PeakDetect && log != 0
+	if peaks {
+		log++ // two samples a bucket
+	}
 	if log != 0 && (log < 4 || log > 20) {
 		return pp, hal.Refuse("decimation", "the fabric decimates by 16 to 2^20")
 	}
@@ -127,7 +143,8 @@ func planConfig(p hal.Plan) (planPart, error) {
 	if pp.quad {
 		pp.quadCh = uint8(p.Request.Channels[0]) //nolint:gosec // G115: quadPlan takes channel 0 or 1
 	}
-	shift := BoolInt(log == 0) + BoolInt(pp.quad)
+	pp.peaks = peaks
+	shift := BoolInt(log == 0 || peaks) + BoolInt(pp.quad)
 	pp.perWord, pp.shift = 1<<shift, uint8(shift)          //nolint:gosec // G115: 0..2
 	pp.words = uint32((p.Depth + pp.perWord - 1) >> shift) //nolint:gosec // G115: the plan's samples fit the SRAM
 	if pp.words == 0 || pp.words > sramcapture.Words {

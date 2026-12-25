@@ -95,10 +95,12 @@ func (w *FrameWriter) writeQuad(b []byte) (int, error) {
 		return len(b), nil
 	}
 	ch := w.Ch & 1
-	shown, idle := w.F.Codes8(ch)[w.N:w.N+samples], w.F.Codes8(1 - ch)[w.N:w.N+samples]
-	copy(shown, b)
-	for k := range idle {
-		idle[k] = quadIdle
+	copy(w.F.Codes8(ch)[w.N:w.N+samples], b)
+	if !w.F.Traces[1-ch].Absent() {
+		idle := w.F.Codes8(1 - ch)[w.N : w.N+samples]
+		for k := range idle {
+			idle[k] = quadIdle
+		}
 	}
 	w.N += samples
 	return len(b), nil
@@ -148,6 +150,12 @@ func (r *readoutFacet) Read(ctx context.Context, req hal.ReadRequest, dst []*sam
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, readTimeout)
 		defer cancel()
+	}
+	if b.rec.Peaks {
+		if len(dst) != len(req.Windows) {
+			return fmt.Errorf("%d frames for %d windows", len(dst), len(req.Windows))
+		}
+		return b.peakRead(req, dst)
 	}
 	if err := b.checkRequest(&req); err != nil {
 		return err
@@ -328,6 +336,9 @@ func (b *Board) readRecord(ctx context.Context, req hal.ReadRequest, dst []*samp
 // OWNER.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-040
 func (b *Board) Recall(ctx context.Context, offset, count uint32, dst io.Writer, yield func()) (int64, error) {
+	if b.rec.Peaks {
+		return 0, hal.Refuse("the record's samples", "a peak detect record holds extremes only")
+	}
 	b.reading, b.yield = true, yield
 	defer func() { b.reading, b.yield = false, nil }()
 	if b.rec.Revision == 10 {
@@ -355,6 +366,9 @@ func (r *readoutFacet) ScreenWindow(req hal.ScreenRequest) (hal.Window, error) {
 	m := b.rec
 	if m.SamplesPerWord == 0 || m.Length == 0 {
 		return hal.Window{}, hal.Refuse("screen window", "no halted record")
+	}
+	if m.Peaks {
+		return b.peakWindow(req), nil
 	}
 	if req.Record {
 		return Window(m, sample.Main, 0, m.Length, 0), nil

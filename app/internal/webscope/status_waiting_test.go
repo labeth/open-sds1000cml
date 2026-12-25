@@ -26,8 +26,9 @@ func (s sinceScope) SincePublish() time.Duration { return s.d }
 // qualifier; a plain AUTO edge free-runs and never waits.
 // TRLC-LINKS: REQ-SDS-204, REQ-SDS-206
 func TestStatusWaitingForADecidedTrigger(t *testing.T) {
+	ago := 6 * time.Second
 	status := func(st engine.Stats) (bool, float64) {
-		s := newServer(sinceScope{&fakeScope{stats: st}, 6 * time.Second}, nil, nil, nil)
+		s := newServer(sinceScope{&fakeScope{stats: st}, ago}, nil, nil, nil)
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/status", nil))
 		var rep struct {
@@ -56,5 +57,9 @@ func TestStatusWaitingForADecidedTrigger(t *testing.T) {
 	stopped := engine.Stats{TdivS: 1e-3, Norm: true}
 	if w, _ := status(stopped); w {
 		t.Fatal("stopped: waiting")
+	}
+	ago = 0
+	if w, _ := status(engine.Stats{Running: true, TdivS: 1e-3, Norm: true, TrigRejected: true}); !w {
+		t.Error("nearly all triggers dropped, a good one just now: not waiting, though the notice stands")
 	}
 }

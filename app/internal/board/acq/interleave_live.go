@@ -5,6 +5,7 @@ package acq
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 // The converter cores' offsets and gains measured from the board's own
@@ -44,8 +45,16 @@ const (
 	// gains are fitted; liveMaxSlope bounds a core's gain correction.
 	liveMinLevelVar = 16 * 16
 	liveMaxSlope    = .05
-	// liveRetable is the change, in codes, that rebuilds the tables.
+	// liveJump is the change of a core, in codes, that rebuilds the tables at
+	// once; one from liveRetable on, mostly the estimate's own noise, waits
+	// until half as many records were counted since the last tables as since
+	// the last jump, liveCalm of them at the most.
+	liveJump    = .25
 	liveRetable = .05
+	liveCalm    = 64
+	// liveSkip is how many records go by uncounted between two counted ones
+	// once the cores have stood still for liveCalm: a drift takes minutes.
+	liveSkip = 7
 )
 
 // liveEstimator is each channel's running core offsets, each a line in the
@@ -60,6 +69,9 @@ type liveEstimator struct {
 	heldSlope   [2][5]float64 // the last gains fitted from levels spread enough
 	ready       [2]bool
 	seeded      bool // the frame is the records' own, not the table's
+	calm        int  // the records counted since a core jumped, liveCalm at most
+	tabled      int  // and since the tables were made
+	skip        int  // the records to go by uncounted
 }
 
 // recordTerms are one channel's flat-window sums in the record's phases.
@@ -128,6 +140,10 @@ func (c *InterleaveCalibration) Observe(a, b []uint8) (retabled bool) {
 	if e == nil || len(a) < 2000 || len(a) != len(b) {
 		return false
 	}
+	if e.skip > 0 {
+		e.skip--
+		return false
+	}
 	terms := [2]recordTerms{windowTerms(a), windowTerms(b)}
 	rot, found := c.rotation(a, b)
 	if !found {
@@ -156,6 +172,13 @@ func (c *InterleaveCalibration) Observe(a, b []uint8) (retabled bool) {
 		c.tableReady = false
 		e.seeded, rot = true, 0
 		retabled = true
+	}
+	if e.calm, e.tabled = min(e.calm+1, liveCalm), e.tabled+1; e.calm == liveCalm {
+		e.skip = liveSkip
+	}
+	least := liveJump
+	if 2*e.tabled >= e.calm {
+		least = liveRetable
 	}
 	for ch := range 2 {
 		r := &terms[ch]
@@ -190,11 +213,15 @@ func (c *InterleaveCalibration) Observe(a, b []uint8) (retabled bool) {
 		if e.spread(ch) {
 			e.heldSlope[ch] = slope
 		}
-		moved := !e.ready[ch]
+		moved := 0.0
 		for k := range 5 {
-			moved = moved || math.Abs(off[k]-e.used[ch][k]) > liveRetable || 128*math.Abs(slope[k]-e.usedSlope[ch][k]) > liveRetable
+			moved = max(moved, math.Abs(off[k]-e.used[ch][k]), 128*math.Abs(slope[k]-e.usedSlope[ch][k]))
 		}
-		if moved {
+		if !e.ready[ch] || moved > liveJump {
+			e.calm, e.skip = 0, 0
+		}
+		if !e.ready[ch] || moved > least {
+			e.tabled = 0
 			e.ready[ch], e.used[ch], e.usedSlope[ch] = true, off, slope
 			c.Offset[ch], c.slope[ch] = off, slope
 			c.tableReady = false
@@ -202,6 +229,15 @@ func (c *InterleaveCalibration) Observe(a, b []uint8) (retabled bool) {
 		}
 	}
 	return retabled
+}
+
+// lookAgain counts the next records, each of them, and follows what they show: the
+// converters' range changed, and with it how far the cores stand apart.
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) lookAgain() {
+	if c.live != nil {
+		c.live.calm, c.live.skip = 0, 0
+	}
 }
 
 // fit is channel ch's core offsets at code 128 and their slopes. While
@@ -261,11 +297,46 @@ func (c *InterleaveCalibration) CoreSpread(ch int) (off, gain [5]float64) {
 	return c.Offset[ch&1], c.slope[ch&1]
 }
 
+// coresTold is what the log was last told of the cores. The tables follow them
+// with every few records; the log gets what is news.
+type coresTold struct {
+	at  time.Time
+	off [2][5]float64
+}
+
+const (
+	coresNews  = 1.0         // codes a core has moved by since it was last told
+	coresEvery = time.Minute // between two lines at the least
+)
+
+// due reports news of c's cores at now, and takes them as told.
+// TRLC-LINKS: REQ-SDS-016
+func (t *coresTold) due(now time.Time, c *InterleaveCalibration) bool {
+	if !t.at.IsZero() && now.Sub(t.at) < coresEvery {
+		return false
+	}
+	news := t.at.IsZero()
+	var off [2][5]float64
+	for ch := range off {
+		off[ch], _ = c.CoreSpread(ch)
+		for k, v := range off[ch] {
+			news = news || math.Abs(v-t.off[ch][k]) >= coresNews
+		}
+	}
+	if news {
+		t.at, t.off = now, off
+	}
+	return news
+}
+
 // logCoreSpread logs the live calibration's core offsets and gains as the
-// tables now correct them.
+// tables now correct them, when they are news.
 // TRLC-LINKS: REQ-SDS-016
 func (b *Board) logCoreSpread() {
 	c := b.cond.cal
+	if !b.cond.told.due(b.now(), c) {
+		return
+	}
 	var parts [2]string
 	for ch := range 2 {
 		off, g := c.CoreSpread(ch)

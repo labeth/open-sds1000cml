@@ -78,6 +78,7 @@ func pageRigOn(t *testing.T, on func(*simboard.Board) hal.Board) (*scopeapp.Env,
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
+		slotsKept(t, env)
 	})
 	return env, srv.URL
 }

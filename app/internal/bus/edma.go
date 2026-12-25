@@ -253,57 +253,6 @@ func (p *pagemapPager) alloc(nbytes int) (*dmaBuf, error) {
 	return &dmaBuf{buf: buf, phys: phys, release: func() { _ = syscall.Munmap(buf) }}, nil
 }
 
-// mapShared maps nbytes of the file fd shared, pins it and resolves its
-// pages (the stream ring the worker's DMA fills and the app reads in place).
-// TRLC-LINKS: REQ-SDS-035
-func (p *pagemapPager) mapShared(fd, nbytes int) (*dmaBuf, error) {
-	if nbytes <= 0 || nbytes%pageSize != 0 {
-		return nil, fmt.Errorf("edma: shared size %d", nbytes)
-	}
-	buf, err := syscall.Mmap(fd, 0, nbytes, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
-	if err != nil {
-		return nil, fmt.Errorf("edma shared mmap: %w", err)
-	}
-	if err := syscall.Mlock(buf); err != nil {
-		_ = syscall.Munmap(buf)
-		return nil, fmt.Errorf("edma shared mlock: %w", err)
-	}
-	phys := make([]uint32, nbytes/pageSize)
-	for pg := range phys {
-		phys[pg] = physOf(p.pm, unsafe.Pointer(&buf[pg*pageSize])) //nolint:gosec // G103: the page's address, looked up in /proc/self/pagemap
-		if phys[pg] == 0 {
-			_ = syscall.Munmap(buf)
-			return nil, errors.New("edma pagemap resolve failed (need root)")
-		}
-	}
-	return &dmaBuf{buf: buf, phys: phys, release: func() { _ = syscall.Munmap(buf) }}, nil
-}
-
-// PinSharedRing maps nbytes of fd for in-place DMA: a pop whose destination
-// lies inside the returned buffer is transferred there directly. No line of
-// it may be dirty in the cache while the DMA writes (an eviction would
-// overwrite the transfer): the kernel's zero fill is invalidated here, and
-// the CPU only ever reads the buffer afterwards.
-// TRLC-LINKS: REQ-SDS-035
-func (d *Dev) PinSharedRing(fd, nbytes int) ([]byte, error) {
-	if d.edma == nil || d.edma.inv == nil {
-		return nil, errors.New("bus: in-place DMA needs the EDMA drain and /dev/dcinv")
-	}
-	pg, ok := d.edma.pg.(*pagemapPager)
-	if !ok {
-		return nil, errors.New("bus: no page mapper")
-	}
-	b, err := pg.mapShared(fd, nbytes)
-	if err != nil {
-		return nil, err
-	}
-	d.edma.inv(b.buf)
-	d.edma.pinned = append(d.edma.pinned, b)
-	prev := d.edma.closeFn
-	d.edma.closeFn = func() { b.release(); prev() }
-	return b.buf, nil
-}
-
 // physOf resolves a pinned page's physical address via /proc/self/pagemap.
 // TRLC-LINKS: REQ-SDS-081
 func physOf(pm *os.File, p unsafe.Pointer) uint32 {
@@ -482,7 +431,7 @@ func (e *edmaDrainer) drainPinned(src uint32, b *dmaBuf, off int, dst []byte) bo
 	for at := off; at < end; {
 		page := at / pageSize
 		piece := min(end, (page+1)*pageSize) - at
-		if piece%2 != 0 || !e.runParam(src, b.phys[page]+uint32(at%pageSize), uint32(piece/2)) { //nolint:gosec // G115: a piece within one page
+		if piece%2 != 0 || b.phys[page] == 0 || !e.runParam(src, b.phys[page]+uint32(at%pageSize), uint32(piece/2)) { //nolint:gosec // G115: a piece within one page
 			return false
 		}
 		at += piece
