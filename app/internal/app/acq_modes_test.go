@@ -145,6 +145,8 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 			r.after(r.seq()-1, "stopped average", whole)
 			told(name + " averaged, stopped")
 			r.run()
+			// it starts over: its first picture is a single capture's
+			r.after(r.seq()-1, name+" averaged again", func(f *sample.Frame) bool { return f.Cond.Filter == "average 16/16" })
 			if now := peak(); now > was-.1 {
 				t.Errorf("%s: the average's peak to peak reads %g V, the single captures' %g", name, now, was)
 			}

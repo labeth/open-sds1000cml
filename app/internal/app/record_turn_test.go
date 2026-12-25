@@ -23,8 +23,13 @@ func TestAToolsTurnTakesAMemoryAndGivesItBack(t *testing.T) {
 	}
 	ask := func() { r.Model.Lease("web", instrument.RecordNeed{FullRate: true, Turns: true}, 10*time.Second) }
 	next := func(since uint64, most time.Duration) (*sample.Frame, func()) {
-		ask()
-		return r.Frames.HoldNext(func(f *sample.Frame) bool { return f.Seq != 0 && f.Seq != since && !f.Between }, most)
+		for end := time.Now().Add(most); ; {
+			ask() // renewed while it waits, as the page does: a lease that ran out on a busy host gave the scope's own picture
+			f, done := r.Frames.HoldNext(func(f *sample.Frame) bool { return f.Seq != 0 && f.Seq != since && !f.Between }, min(most, time.Second))
+			if f != nil || time.Now().After(end) {
+				return f, done
+			}
+		}
 	}
 	ask()
 	n := r.seq()
