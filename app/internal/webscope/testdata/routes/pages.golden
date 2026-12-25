@@ -5,9 +5,9 @@ header Cache-Control: no-cache
 header Content-Length: 86831
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "7ff58071f8e84338"
+header Etag: "6f71eafd23e817ed"
 header Vary: Accept-Encoding
-body: 86831 bytes, sha256 9f9de63855feaf0f70c97463bb9d0c52d638023945e04a3de5786c2ded7ea1b7
+body: 86831 bytes, sha256 da630d9ccdd8f99ecd229caa8cd132fdea4fc93ed45f331728f8919474677d75
 
 === GET /remote
 status 200
@@ -521,9 +521,9 @@ header Cache-Control: no-cache
 header Content-Length: 86831
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "7ff58071f8e84338"
+header Etag: "6f71eafd23e817ed"
 header Vary: Accept-Encoding
-body: 86831 bytes, sha256 9f9de63855feaf0f70c97463bb9d0c52d638023945e04a3de5786c2ded7ea1b7
+body: 86831 bytes, sha256 da630d9ccdd8f99ecd229caa8cd132fdea4fc93ed45f331728f8919474677d75
 
 === GET /debug/pprof/
 status 200
