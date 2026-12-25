@@ -231,6 +231,15 @@ func (c *InterleaveCalibration) Observe(a, b []uint8) (retabled bool) {
 	return retabled
 }
 
+// lookAgain counts the next records, each of them, and follows what they show: the
+// converters' range changed, and with it how far the cores stand apart.
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) lookAgain() {
+	if c.live != nil {
+		c.live.calm, c.live.skip = 0, 0
+	}
+}
+
 // fit is channel ch's core offsets at code 128 and their slopes. While
 // the remembered levels spread too little (a trace held still forgets the
 // others in tens of records) the slopes are the last ones fitted from a

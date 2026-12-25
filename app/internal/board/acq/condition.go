@@ -59,7 +59,12 @@ func (b *Board) InterleaveCalibration() *InterleaveCalibration { return b.cond.c
 // SetRecordScale names each channel's converter range (V/div at the BNC)
 // the record to read was taken at, which picks its calibration. OWNER.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-040
-func (b *Board) SetRecordScale(vdiv [2]float64) { b.cond.scale = vdiv }
+func (b *Board) SetRecordScale(vdiv [2]float64) {
+	if vdiv != b.cond.scale && b.cond.cal != nil {
+		b.cond.cal.lookAgain()
+	}
+	b.cond.scale = vdiv
+}
 
 // SetRawObserver hears the raw codes of each full-rate main window read,
 // before any conditioning: the converters' health watches them. OWNER.

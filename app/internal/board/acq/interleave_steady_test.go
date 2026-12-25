@@ -109,3 +109,20 @@ func BenchmarkCoreObserve(b *testing.B) {
 		cal.Observe(x, y)
 	}
 }
+
+// A V/div change ends the rest between the records that are counted: the first
+// record of the new range is; the same V/div again ends nothing.
+// TRLC-LINKS: REQ-SDS-016
+func TestANewRangeIsLookedAtAtOnce(t *testing.T) {
+	cal := LiveInterleaveCalibration(&InterleaveCalibration{})
+	b, _, _ := newTestBoard()
+	b.cond.cal = cal
+	b.SetRecordScale([2]float64{1, 1})
+	cal.live.calm, cal.live.skip = liveCalm, liveSkip
+	if b.SetRecordScale([2]float64{1, 1}); cal.live.skip != liveSkip {
+		t.Error("the same range ended the rest")
+	}
+	if b.SetRecordScale([2]float64{1, .1}); cal.live.skip != 0 || cal.live.calm != 0 {
+		t.Errorf("%d records of the new range go by uncounted", cal.live.skip)
+	}
+}
