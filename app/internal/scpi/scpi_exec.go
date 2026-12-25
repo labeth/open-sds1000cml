@@ -785,16 +785,14 @@ func (h *Handler) channelCommands() []cmd {
 		// Trace invert (display-level): this shadow is the single source of
 		// truth — Inverted() feeds the web status snapshot and the LCD HUD,
 		// and both render paths mirror the trace about the display centre.
-		// Deliberately display-only: measurements, decode, math, X-Y/FFT and
-		// the mask/zone tests keep the true captured polarity (hardware
-		// scopes vary here; this clone pins the narrow, unsurprising meaning
-		// — what you SEE flips, what is measured does not).
+		// What the trigger is set in goes with the trace (OnInverted); decode,
+		// math, X-Y/FFT and the mask/zone tests keep the captured polarity.
 		{Pattern: "C#:INVS", Handler: func(c *core.Call) error {
 			on, ok := core.ParseOnOff(c.Arg())
 			if !ok {
 				return c.Error(core.ErrHeader)
 			}
-			h.SetInverted(ch(c), on)
+			h.TurnOver(ch(c), on)
 			return nil
 		}},
 		{Pattern: "C#:INVS?", Handler: h.onOffCh("INVS", h.inverted)},

@@ -974,3 +974,23 @@ func TestAnOffChannelHasNoWaveform(t *testing.T) {
 		t.Errorf("C1, which is on: %.20q", got)
 	}
 }
+
+// TRLV and TRSL on a channel with INVS on are the inverted trace's: the
+// comparator stands at the other sign.
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-098
+func TestTheTriggerOfAnInvertedChannel(t *testing.T) {
+	h, fs, _ := newHFE(t)
+	lv, _ := h.lv.(*board.Levels)
+	h.OnInverted(lv.SetInverted)
+	do(t, h, "TRLV 1.5")
+	up := do(t, h, "TRLV?")
+	code := fs.stats.TrigCode
+	do(t, h, "C1:INVS ON")
+	if got := do(t, h, "TRLV?"); got != strings.Replace(up, "TRLV ", "TRLV -", 1) || fs.stats.TrigCode != code {
+		t.Errorf("INVS on: %q, was %q; code %d, was %d", got, up, fs.stats.TrigCode, code)
+	}
+	do(t, h, "TRLV 1.5")
+	if got := do(t, h, "TRLV?"); got != up || fs.stats.TrigCode <= code {
+		t.Errorf("1.5 V on the inverted trace: %q, code %d", got, fs.stats.TrigCode)
+	}
+}

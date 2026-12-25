@@ -28,7 +28,7 @@ func fullSetup() settings.Settings {
 			{VdivV: 2, OffsetV: -2.5, OffsetSet: true, Coupling: 2, Probe: 100},
 		},
 		VertSet:  true,
-		Trigger:  settings.Trigger{Qualifiers: engine.TrigQual{PulseLvl: .4, PulseMinNs: 105000, PulseMaxNs: 120000, PulseCond: 3, SlopeLo: .3, SlopeHi: .7, SlopeMinNs: 100, SlopeMaxNs: 1000, VideoStd: 1, VideoLine: 42}, LevelCode: 30500, Source: 1, Type: 2, Norm: true, HoldoffS: 1e-3, PosFrac: 0.3},
+		Trigger:  settings.Trigger{Qualifiers: engine.TrigQual{PulseLvl: .4, PulseMinNs: 105000, PulseMaxNs: 120000, PulseCond: 3, SlopeLo: .3, SlopeHi: .7, SlopeMinNs: 100, SlopeMaxNs: 1000, VideoStd: 1, VideoLine: 42}, LevelCode: 30500, Source: 1, Type: 2, Norm: true, HoldoffS: 1e-3, PosFrac: 0.3, PosSet: true},
 		Acq:      settings.Acq{Mode: 1, AvgCount: 64, EresLen: 1, MemDepth: 16384, PrecisionRateHz: 15625000},
 		Decode:   settings.Decode{Proto: 4, Baud: 9600, ChA: 1, CPOL: true, CPHA: true, Format: 1},
 		ViewMode: 4,

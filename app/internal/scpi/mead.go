@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/labeth/open-dso-core/dsp"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
@@ -52,7 +53,8 @@ type cursorReader interface {
 // crva answers Cn:CRVA? HREL|VREL from the panel's manual cursors, in the
 // LCD readout's own mapping (10 time divisions, 8 voltage divisions at the
 // displayed V/div): HREL = dt, 1/dt and the channel's volts at both time
-// cursors; VREL = dV and both cursor levels. OFF when the cursors are off.
+// cursors; VREL = dV and both cursor levels. OFF when the cursors are off. The
+// volts are the channel's as drawn, coupled and inverted, as the panel reads them.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	header := chHeader(ch, "CRVA")
@@ -71,16 +73,32 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	probe := h.probe(ch)
 	vdiv, dispVdiv := 1.0, 1.0
 	st := h.sc.Snapshot()
-	offV := 0.0
+	offV, cpl, inv := 0.0, h.coupling(ch), h.Inverted()[ch&1]
+	// TRLC-LINKS: REQ-SDS-024
+	shown := func(v float64) string {
+		if inv {
+			v = 0 - v
+		}
+		return sciV(v)
+	}
 	if h.fe != nil {
 		// a cursor's grid position is in volts through the gain trim
 		vdiv, dispVdiv = h.fe.RangeV(ch&1), h.fe.VdivV(ch&1)*h.fe.Trim(ch&1)
 		offV = h.lv.OffsetIn(ch, st)
 	}
 	if arg == "VREL" {
-		level := func(fy float64) float64 { return (0.5-fy)*8*dispVdiv*probe - offV*probe }
+		if cpl != dsp.CoupleDC { // a coupled trace is drawn about the centre
+			offV = 0
+		}
+		// TRLC-LINKS: REQ-SDS-024
+		level := func(fy float64) float64 {
+			if inv { // drawn mirrored about the centre
+				fy = 1 - fy
+			}
+			return (0.5-fy)*8*dispVdiv*probe - offV*probe
+		}
 		v0, v1 := level(y[0]), level(y[1])
-		c.Reply(header, fmt.Sprintf("VREL,%s,%s,%s", sciV(v1-v0), sciV(v0), sciV(v1)))
+		c.Reply(header, fmt.Sprintf("VREL,%s,%s,%s", shown(v1-v0), shown(v0), shown(v1)))
 		return nil
 	}
 	tdiv, posFrac := st.TdivS, st.TrigPosFrac
@@ -102,6 +120,9 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 			return
 		}
 		off, vpc := h.taken(t, ch, offV*probe, vdiv/cpd*probe)
+		if cpl != dsp.CoupleDC {
+			sig, off = dsp.CoupleDisplay(sig[:f.Len()], cpl), 0
+		}
 		centre := f.TriggerAt
 		if centre < 0 {
 			centre = float64(f.Len()) * posFrac
@@ -109,15 +130,15 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 		for k := range val {
 			i := int(math.Round(centre + (x[k]-posFrac)*float64(f.WinPoints)))
 			if i >= 0 && i < f.Len() {
-				val[k] = sciV((float64(sig[i])-sample.Mid8)*vpc - off)
+				val[k] = shown((float64(sig[i])-sample.Mid8)*vpc - off)
 			}
 		}
 	})
-	inv := meas.NoReading
+	rate := meas.NoReading
 	if dt != 0 {
-		inv = fmt.Sprintf("%.2EHz", 1/math.Abs(dt))
+		rate = fmt.Sprintf("%.2EHz", 1/math.Abs(dt))
 	}
-	c.Reply(header, fmt.Sprintf("HREL,%s,%s,%s,%s", sciS(dt), inv, val[0], val[1]))
+	c.Reply(header, fmt.Sprintf("HREL,%s,%s,%s,%s", sciS(dt), rate, val[0], val[1]))
 	return nil
 }
 
