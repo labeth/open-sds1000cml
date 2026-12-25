@@ -28,41 +28,75 @@ func TestFastWriteChangesOnlyTheWriteFields(t *testing.T) {
 }
 
 // An app killed in a load leaves the port at the shift's timing: the next load
-// runs, and puts the vendor's back. A timing that is no shift's is left.
+// runs, and puts the vendor's back. The words are kept in the first place that can
+// be written (the scope's /tmp cannot), and the load is fast wherever they are.
+// Where none can, the vendor's known words serve; others are not risked.
 // TRLC-LINKS: REQ-SDS-005
 func TestAKilledLoadsTimingIsPutBack(t *testing.T) {
-	vendor := cs3Timing{c2: 0x00141400, c4: 0x10041004, c5: 0x010d141f, c6: 0x00000f80}
-	fast, _ := fastWrite(vendor)
-	kept := filepath.Join(t.TempDir(), "timing")
+	other := vendorCS3
+	other.c4++                                 // another unit's
+	gone := filepath.Join(t.TempDir(), "none") // as a read-only place: nothing can be written there
+	for _, tc := range []struct {
+		name          string
+		vendor        cs3Timing
+		dirs          []string
+		fast, noticed bool
+	}{
+		{"the first place", other, []string{t.TempDir(), gone}, true, false},
+		{"the second place", other, []string{gone, t.TempDir()}, true, false},
+		{"no place, the known words", vendorCS3, []string{gone, gone}, true, true},
+		{"no place, other words", other, []string{gone, gone}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			short, _ := fastWrite(tc.vendor)
+			r := cs3Regs{make([]byte, gpmcLen)}
+			if err := r.apply(tc.vendor); err != nil {
+				t.Fatal(err)
+			}
+			noticed, ran := false, false
+			unkept := func(error) { noticed = true }
+			func() {
+				defer func() { _ = recover() }() // killed in the load: nothing after it runs
+				_, _ = r.withFastWrites(tc.dirs, unkept, func() error {
+					ran = r.timing() == short
+					panic("killed")
+				})
+			}()
+			if ran != tc.fast || noticed != tc.noticed {
+				t.Fatalf("a load at the short cycle: %v, a notice: %v; want %v, %v", ran, noticed, tc.fast, tc.noticed)
+			}
+			if !tc.fast {
+				if r.timing() != tc.vendor {
+					t.Errorf("the timing was changed to %#08x", r.timing())
+				}
+				return
+			}
+			if r.timing() != short {
+				t.Fatal("the kill left no short timing: the test shows nothing")
+			}
+			ok, err := r.withFastWrites(tc.dirs, unkept, func() error {
+				if r.timing() != short {
+					t.Errorf("the next load at %#08x, want %#08x", r.timing(), short)
+				}
+				return nil
+			})
+			if !ok || err != nil || r.timing() != tc.vendor {
+				t.Errorf("after the next load: %v %v, at %#08x, want %#08x", ok, err, r.timing(), tc.vendor)
+			}
+			for _, dir := range tc.dirs {
+				if _, err := os.Stat(filepath.Join(dir, cs3Name)); err == nil {
+					t.Error("the words are kept after the load")
+				}
+			}
+		})
+	}
+	// a short timing of words nobody kept is left as it is
+	short, _ := fastWrite(other)
 	r := cs3Regs{make([]byte, gpmcLen)}
-	if err := r.apply(vendor); err != nil {
+	if err := r.apply(short); err != nil {
 		t.Fatal(err)
 	}
-	var atKill []byte
-	load := func() error {
-		if r.timing() != fast {
-			t.Errorf("a load at %#08x, want %#08x", r.timing(), fast)
-		}
-		atKill, _ = os.ReadFile(kept)
-		return nil
-	}
-	if ok, err := r.withFastWrites(kept, load); !ok || err != nil || r.timing() != vendor {
-		t.Fatalf("%v %v, then at %#08x", ok, err, r.timing())
-	}
-	if _, err := os.Stat(kept); err == nil {
-		t.Error("the words are kept after the load")
-	}
-	// killed in the load
-	if err := r.apply(fast); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := r.withFastWrites(kept, load); ok || err == nil {
-		t.Error("a load with nothing kept changed the timing")
-	}
-	if err := os.WriteFile(kept, atKill, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := r.withFastWrites(kept, load); !ok || err != nil || r.timing() != vendor {
-		t.Errorf("after a killed load: %v %v, then at %#08x, want %#08x", ok, err, r.timing(), vendor)
+	if ok, err := r.withFastWrites([]string{gone}, func(error) {}, func() error { return nil }); ok || err == nil || r.timing() != short {
+		t.Error("a load with nothing kept changed an unknown timing")
 	}
 }

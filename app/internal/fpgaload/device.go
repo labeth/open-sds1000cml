@@ -138,7 +138,7 @@ func ConfigureVolatile(gpmcFD int, rbf []byte, options Options) error {
 func reloadFast(m *memPort, rbf []byte, options Options) error {
 	once := options
 	once.Attempts = 1
-	ran, err := withFastWrites(func() error { return Reload(m, rbf, once) })
+	ran, err := withFastWrites(options.Logf, func() error { return Reload(m, rbf, once) })
 	if ran && err == nil {
 		return nil
 	}

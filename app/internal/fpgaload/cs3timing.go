@@ -4,9 +4,11 @@ package fpgaload
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 )
 
@@ -87,9 +89,10 @@ func (r cs3Regs) apply(t cs3Timing) error {
 
 // withFastWrites runs load with CS3's short write cycle and puts the
 // vendor's timing back after. ok is false, and load did not run, when the
-// timing could not be changed (err says why).
+// timing could not be changed (err says why). logf (nil: none) hears once that
+// the vendor's words cannot be kept.
 // TRLC-LINKS: REQ-SDS-005
-func withFastWrites(load func() error) (ok bool, err error) {
+func withFastWrites(logf func(string, ...any), load func() error) (ok bool, err error) {
 	f, err := os.OpenFile("/dev/mem", os.O_RDWR|syscall.O_SYNC, 0)
 	if err != nil {
 		return false, fmt.Errorf("open: %w", err)
@@ -100,28 +103,51 @@ func withFastWrites(load func() error) (ok bool, err error) {
 		return false, fmt.Errorf("mmap: %w", err)
 	}
 	defer func() { _ = syscall.Munmap(m) }()
-	return cs3Regs{m}.withFastWrites(cs3Kept, load)
+	return cs3Regs{m}.withFastWrites(cs3Dirs, func(err error) {
+		if logf != nil {
+			unkeptNote.Do(func() {
+				logf("fpgaload: the CS3 timing cannot be kept in a file for the next start (%v); the loads stay fast, and a timing left short by a kill is known by its words", err)
+			})
+		}
+	}, load)
 }
 
-// cs3Kept is where a shift keeps the vendor's timing words while it runs at
-// its own. An app killed in one leaves the port at the shift's timing, which
-// nothing but a power cycle would end: the next load finds them here.
-var cs3Kept = filepath.Join(os.TempDir(), "open-dso-cs3-timing")
+// cs3Dirs are where a shift keeps the vendor's timing words while it runs at its
+// own, the first that takes them. An app killed in one leaves the port at the
+// shift's timing, which nothing but a power cycle would end: the next load finds
+// the words here. The scope's /tmp is on its read-only root; its /dev is a RAM
+// file system, which lives as long as the timing does (the worker's shared ring
+// is made in the same places, bus.createSharedRing).
+var cs3Dirs = []string{"/dev/shm", "/dev"}
+
+const cs3Name = ".open-dso-cs3-timing"
+
+// vendorCS3 is the vendor's timing read off the scope: a short one a killed load
+// left of it is known without the file.
+var vendorCS3 = cs3Timing{c2: 0x00141400, c4: 0x10041004, c5: 0x010d141f, c6: 0x00000f80}
+
+// unkeptNote has the log say once that no file could be kept.
+var unkeptNote sync.Once
 
 // withFastWrites is withFastWrites on the registers r, the vendor's words kept
-// in the file at kept meanwhile.
+// in the first of dirs that takes them meanwhile. Where none does, unkept hears
+// why; the load is still fast when the words are vendorCS3, which the next load
+// can put back without a file, and is not run when they are not.
 // TRLC-LINKS: REQ-SDS-005
-func (r cs3Regs) withFastWrites(kept string, load func() error) (ok bool, err error) {
+func (r cs3Regs) withFastWrites(dirs []string, unkept func(error), load func() error) (ok bool, err error) {
 	vendor := r.timing()
 	fast, ok := fastWrite(vendor)
 	if !ok {
-		old, left := leftFast(kept, vendor)
+		old, left := leftFast(dirs, vendor)
 		if !left {
 			return false, fmt.Errorf("cs3 timing %#08x is not the vendor's", vendor)
 		}
 		vendor, fast = old, vendor // a killed load's: the vendor's after this one
-	} else if err := os.WriteFile(kept, fmt.Appendf(nil, "%x %x %x %x\n", vendor.c2, vendor.c4, vendor.c5, vendor.c6), 0o600); err != nil {
-		return false, fmt.Errorf("cs3 timing not kept: %w", err)
+	} else if err := keepTiming(dirs, vendor); err != nil {
+		if vendor != vendorCS3 {
+			return false, fmt.Errorf("cs3 timing not kept: %w", err)
+		}
+		unkept(err)
 	}
 	if err := r.apply(fast); err != nil {
 		_ = r.apply(vendor)
@@ -130,25 +156,46 @@ func (r cs3Regs) withFastWrites(kept string, load func() error) (ok bool, err er
 	err = load()
 	switch e := r.apply(vendor); {
 	case e == nil:
-		_ = os.Remove(kept) // one left behind names the vendor's words all the same
+		for _, dir := range dirs { // one left behind names the vendor's words all the same
+			_ = os.Remove(filepath.Join(dir, cs3Name))
+		}
 	case err == nil:
 		err = e
 	}
 	return true, err
 }
 
-// leftFast is the vendor's timing kept at path when now is the one a shift
-// makes of it, left by an app that was killed in a load.
+// keepTiming keeps t in the first of dirs that takes it.
 // TRLC-LINKS: REQ-SDS-005
-func leftFast(path string, now cs3Timing) (cs3Timing, bool) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the app's own file
-	if err != nil {
-		return cs3Timing{}, false
+func keepTiming(dirs []string, t cs3Timing) error {
+	var errs error
+	for _, dir := range dirs {
+		err := os.WriteFile(filepath.Join(dir, cs3Name), fmt.Appendf(nil, "%x %x %x %x\n", t.c2, t.c4, t.c5, t.c6), 0o600)
+		if err == nil {
+			return nil
+		}
+		errs = errors.Join(errs, err)
 	}
-	var t cs3Timing
-	if _, err := fmt.Sscanf(string(b), "%x %x %x %x", &t.c2, &t.c4, &t.c5, &t.c6); err != nil {
-		return cs3Timing{}, false
+	return errs
+}
+
+// leftFast is the vendor's timing, kept in one of dirs or vendorCS3, when now is
+// the one a shift makes of it, left by an app that was killed in a load.
+// TRLC-LINKS: REQ-SDS-005
+func leftFast(dirs []string, now cs3Timing) (cs3Timing, bool) {
+	for _, dir := range dirs {
+		b, err := os.ReadFile(filepath.Join(dir, cs3Name)) //nolint:gosec // G304: the app's own file
+		if err != nil {
+			continue
+		}
+		var t cs3Timing
+		if _, err := fmt.Sscanf(string(b), "%x %x %x %x", &t.c2, &t.c4, &t.c5, &t.c6); err != nil {
+			continue
+		}
+		if fast, ok := fastWrite(t); ok && fast == now {
+			return t, true
+		}
 	}
-	fast, ok := fastWrite(t)
-	return t, ok && fast == now
+	fast, ok := fastWrite(vendorCS3)
+	return vendorCS3, ok && fast == now
 }
