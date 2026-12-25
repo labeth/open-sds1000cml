@@ -270,7 +270,7 @@ func coreTable(t *[256]uint16, zero, step float64) {
 	const frac = 40
 	at, by := int64(zero*(1<<frac))+1<<(frac-9), int64(step*(1<<frac))
 	for v := range t {
-		t[v] = uint16(min(max(at>>(frac-8), 0), math.MaxUint16)) //nolint:gosec // G115: held within a word
+		t[v] = uint16(min(max(at>>(frac-8), 0), math.MaxUint16))
 		at += by
 	}
 }

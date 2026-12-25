@@ -72,7 +72,7 @@ func TestSteadyCoresKeepTheirTables(t *testing.T) {
 	if made > 25 || worst > .4 {
 		t.Errorf("drifting: %d tables, %.2f codes off", made, worst)
 	}
-	u.off[1][2] += 1
+	u.off[1][2]++
 	feed(400, still) // some seconds
 	if worst > .3 {
 		t.Errorf("after a jump: %.2f codes off", worst)
@@ -98,6 +98,7 @@ func TestCoreTablesAreTheCorrection(t *testing.T) {
 }
 
 // BenchmarkCoreObserve is what the measurement costs a record.
+// TRLC-LINKS: REQ-SDS-016
 func BenchmarkCoreObserve(b *testing.B) {
 	cal, err := DefaultInterleaveCalibration()
 	if err != nil {
