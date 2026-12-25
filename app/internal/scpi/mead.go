@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/labeth/open-dso-core/dsp"
+	"github.com/labeth/open-dso-core/measure"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
@@ -19,7 +20,8 @@ func findEdges(c []uint8) *meas.Edges { return meas.FindEdges(c) }
 
 // mead answers Ca-Cb:MEAD? <param>: edge delays between the two channels on
 // the published frame (PHA in degrees over A's period, SKEW between the
-// rising edges nearest the trigger).
+// rising edges nearest the trigger). A clipped channel's middle is not the
+// signal's, so its edges tell no delay.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 	if !meas.IsDelay(arg) {
@@ -29,6 +31,11 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 	h.sc.WithFrame(func(f *sample.Frame) {
 		if f == nil || a >= len(f.Traces) || b >= len(f.Traces) {
 			return
+		}
+		for _, ch := range [2]int{a, b} {
+			if lo, hi := measure.TraceClips(&f.Traces[ch], f.Len()); lo || hi {
+				return
+			}
 		}
 		// Both channels' edges on the 8-bit view.
 		value, ok = meas.Delay(arg, view8(&f.Traces[a]), view8(&f.Traces[b]), f.Len(), f.SampleS, f.TriggerAt)

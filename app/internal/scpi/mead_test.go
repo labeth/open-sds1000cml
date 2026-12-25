@@ -139,3 +139,20 @@ func TestPAVAMeanUnknownOnAliasedEnvelope(t *testing.T) {
 		t.Errorf("PKPK hidden: %q", v)
 	}
 }
+
+// A clipped channel's middle is not the signal's: no delay is told from it.
+// TRLC-LINKS: REQ-SDS-024
+func TestMEADOfAClippedChannel(t *testing.T) {
+	h, fs := newH(t)
+	const n = 1000
+	cut := square(n, 100, 15)
+	for i, c := range cut {
+		if c > 128 {
+			cut[i] = 255
+		}
+	}
+	fs.frame = &sample.Frame{SampleS: 1e-9, TriggerAt: 500, WinPoints: 500, Traces: []sample.Trace{{Codes8: square(n, 100, 5), Valid: n}, {Ch: 1, Codes8: cut, Valid: n}}}
+	if got := do(t, h, "C1-C2:MEAD? FRR"); got != "C1-C2:MEAD FRR,****\n" {
+		t.Errorf("%q", got)
+	}
+}
