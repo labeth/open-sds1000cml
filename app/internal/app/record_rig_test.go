@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,7 +37,25 @@ type sram struct {
 	id     uint32
 	hook   func(done, total int)
 	buf    [32 << 10]byte
+	// qualify: the image with the pulse trigger is loaded (rigImages).
+	qualify atomic.Bool
 }
+
+// rigImages are the general and the pulse trigger's image of the fabric m.
+type rigImages struct {
+	acq.ImageSwitcher
+	m *sram
+}
+
+func (i rigImages) LoadGeneral() error { i.m.qualify.Store(false); return nil }
+func (i rigImages) LoadQualify() error { i.m.qualify.Store(true); return nil }
+func (i rigImages) HasQualify() bool   { return true }
+func (i rigImages) HasStack() bool     { return false }
+func (i rigImages) HasPacket() bool    { return false }
+func (i rigImages) HasLine() bool      { return false }
+func (i rigImages) HasFrame() bool     { return false }
+func (i rigImages) HasStream() bool    { return false }
+func (i rigImages) HasFast() bool      { return false }
 
 func (m *sram) Arm(_ context.Context, c sramcapture.Config) error {
 	m.cfg, m.at = c, time.Now()
@@ -91,7 +110,7 @@ func (m *sram) SupportsManchester() (bool, error)           { return false, nil 
 func (m *sram) SupportsSequence() (bool, error)             { return false, nil }
 func (m *sram) SequenceOnly() (bool, error)                 { return false, nil }
 func (m *sram) SupportsEnvelope() (bool, error)             { return true, nil }
-func (m *sram) SupportsQualifier() (bool, error)            { return false, nil }
+func (m *sram) SupportsQualifier() (bool, error)            { return m.qualify.Load(), nil }
 func (m *sram) SupportsSymbol() (bool, error)               { return false, nil }
 func (m *sram) SupportsPanel() (bool, error)                { return false, nil }
 func (m *sram) SupportsDecodedCapture() (bool, error)       { return false, nil }
@@ -180,7 +199,9 @@ type recordRig struct {
 // overwritten meanwhile, so that who still reads it is seen.
 func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *recordRig {
 	t.Helper()
-	b := acq.New(acq.Config{Memory: &sram{signal: signal}, Panel: nullBus{}})
+	m := &sram{signal: signal}
+	b := acq.New(acq.Config{Memory: m, Panel: nullBus{}})
+	b.SetImages(rigImages{m: m})
 	c := &composition{acq: b, codes: board.NewModelCodes(nil)}
 	c.fe = analog.New(nullSPI{}, func(time.Duration) {}, nil)
 	c.fe.OnOffset(func(ch int, code uint16) {
@@ -235,7 +256,7 @@ func slotsKept(t *testing.T, env *scopeapp.Env) {
 	runtime.GC()
 	time.Sleep(10 * time.Millisecond) // the collector's cleanups run beside
 	if st := env.Records.Stats(); st.Lost != 0 || st.Twice != 0 {
-		t.Errorf("holds on the long records: %d forgotten, %d dropped twice", st.Lost, st.Twice)
+		t.Errorf("holds on the long records: %d forgotten, %d dropped twice; last lost by %s", st.Lost, st.Twice, st.LostBy)
 	}
 }
 
