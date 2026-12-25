@@ -31,7 +31,7 @@ scope. Unless a caption says otherwise they come from the simulator (`cmd/dsodem
 [open-dso-core](https://github.com/labeth/open-dso-core)), which runs the scope's panel, decoders and web
 server on a signal generator. The SPI bus is a 10 MHz flash read: `0B 00 10 00`, a dummy byte and
 `OPEN-SDS 0123`, data on C1 and clock on C2. LCD images are the 800 × 480 screen in the look the scope starts
-with.</sub>
+with. The pictures show the main branch; release 1.5.1 still has the earlier interface.</sub>
 
 ### On the scope
 
@@ -103,15 +103,15 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 | | |
 |---|---|
 | **Channels** | 2, sampled together |
-| **Sample rate** | **500 MS/s per channel**, real time, on both channels at once (1 GS/s aggregate) |
-| **Record length** | **1,048,576 samples per channel** at full rate, captured on every acquisition; the full record is read on STOP or SINGLE in 0.2 to 0.4 s |
-| **Live display** | **45–53 frames/s** on the LCD from 10 ns/div to 100 µs/div, protocol decode included (36 at 1 ms/div; the panel refreshes at 52 Hz); with a web page open, 50–62 frames/s for the page at 1 µs/div and faster, the LCD at 20 |
-| **Precision mode** | 16-bit filtered samples; decimation ×16 to ×1,048,576 for long records |
+| **Sample rate** | **500 MS/s per channel**, real time, on both channels at once; **1 GS/s** with one channel on, at timebases that record every sample and with the trigger on that channel |
+| **Record length** | **1,048,576 samples per channel** at full rate (2,097,152 with one channel at 1 GS/s), captured on every acquisition; the full record is read on STOP or SINGLE |
+| **Live display** | **40–48 pictures/s** on the LCD from 200 ns/div to 50 µs/div, about 40 with an SPI bus decoded, 26 at 500 µs/div and 11 at 5 ms/div; an open web page leaves the LCD about nine tenths of that and gets about 13 pictures/s itself |
+| **Precision mode** | 16-bit filtered samples at slow timebases; decimation ×16 to ×1,048,576 for long records. Choosing Precision as the mode does not yet change the record |
 | **Super-resolution** | up to a **×64 time grid** (31.25 ps), in software or stacked in the FPGA |
 | **Timebase** | 1 ns/div to 50 s/div |
 | **Roll mode** | AUTO at 10 ms/div and slower scrolls continuously, from captures or as a gap-free stream buffered in the scope's SRAM |
 | **Vertical** | 2 mV/div to 10 V/div; DC, AC or GND (AC and GND applied to the samples); 20 MHz bandwidth limit; probe ×1, ×10 or ×100 |
-| **Serial protocols** | **52**, each with a hardware trigger, decode and AUTO detection ([list](#serial-protocols)) |
+| **Serial protocols** | **52**, each with a hardware trigger and decode, and AUTO detection for all but Morse ([list](#serial-protocols)) |
 | **Streaming decode** | **continuous, gap-free protocol decoding**, not one capture at a time: each line sliced in the FPGA and streamed at up to 2.61M words a second; 921,600-baud UART ran for 3 minutes without losing a byte |
 | **Analysis** | 18 automatic measurements, cursors, math, FFT, waterfall (spectrogram), Bode, eye diagram and jitter, mask test, bus layers, BUS Visual, SOUND (audio meters, tuner, envelope, modulation, harmonics, Listen) |
 | **Interfaces** | web UI in any browser, phone remote, SCPI over VXI-11 (LAN), the scope's own LCD and front panel |
@@ -120,16 +120,13 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 
 * **Full-depth capture on both channels.** Every acquisition fills the scope's 2 MiB SRAM: 1 M
   samples per channel at 500 MS/s, 2.1 ms. While running, only a display-sized view of it is read,
-  so the screen keeps up; **STOP or SINGLE reads the full record** (0.2 to 0.4 s, with a loading
-  indicator), which can then be zoomed, measured, decoded and exported at full resolution. SINGLE
-  shows its capture at once, as a live frame, and stops; the full record of that same capture
-  follows. In Average, ERES and Precision, SINGLE completes one result as the live view does
-  and stops on it, and STOP keeps the result shown.
-  Changing V/div, offset or timebase on a stopped record redraws it from memory.
-* **Fast readout.** An isolated bus worker reads the FPGA by DMA into a ring shared with the app,
-  about 11 MB/s: a full record reaches the screen at 8 to 9 MB/s. For the live view the FPGA sends
-  an 8 KiB min/max envelope instead of the 2 MiB record, while the full record stays in the SRAM for
-  STOP, SINGLE and detailed review.
+  so the screen keeps up; **STOP or SINGLE reads the full record** (with a loading indicator), which
+  can then be zoomed, measured, decoded and exported at full resolution. SINGLE shows its capture at
+  once, as a live frame, and stops; the full record of that same capture follows. Changing V/div,
+  offset or timebase on a stopped record redraws it from memory.
+* **Fast readout.** An isolated bus worker reads the FPGA by DMA into a ring shared with the app.
+  For the live view the FPGA sends an 8 KiB min/max envelope instead of the 2 MiB record, while the
+  full record stays in the SRAM for STOP, SINGLE and detailed review.
 * **Calibrated five-way interleaving.** Each channel runs five 100 MS/s converters in turn. Per-core
   correction removes the interleave pattern (the comb drops from 11 codes to 0.15). The scope measures
   each core's offset and gain from its own records, so it fits any unit, not only the one it was
@@ -145,22 +142,21 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   ones back (an encode restart, then reloading the image). If they stay stuck, a notice on the LCD and the
   line under the web page's plot name them ("ADC fault: converter E2 not converting - restart the scope") and
   `/api/status` carries `adc_fault`; `adc_recoveries` counts the ones brought back.
-* **Precision mode.** At slow timebases the FPGA decimates by a power of two, ×16 to ×1,048,576,
+* **Precision samples.** At slow timebases the FPGA decimates by a power of two, ×16 to ×1,048,576,
   through a CIC filter. The ARM applies a 63-tap compensation filter and keeps 16-bit samples, so a
   slow record gains resolution instead of aliasing. The UI shows the resulting bandwidth and bit
   gain. The precision filter, the rounding to codes, the extremes of a record and of each drawn
   column and the interleave correction run on the CPU's NEON unit.
-* **Modes:** normal, average (a running average of up to 256 captures, aligned on the trigger),
-  enhanced resolution and precision.
+* **Modes:** normal. Average, enhanced resolution (ERES) and precision can be chosen too, but in this
+  version they do not yet change the record: it is the one normal mode takes.
 * **Live min/max envelope:** the FPGA reduces the screen to 4,096 min/max points, so narrow events
   stay visible at any zoom. Zoomed in until fewer of those points than pixels are shown (the LCD
   from 10×, the web page alike), the zoomed stretch of the same capture is read again at full
   detail, a min/max pair per column: a 1 MHz square at 200 µs/div zoomed 50× shows its 40 cycles,
   not the screen's points stretched. The points are put back in time order, so protocol decode,
-  masks and trigger placement run on live frames too. Average, ERES and precision use a decimated
-  live capture of 8,192 samples instead (their filtering needs true samples); the FFT takes 8,192 to
-  16,384 filtered samples, or up to 32,768 at the full rate at 5 µs/div and faster; eye diagram and
-  super-resolution read raw samples while in use.
+  masks and trigger placement run on live frames too. The FFT takes 8,192 to 16,384 filtered
+  samples, or up to 32,768 at the full rate at 5 µs/div and faster; eye diagram and super-resolution
+  read raw samples while in use.
 * **Roll mode.** In AUTO at 10 ms/div and slower the view scrolls instead of waiting for a
   trigger. By default (Roll: Chunked) it is built from back-to-back decimated captures, so a
   timebase change responds at once; the gaps between captures are left empty in the trace,
@@ -168,16 +164,16 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   switches to **gap-free streaming** on the FPGA's `stream` image: every averaged (or min/max)
   sample reaches the ARM, with the scope's SRAM as the stream's buffer, so a pause of the host
   loses nothing; a loss is reported, never silent.
-* **Responsive controls:** front-panel keys and lamps answer within tens of milliseconds, even
-  during a long readout; a LOADING indicator (LCD and web) shows while a record is being read.
-* **The LCD, the acquisition and the web page share one core, the LCD first.** The panel refreshes at
-  52 Hz, so the LCD draws at most 52 pictures a second: as many as the core allows, a new spectrum
-  in each, the acquisition slowed (never under 20 frames a second) only while the LCD falls behind
-  it. A web page gets at most 25 frames a second, and on a busy core one for every three LCD
-  pictures (never under 8 a second; twice that for half a second after a setting made on the page), so
-  an open page leaves the LCD nine tenths of its pictures. While a tool on
-  the page collects raw captures (super-resolution, the eye), the page's picture drops to 5 a
-  second and the tool gets as many captures as a fixed share of the core pays for.
+* **Responsive controls:** front-panel keys and lamps answer even during a long readout; a LOADING
+  indicator (LCD and web) shows while a record is being read.
+* **The LCD, the acquisition and the web page share one core, the LCD first.** The panel refreshes
+  at 52 Hz, so the LCD draws at most 52 pictures a second: as many as the core allows, a new
+  spectrum in each, the acquisition slowed (never under 20 frames a second) only while the LCD falls
+  behind it. A web page gets at most 25 frames a second, and on a busy core one for every three LCD
+  pictures (never under 8 a second; twice that for half a second after a setting made on the page),
+  so an open page leaves the LCD nine tenths of its pictures. While a tool on the page collects raw
+  captures (super-resolution, the eye) on a busy core, the page's picture drops to 5 a second and
+  the tool gets as many captures as a fixed share of the core pays for.
 
 ## Triggering
 
@@ -203,8 +199,8 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 
 ## Serial protocols
 
-Fifty-two protocols, each with an FPGA trigger, a decoder (on the scope and, the same, in the web
-UI), AUTO detection and a decoded stream:
+Fifty-two protocols (USB low and full speed count as one), each with an FPGA trigger, a decoder (on the
+scope and, the same, in the web UI) and a decoded stream, and AUTO detection for all but Morse:
 
 UART, I²C, SPI, CAN / CAN FD, FlexRay, ARINC 429, MIL-STD-1553, SENT, Manchester, USB low and full
 speed, LIN, DMX512, MIDI, Modbus RTU, 1-Wire, WS281x, DHT / AM230x, HDMI-CEC, SAE J1850 VPW, IR NEC,
@@ -214,8 +210,8 @@ Morse, DCF77, EM4100, EM4305, T55xx, STM8 SWIM, SDQ, PJON (PJDL), DSI, Qi, SD ca
 cJTAG, Maple bus, digital caliper, IR multi-protocol (Samsung, JVC, NEC16/42, Kaseikyo, Matsushita,
 Denon).
 
-The scope loads the FPGA image a protocol needs by itself (about 1 s). The first ten have receivers of
-their own:
+The scope loads the FPGA image a protocol needs by itself. The first ten have receivers of their
+own:
 
 | Protocol | FPGA image | Highlights |
 |---|---|---|
@@ -228,29 +224,28 @@ their own:
 | MIL-STD-1553 | frame | 16-bit words; parity |
 | SENT | frame | tick-calibrated nibbles; CRC |
 | Manchester | line | IEEE 802.3 and Thomas conventions |
-| USB low-speed | frame | PID and payload bytes |
+| USB low and full speed | frame | PID and payload bytes |
 
-USB full speed uses the USB receiver and MIDI the UART's; the other forty-one are on the `qualify`
-image's symbol trigger.
+MIDI uses the UART's receiver; the other forty-one are on the `qualify` image's symbol trigger.
 
-* **Auto** detects the bus once from a sampled capture at any timebase and fills the protocol, channel
-  roles, rate, SPI mode and bit order into the decoder settings, where the LCD, the web page and the
-  phone show and edit them; then it steps to a timebase whose live view reads the bus, and says so.
-  Everything (the decode, the packet list, the stream, the serial trigger) runs on those settings. When
-  they stop decoding for about two seconds at the timebase they decoded at (the probes moved to another
-  bus), Auto detects again. It looks at a decimated capture first, so UART, I2C, SPI, SENT and ARINC 429
-  are named in under a second and a half; buses that need the full sample rate (Manchester, MIL-1553,
-  CAN, USB, FlexRay) take a few seconds.
+* **Auto** detects the bus once from a sampled capture at any timebase and fills the protocol,
+  channel roles, rate, SPI mode and bit order into the decoder settings, where the LCD, the web page
+  and the phone show and edit them; then it steps to a timebase whose live view reads the bus, and
+  says so. Everything (the decode, the packet list, the stream, the serial trigger) runs on those
+  settings. When they stop decoding for about two seconds at the timebase they decoded at (the
+  probes moved to another bus), Auto detects again. It looks at a decimated capture first, so UART,
+  I2C, SPI, SENT and ARINC 429 are named soonest; buses that need the full sample rate (Manchester,
+  MIL-1553, CAN, USB, FlexRay) take longer.
 * **AUTO in BUS** scans for the bus anew and frames it for reading: the vertical fitted with the
-  threshold midway, the hardware trigger on the start of each frame (I2C's START, SPI's first word after
-  its idle, CAN's SOF, a MIL-1553 command word, the first UART character after an idle gap, ...), the
-  trigger near the left and whole messages on screen with every bit resolved. AUTO names a bus from
-  Default setup in about 4 to 9 s (5.2 s on average over 60 bench buses of all 52 protocols), and
-  arms its trigger about 1 s later when the protocol's FPGA image has to load.
-* **Decode before frame rate in BUS:** where the live view is too coarse for the bus (an envelope
-  at a slow timebase, or the roll view: a 115200 Bd UART at 10 ms/div), BUS reads records sampled
-  just finely enough for the bus instead and decodes them (a record every 0.35 s at 10 ms/div); the
-  timebase or the bus changing tries the fast live view again first.
+  threshold midway, the hardware trigger on the start of each frame (I2C's START, SPI's first word
+  after its idle, CAN's SOF, a MIL-1553 command word, the first UART character after an idle gap,
+  ...), the trigger near the left and whole messages on screen with every bit resolved. On the
+  bench, over ten buses, AUTO named the right one on 400 of 400 presses, in 4 to 5 s as a rule and 8
+  s at most; its trigger is armed a little later when the protocol's FPGA image has to load.
+* **Decode before frame rate in BUS:** where the live view is too coarse for the bus (an envelope at
+  a slow timebase, or the roll view: a 115200 Bd UART at 10 ms/div), BUS reads records sampled just
+  finely enough for the bus instead and decodes them; the timebase or the bus changing tries the
+  fast live view again first.
 * **Bus layers:** application decoders stacked on a decoded bus, as sigrok's: SPI flash, SD card, AVR ISP,
   radios, network chips, converters and sensors on SPI (22); EDID, clocks, EEPROMs, port expanders and
   sensors on I²C (16, with by-address and address-filter views); S.BUS, ARM trace, a Bluetooth module and
@@ -264,7 +259,7 @@ BUS's Stream view decodes the bus continuously, not one capture at a time, into 
 transcript on the LCD, the web page and the phone; leaving the view ends the stream. It runs until it is
 stopped by hand, errors counted, or on request until a value or a decode error, and then shows the full-rate record around the event.
 
-* **The first ten, MIDI and USB full speed** stream from their FPGA receivers' decoded events, with
+* **The first ten and MIDI** stream from their FPGA receivers' decoded events, with
   the full-rate record kept for every frame. UART at **921,600 baud ran lossless for 3 minutes**
   (16.6 M bytes); at higher rates a lost event is marked, never silently dropped.
 * **The symbol trigger's buses** stream on the `bits` image: each line sliced at its level in the
@@ -330,10 +325,9 @@ and the timing margin left on each side.
 * **Math:** C1 − C2, C2 − C1, C1 + C2, C1 × C2, and carrier removal using FFT peaks.
 * **FFT** with a peak table (up to 64 peaks; a peak you pick on the web follows its tone within a few
   bins; when the tone is gone it reads greyed as lost for 3 s, then is cleared), harmonics and THD.
-  The LCD takes two 8,192-point spectra for each picture (about 21 pictures a second at 1 µs/div,
-  12 at 100 µs/div).
+  The LCD takes two 8,192-point spectra for each picture (about 15 pictures a second).
 * **Waterfall** (spectrogram): the spectrum over time; each capture paints a row for every
-  2048-point stretch of its record (about 11 pictures a second).
+  2048-point stretch of its record.
 * **Bode:** gain and phase of a circuit against a log frequency axis, from its input on one channel
   and its output on the other while a source steps through the frequencies.
 * **Eye diagram and jitter:** software clock recovery; TIE rms and peak-to-peak, RJ / DJ split,
@@ -342,7 +336,7 @@ and the timing margin left on each side.
   with interpolating, cubic or drizzle kernels, or on a UART byte the FPGA triggers on. The **FPGA
   stacking image** accumulates the hits in hardware, streaming the record through its scan four
   samples a clock, using the same captured records across every tile to avoid acquisition-dependent
-  seams. Phase-coherent equivalent-time folding resolves clocks above the trigger comparator's range.
+  seams.
 * **SOUND** (SPECTRUM's Sound view on the LCD, its own workspace on the web page, the Sound tab on
   the phone): both channels streamed gap-free at 61 kSa/s; level meters against dBu, dBV or a preset
   reference (Eurorack, line levels, guitar); a tuner with cents, strobe and pitch over time, V/oct
@@ -437,8 +431,8 @@ triggering or decoding. This firmware adds:
   error;
 * **streaming decode**: protocol traffic decoded continuously, without the gaps between captures,
   and drawn as what it carries;
-* zone triggering, eye-diagram and jitter analysis, a waterfall, Bode plots, SOUND, precision mode
-  and super-resolution;
+* zone triggering, eye-diagram and jitter analysis, a waterfall, Bode plots, SOUND, precision
+  samples at slow timebases and super-resolution;
 * a complete browser interface, a phone remote, sigrok export, and open source you can extend.
 
 ## Install, update and remove
@@ -448,7 +442,8 @@ the scope on a LAN for the web UI, the phone remote and SCPI, and a browser with
 Nothing is written to the scope's own flash: the firmware runs from the stick, and its settings are
 kept on the stick.
 
-**Install** from a [release](https://github.com/labeth/open-sds1000cml/releases), no build needed:
+**Install** from a [release](https://github.com/labeth/open-sds1000cml/releases), no build needed
+(release 1.5.1 still has the earlier interface, not the one in the pictures above):
 
 1. Download `open-sds1000cml-<version>-usb.zip` (and `SHA256SUMS` to check it:
    `sha256sum -c SHA256SUMS --ignore-missing`).
