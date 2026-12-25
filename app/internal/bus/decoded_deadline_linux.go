@@ -17,7 +17,7 @@ type DecodedDeadline struct {
 	policy   uintptr
 	priority int32
 	procs    int
-	// raised are the process's other threads RaiseProcess put at the same
+	// raised are the process's other threads RaiseProcess put at a
 	// real-time priority (restored on Close).
 	raised []int
 }
@@ -46,7 +46,9 @@ func (d *Dev) StartDecodedDeadline() (*DecodedDeadline, error) {
 		runtime.UnlockOSThread()
 		return nil, err
 	}
-	priority := int32(1)
+	// Above the threads RaiseProcess raises: at one priority a garbage
+	// collection's thread would run on while the FPGA's queue fills.
+	priority := int32(raisedPriority + 1)
 	// Reset scheduling in any child thread the runtime creates here.
 	const fifoResetOnFork = 1 | 0x40000000
 	_, _, err = syscall.RawSyscall(syscall.SYS_SCHED_SETSCHEDULER, 0, fifoResetOnFork, uintptr(unsafe.Pointer(&priority))) //nolint:gosec // G103: the system call takes its argument by address
@@ -80,13 +82,16 @@ func (s *DecodedDeadline) Pause() error {
 	}
 }
 
-// RaiseProcess puts every other thread of this process at the deadline's
-// real-time priority: Go preempts a goroutine that runs ten milliseconds
-// without a scheduling point, and a locked thread gets its goroutine back
-// only through another of the runtime's threads. At normal priority that
-// thread waited behind the app for 17 to 32 ms, and the stream drum's
-// banks went unread meanwhile. Only the acquisition worker, which allocates
-// nothing while streaming, calls it.
+// raisedPriority is the real-time priority of the threads RaiseProcess raises.
+const raisedPriority = 1
+
+// RaiseProcess puts every other thread of this process at a real-time
+// priority just under the deadline's: Go preempts a goroutine that runs ten
+// milliseconds without a scheduling point, and a locked thread gets its
+// goroutine back only through another of the runtime's threads. At normal
+// priority that thread waited behind the app for 17 to 32 ms, and the stream
+// drum's banks went unread meanwhile. Only the acquisition worker, which
+// allocates little while streaming, calls it.
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
 func (s *DecodedDeadline) RaiseProcess() {
 	if s == nil {
@@ -97,7 +102,7 @@ func (s *DecodedDeadline) RaiseProcess() {
 		return
 	}
 	self := syscall.Gettid()
-	priority := int32(1)
+	priority := int32(raisedPriority)
 	const fifoResetOnFork = 1 | 0x40000000
 	for _, t := range tasks {
 		tid, err := strconv.Atoi(t.Name())

@@ -5,6 +5,9 @@ package bus
 import (
 	"testing"
 	"time"
+
+	"github.com/labeth/open-dso-core/decodedlines"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
 // The pump looks at the 2^9 stream about as rarely as before (a bank fills
@@ -49,5 +52,34 @@ func TestSpinPauseGivesTheReaderTheCore(t *testing.T) {
 	w.sShared = false
 	if d := w.spinPause(6 * time.Millisecond); d != 0 {
 		t.Fatalf("no shared ring: paused %v", d)
+	}
+}
+
+// A look that finds a full host queue reads on, so a pause's backlog is gone
+// in that look and not at one queue each half millisecond, up to what the
+// FPGA can have held; the transcript's health tells the most a look found and
+// the longest time between two.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestPumpDrainsTheBacklogOfAPause(t *testing.T) {
+	f := &workerFake{}
+	f.active.Store(1)
+	capture, err := sramcapture.New(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &acquisitionWorker{bus: f, capture: capture, active: true, epoch: 7, lines: decodedlines.New(10, 1000)}
+	f.remaining.Store(1500)
+	w.pump()
+	if left := f.remaining.Load(); w.fault != nil || left != 0 || w.lines.Units != 1500 || w.lines.FifoHigh != 1500 {
+		t.Fatalf("a backlog of 1500: %d left, %d read, high %d (%v)", left, w.lines.Units, w.lines.FifoHigh, w.fault)
+	}
+	time.Sleep(20 * time.Millisecond)
+	f.remaining.Store(10_000)
+	w.pump()
+	if left := f.remaining.Load(); left != 10_000-eventFIFO {
+		t.Fatalf("a queue that never empties: one look left %d of 10000, want %d", left, 10_000-eventFIFO)
+	}
+	if w.lines.Gap < 20*time.Millisecond {
+		t.Fatalf("the longest time between looks: %v, want 20 ms or more", w.lines.Gap)
 	}
 }

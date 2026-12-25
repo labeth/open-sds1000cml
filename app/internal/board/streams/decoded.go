@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/labeth/open-dso-core/decodedlines"
 	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	"github.com/labeth/open-sds1000cml/app/internal/bus"
@@ -27,6 +28,7 @@ type DecodedStreams struct {
 
 	mu    sync.Mutex
 	stats Stats          // DecodedStreamMode and DecodedWeb, as the snapshot shows them
+	lost  uint64         // events the scope's stream has lost (noteLost)
 	adopt *adoptedRecord // a decoded stream's record for the stopped loop to show
 
 	decodedCfg      sramcapture.Config // the running decoded capture's configuration (acquisition owner)
@@ -92,7 +94,15 @@ func newDecodedStreams(h decodedHost, done <-chan struct{}) *DecodedStreams {
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
 func (d *DecodedStreams) fillStats(s *Stats) {
 	d.mu.Lock()
-	s.DecodedStreamMode, s.DecodedWeb = d.stats.DecodedStreamMode, d.stats.DecodedWeb
+	s.DecodedStreamMode, s.DecodedWeb = decodedlines.StreamMode(d.stats.DecodedStreamMode, d.lost), d.stats.DecodedWeb
+	d.mu.Unlock()
+}
+
+// noteLost keeps how many events the scope's stream has lost, for its mode.
+// TRLC-LINKS: REQ-SDS-018
+func (d *DecodedStreams) noteLost(lost uint64) {
+	d.mu.Lock()
+	d.lost = lost
 	d.mu.Unlock()
 }
 

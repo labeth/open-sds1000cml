@@ -42,6 +42,7 @@ type acquisitionWorker struct {
 	// decoded-stream transcript built here (ADR-STREAM-LINES-IN-WORKER).
 	lines      *decodedlines.Transcript
 	linesAt    time.Time                // when the transcript last took events
+	looked     time.Time                // the pump's last look, since lines took over
 	linesStore *decodedlines.Transcript // reused across streams
 	// Stream-bank pump (ADR-STREAM-IMAGE): drained words wait in sring.
 	sOn                bool
@@ -323,9 +324,13 @@ func (w *acquisitionWorker) pump() {
 	}
 	if w.lines != nil {
 		now := time.Now()
+		if !w.looked.IsZero() {
+			w.lines.Look(0, now.Sub(w.looked))
+		}
+		w.looked = now
 		if len(events) > 0 {
-			w.lines.Add(events)
 			w.linesAt = now
+			w.pumpLines(events)
 		} else if w.lines.Pending() && now.Sub(w.linesAt) >= lineIdleFlush {
 			// the bus went quiet with a line half full (a byte stream fills
 			// sixteen slowly): end it, so a reader sees the burst now
@@ -346,6 +351,33 @@ func (w *acquisitionWorker) pump() {
 		}
 		w.count++
 	}
+}
+
+// eventFIFO is the events the FPGA's queue holds: 1024 at the decoder and 512
+// at the host, the most one look can find.
+const eventFIFO = 1024 + 512
+
+// pumpLines puts the events a look read into the transcript, with the rest of
+// a backlog: a full host queue has more behind it, and waiting half a
+// millisecond or as long as the read took (workerPollWait) drained it hardly
+// faster than a 10 Mbit/s FlexRay bus fills it. One look takes no more than
+// the queue holds, so the time after it stays the app's.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func (w *acquisitionWorker) pumpLines(events []sramcapture.DecodedEvent) {
+	found := 0
+	for {
+		found += len(events)
+		w.lines.Add(events)
+		if len(events) < len(w.events) || found >= eventFIFO {
+			break
+		}
+		var err error
+		if events, err = w.capture.ReadDecodedEventsInto(w.epoch, w.events[:]); err != nil {
+			w.fault = err
+			break
+		}
+	}
+	w.lines.Look(found, 0)
 }
 
 // TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
@@ -378,6 +410,10 @@ func (w *acquisitionWorker) stream(enabled bool) error {
 		if err != nil {
 			return err
 		}
+		// Without it the pump waited 17 to 32 ms behind the app now and then
+		// for a thread of the runtime's, and a 10 Mbit/s FlexRay bus fills the
+		// FPGA's queue in 11: a burst lost every minute or two.
+		w.deadline.RaiseProcess()
 	}
 	w.active = true
 	return nil
@@ -512,7 +548,7 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 				w.linesStore = decodedlines.New(int(value), workerLineCapacity)
 			}
 			w.linesStore.Reset(int(value))
-			w.lines = w.linesStore
+			w.lines, w.looked = w.linesStore, time.Time{}
 			if errors.Is(w.fault, errWorkerQueueOverflow) {
 				// The queue overflowed before the switch (a busy bus fills it
 				// while the stream is being set up, about a second): the

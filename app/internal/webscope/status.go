@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/labeth/open-dso-core/decodedlines"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/streamview"
 	"github.com/labeth/open-dso-core/uimodel/panel"
@@ -107,9 +108,13 @@ func (s *Scope) status() any {
 	}); ok {
 		if v, on := sr.StreamStatus(); on {
 			rep.Stream = &streamStatus{
-				State: v.State.String(), Label: v.Label, Units: v.Units, Errors: v.Errors,
+				State: v.State.String(), Label: v.Label, Units: v.Units, Errors: v.Errors, Checked: v.Checked, CheckedAs: v.CheckedAs,
 				Lost: v.Lost, Lines: v.Lines, UnitsPerSecond: v.UnitsPerSecond, Err: v.Err, Note: v.Note, Record: v.RecordAvailable,
 				TriggerLine: v.TriggerLine, Mode: v.Mode,
+				FifoHigh: v.Health.FifoHigh, GapMs: float64(v.Health.Gap.Microseconds()) / 1000, Bursts: v.Health.Bursts,
+			}
+			for _, l := range v.Health.Last[:min(v.Health.Bursts, decodedlines.LossBursts)] {
+				rep.Stream.LastBursts = append(rep.Stream.LastBursts, lossBurst{l.At.Seconds(), l.Lost})
 			}
 		}
 	}
@@ -193,20 +198,36 @@ func (s *Scope) codesIn(st engine.Stats) engine.Stats {
 	return st
 }
 
+// lossBurst is events the stream lost close together: how many, and when from
+// the stream's first event on.
+type lossBurst struct {
+	AtS  float64 `json:"at_s"`
+	Lost uint64  `json:"lost"`
+}
+
 // streamStatus is the decoded stream in /api/status (ADR-PANEL-DECODED-STREAM).
 type streamStatus struct {
-	State          string  `json:"state"`
-	Label          string  `json:"label"`
-	Units          uint64  `json:"units"`
-	Errors         uint64  `json:"errors"`
-	Lost           uint64  `json:"lost"`
-	Lines          int     `json:"lines"`
-	UnitsPerSecond float64 `json:"units_per_s"`
-	Err            string  `json:"err,omitempty"`
-	Note           string  `json:"note,omitempty"` // while starting: why it takes seconds
-	Record         bool    `json:"record"`
-	TriggerLine    int     `json:"trigger_line"`
-	Mode           string  `json:"mode,omitempty"` // gap-free (FPGA or software decode) or captures with the share read
+	State     string `json:"state"`
+	Label     string `json:"label"`
+	Units     uint64 `json:"units"`
+	Errors    uint64 `json:"errors"`
+	Checked   uint64 `json:"checked"`    // what the errors were found among
+	CheckedAs string `json:"checked_as"` // frames, words or units
+	Lost      uint64 `json:"lost"`
+	// FifoHigh is the most events a look found in the FPGA's queue, GapMs the
+	// longest time between two looks, Bursts the losses and LastBursts the
+	// newest of them.
+	FifoHigh       uint32      `json:"fifo_high"`
+	GapMs          float64     `json:"gap_ms"`
+	Bursts         uint32      `json:"bursts"`
+	LastBursts     []lossBurst `json:"last_bursts,omitempty"`
+	Lines          int         `json:"lines"`
+	UnitsPerSecond float64     `json:"units_per_s"`
+	Err            string      `json:"err,omitempty"`
+	Note           string      `json:"note,omitempty"` // while starting: why it takes seconds
+	Record         bool        `json:"record"`
+	TriggerLine    int         `json:"trigger_line"`
+	Mode           string      `json:"mode,omitempty"` // gap-free (FPGA or software decode) or captures with the share read
 }
 
 // ladder is the timebase ladder and what follows from it, worked out once:

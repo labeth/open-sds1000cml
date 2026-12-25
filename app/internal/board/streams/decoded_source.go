@@ -78,3 +78,7 @@ func (s streamSource) DiscardDecodedRecord() { s.e.DiscardDecodedRecord() }
 // DecodedStreamMode says how the stream runs, for the displays.
 // TRLC-LINKS: REQ-SDS-018
 func (s streamSource) DecodedStreamMode() string { return s.e.DecodedStreamMode() }
+
+// NoteStreamLost tells the streams what the scope's stream has lost.
+// TRLC-LINKS: REQ-SDS-018
+func (s streamSource) NoteStreamLost(lost uint64) { s.e.noteLost(lost) }
