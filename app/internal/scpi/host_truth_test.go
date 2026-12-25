@@ -56,6 +56,24 @@ func TestTRSESaysWhatRuns(t *testing.T) {
 	}
 }
 
+// The count beside AVERAGE counts, and what ACQW cannot do it refuses.
+// TRLC-LINKS: REQ-SDS-024
+func TestACQWAverageCount(t *testing.T) {
+	h, fs := newH(t)
+	if got := do(t, h, "ACQW AVERAGE,64;ACQW?;AVGA?"); got != "ACQW AVERAGE\nAVGA 64\n" {
+		t.Errorf("got %q", got)
+	}
+	fs.stats.AcqMode = engine.AcqNormal
+	for line, want := range map[string]string{
+		"ACQW AVERAGE,0": outOfRange, "ACQW AVERAGE,257": outOfRange, "ACQW AVERAGE,X": outOfRange,
+		"ACQW PEAK_DETECT,4": errHeader + "\n", "ACQW PRECISION": outOfRange,
+	} {
+		if got := do(t, h, line); got != want || fs.stats.AcqMode != engine.AcqNormal || fs.stats.AvgCount != 64 {
+			t.Errorf("%s: %q, mode %d, count %d", line, got, fs.stats.AcqMode, fs.stats.AvgCount)
+		}
+	}
+}
+
 // What nothing applies is not echoed: a unit of amperes, a deskew, a probe
 // factor under the front end's least.
 // TRLC-LINKS: REQ-SDS-024

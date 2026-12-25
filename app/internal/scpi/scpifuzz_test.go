@@ -125,6 +125,10 @@ func TestSCPIFuzzSetQueryInvariant(t *testing.T) {
 	gens := []func() round{
 		func() round { // UNIT: volts alone
 			ch, u := 1+rng.Intn(2), pick("V", "A")
+			says := ""
+			if u == "A" {
+				says = "Data out of range\n"
+			}
 			return round{
 				fmt.Sprintf("C%d:UNIT %s", ch, u), says,
 				fmt.Sprintf("C%d:UNIT?", ch), fmt.Sprintf("C%d:UNIT V\n", ch),

@@ -86,7 +86,7 @@
 "TRSE EDGE,SR,C9"	"Command header error\n"
 "TRSE EDGE,SR"	"Command header error\n"
 "TRSE EDGE,SR,C1"	""
-"TRSE EDGE"	""
+"TRSE EDGE"	"Command header error\n"
 "TRSE?"	"TRSE EDGE,SR,C1,HT,OFF\n"
 "TRCP?"	"TRCP DC\n"
 "TRCP DC"	""
