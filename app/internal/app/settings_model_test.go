@@ -201,7 +201,9 @@ func TestZonesFollowTheProbe(t *testing.T) {
 	if z := r.m.Zones(); z[0].VLo != 10 || z[0].VHi != 20 || z[1].VLo != 1 || z[1].VHi != 2 {
 		t.Fatalf("CH1 at 10x: %+v", z)
 	}
-	r.afe.SetVdivV(0, .2) // another setting leaves them
+	if err := r.afe.SetVdivV(0, .2); err != nil { // another setting leaves them
+		t.Fatal(err)
+	}
 	r.afe.SetProbe(0, 1)
 	if z := r.m.Zones(); z[0].VLo != 1 || z[0].VHi != 2 {
 		t.Fatalf("back at 1x: %+v", z)
