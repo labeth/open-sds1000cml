@@ -3,7 +3,9 @@
 package app
 
 import (
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"runtime"
 	"runtime/debug"
@@ -11,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/labeth/open-dso-core/framecalc"
 	scope "github.com/labeth/open-sds1000cml/app"
 )
 
@@ -84,6 +87,57 @@ func TestTheScopeLivesInItsMemory(t *testing.T) {
 			t.Logf("%d channels, %s: %.1f MB live", chans, s.name, float64(live)/(1<<20))
 			if live > uint64(most) { //nolint:gosec // G115: a sum of sizes
 				t.Errorf("%d channels, %s: %d bytes live, the table has %d", chans, s.name, live, most)
+			}
+		}
+	}
+}
+
+// The same of the views that work on a stopped longest record, on lines that
+// change every 10 ns: the most edges a record can have a decoder keep.
+// TRLC-LINKS: REQ-SDS-164
+func TestTheViewsLiveInTheirMemory(t *testing.T) {
+	defer debug.SetGCPercent(debug.SetGCPercent(10))
+	r := newRecordRig(t, func(_ uint32, ns float64) float64 {
+		if math.Mod(math.Abs(ns), 20) < 10 {
+			return 40
+		}
+		return -40
+	})
+	workspace := func(w string) { r.post("/api/panel", fmt.Sprintf(`{"workspace":%q}`, w)) }
+	set := func(row string, v int) { r.post("/api/sheets/set", fmt.Sprintf(`{"row":%q,"value":%d}`, row, v)) }
+	bus := func(proto int) func() {
+		return func() { workspace("bus"); set("bus.protocol", proto) }
+	}
+	for _, chans := range []int{2, 1} {
+		r.deepRecord(chans)
+		r.stop()
+		for _, s := range []struct {
+			name string
+			do   func()
+		}{
+			{"UART", func() { bus(framecalc.ProtoUART)(); set("bus.baud", 115200) }},
+			{"UART inverted", func() { set("bus.line", 1) }},
+			{"I2C", bus(framecalc.ProtoI2C)},
+			{"SPI", bus(framecalc.ProtoSPI)},
+			{"CAN", bus(framecalc.ProtoCAN)},
+			{"Manchester", bus(framecalc.ProtoManchester)},
+			{"no bus", bus(framecalc.ProtoOff)},
+			{"spectrum", func() { workspace("spectrum") }},
+			{"measurements", func() { workspace("measure") }},
+			{"compare", func() { workspace("compare") }},
+			{"scope", func() { workspace("scope") }},
+		} {
+			live := peakLive(func() {
+				s.do()
+				time.Sleep(500 * time.Millisecond) // the view's own work runs beside
+				r.drain("/api/screen.png")
+				time.Sleep(500 * time.Millisecond)
+			})
+			// the records' memories not made yet count as well
+			live += uint64((recordSlots - r.Records.Stats().Made) * recordSamples * bytesPerSample) //nolint:gosec // G115: a sum of sizes
+			t.Logf("%d channels, %s: %.1f MB live with every record", chans, s.name, float64(live)/(1<<20))
+			if live > uint64(worstMemory()) { //nolint:gosec // G115: a sum of sizes
+				t.Errorf("%d channels, %s: %d bytes live, the table has %d", chans, s.name, live, worstMemory())
 			}
 		}
 	}

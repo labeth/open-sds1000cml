@@ -27,7 +27,7 @@ const (
 var memoryTable = []memoryUse{
 	{"the long records", recordSlots * recordSamples * bytesPerSample},
 	{"the program at rest: tables, screen, short frames", 4 << 20},
-	{"a bus search's strided lines and spans", 4 << 20},
+	{"a decode's edges, spans and packets, or a bus search's", 7 << 20},
 	{"a picture drawn for a page or a program", 3 << 20},
 	{"a SCPI waveform", 3 << 20},
 	{"the pages' replies on their way", 2 << 20},
