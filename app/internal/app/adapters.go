@@ -67,6 +67,15 @@ func (s scopeSource) ForceTrigger() {
 	}
 }
 
+// SetSerialMode arms or disarms the serial trigger (the web's, and SCPI's
+// TRSE EDGE over one).
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-024
+func (s scopeSource) SetSerialMode(m int) {
+	if x, ok := s.Engine.(interface{ SetSerialMode(int) }); ok {
+		x.SetSerialMode(m)
+	}
+}
+
 // webEngine is the HAL scope's engine as the web scope takes it
 // (webscope.Engine): the instrument model's controls and the owner's
 // parts, the cycle's quiet lock, the board's bus errors and lamp lag in
@@ -174,14 +183,6 @@ func (w *webEngine) MaskFails() []engine.MaskFail {
 func (w *webEngine) SetSerialParams(p engine.SerialParams) {
 	if x, ok := w.Engine.(interface{ SetSerialParams(engine.SerialParams) }); ok {
 		x.SetSerialParams(p)
-	}
-}
-
-// SetSerialMode arms or disarms the serial trigger.
-// TRLC-LINKS: REQ-SDS-013
-func (w *webEngine) SetSerialMode(m int) {
-	if x, ok := w.Engine.(interface{ SetSerialMode(int) }); ok {
-		x.SetSerialMode(m)
 	}
 }
 
