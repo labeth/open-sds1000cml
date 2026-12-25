@@ -245,3 +245,16 @@ func TestTheAcquisitionModesDoNotOvershoot(t *testing.T) {
 		}
 	}
 }
+
+// ERes chosen right after Default Setup filters: it has a length that does, and
+// the row offers none that does not.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-010
+func TestEnhancedResolutionWorksAfterDefaultSetup(t *testing.T) {
+	r := newRecordRig(t, noisy)
+	n := r.seq()
+	r.post("/api/panel", `{"button":"defaultsetup"}`)
+	r.after(n+2, "frame after Default Setup", func(f *sample.Frame) bool { return !strings.Contains(f.Cond.Filter, "ERES") })
+	n = r.seq()
+	r.post("/api/panel", `{"set":{"row":"acq.mode","text":"ERes"}}`)
+	r.after(n, "frame filtered by the default length", func(f *sample.Frame) bool { return strings.Contains(f.Cond.Filter, "ERES 15-point") })
+}
