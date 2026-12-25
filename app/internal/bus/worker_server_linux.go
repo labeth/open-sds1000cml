@@ -38,6 +38,8 @@ type acquisitionWorker struct {
 	ring        []byte
 	events      [512]sramcapture.DecodedEvent
 	response    [workerHeader + workerPayload]byte
+	reply       []byte   // the shared memory's reply area; nil: replies go through the socket whole
+	timing      slowRead // the read being served
 	// lines, when set, receives the drained events instead of the ring: the
 	// decoded-stream transcript built here (ADR-STREAM-LINES-IN-WORKER).
 	lines      *decodedlines.Transcript
@@ -278,6 +280,7 @@ func RunAcquisitionWorker(gpmcFD, socketFD int, logf func(string, ...any)) error
 	// The stream ring is pinned before any stream: pinning took about 0.19 s,
 	// and a stream started meanwhile filled the drum's ring at 2.6M words/s.
 	w.pinStreamRing()
+	w.mapReplyArea()
 	return w.serve(socketFD)
 }
 
@@ -724,6 +727,27 @@ func workerPollWait(busy time.Duration) time.Duration {
 	return max(500*time.Microsecond, busy)
 }
 
+// send gives the kernel the n bytes of the reply at hand; left is n when it
+// does not take them yet. ENOBUFS is one such answer: the kernel had no memory
+// to hold the packet. Ending on it killed the app's bus at 1.5 MBd.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (w *acquisitionWorker) send(fd, n int) (left int, err error) {
+	sent, _, errno := syscall.RawSyscall(syscall.SYS_WRITE, uintptr(fd), uintptr(unsafe.Pointer(&w.response[0])), uintptr(n)) //nolint:gosec // G103: the system call takes its argument by address
+	switch {
+	case errno == syscall.ENOBUFS:
+		w.timing.refused++
+		return n, nil
+	case errno == syscall.EAGAIN || errno == syscall.EINTR:
+		return n, nil
+	case errno != 0:
+		return n, errno
+	case int(sent) != n:
+		return n, errors.New("short worker response")
+	}
+	w.timing.end(w.logf)
+	return 0, nil
+}
+
 // serve polls a local packet socket with a 500 us deadline. Commands wake it
 // immediately; absent commands still leave the FPGA drain independent of Go's
 // GUI goroutines. All packet and event buffers are allocated before streaming.
@@ -753,17 +777,9 @@ func (w *acquisitionWorker) serve(fd int) error {
 		w.streamPump()
 		busy := time.Since(t0)
 		if pending != 0 {
-			n, _, errno := syscall.RawSyscall(syscall.SYS_WRITE, uintptr(fd), uintptr(unsafe.Pointer(&w.response[0])), uintptr(pending)) //nolint:gosec // G103: the system call takes its argument by address
-			if errno == 0 {
-				if int(n) != pending {
-					return errors.New("short worker response")
-				}
-				pending = 0
-			} else if errno != syscall.EAGAIN && errno != syscall.EINTR && errno != syscall.ENOBUFS {
-				// ENOBUFS is transient on a packet socket: the kernel could not
-				// buffer this response yet. Exiting on it kills the app's bus
-				// at 1.5 MBd; the next iteration retries.
-				return errno
+			var err error
+			if pending, err = w.send(fd, pending); err != nil {
+				return err
 			}
 		}
 		if pending == 0 { //nolint:nestif // the socket's read path, taken only with no reply pending
@@ -777,18 +793,15 @@ func (w *acquisitionWorker) serve(fd int) error {
 				if int(n) != workerHeader && !withParams || binary.LittleEndian.Uint32(request[:4]) != workerMagic || request[11] != 1 {
 					return errors.New("invalid worker request framing")
 				}
-				pending = w.handle(request[:n])
+				w.timing.begin(op)
+				pending = w.place(w.handle(request[:n]))
+				w.timing.handled()
 				// Answer before the next FPGA drain: a pump between request and
 				// reply puts a FIFO read into every register round trip and holds
 				// a decoded stream below 921600 Bd.
-				n, _, errno := syscall.RawSyscall(syscall.SYS_WRITE, uintptr(fd), uintptr(unsafe.Pointer(&w.response[0])), uintptr(pending)) //nolint:gosec // G103: the system call takes its argument by address
-				if errno == 0 {
-					if int(n) != pending {
-						return errors.New("short worker response")
-					}
-					pending = 0
-				} else if errno != syscall.EAGAIN && errno != syscall.EINTR && errno != syscall.ENOBUFS {
-					return errno
+				var err error
+				if pending, err = w.send(fd, pending); err != nil {
+					return err
 				}
 				continue
 			} else if errno != syscall.EAGAIN && errno != syscall.EINTR {

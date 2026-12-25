@@ -47,8 +47,19 @@ import (
 
 // TRLC-LINKS: REQ-SDS-167
 func logf(format string, a ...any) {
+	if l := appLog.Load(); l != nil {
+		l.Printf("[app] "+format, a...)
+		return
+	}
 	fmt.Printf("[app] "+format+"\n", a...)
 }
+
+// appLog is the running scope's log: no line waits for the USB disk, and the
+// disk holds a bounded part of it. nil before Run: straight to the output.
+var appLog atomic.Pointer[scopeapp.Log]
+
+// logFlush is the most the end of the process waits for the log's last lines.
+const logFlush = 2 * time.Second
 
 // findInheritedFD scans /proc/self/fd for the descriptor whose link target is
 // path; fds < 3 are skipped.
@@ -94,16 +105,19 @@ func startMark(stage string) {
 // SIGTERM, then returns the process's exit code.
 // TRLC-LINKS: REQ-SDS-167
 func Run() int {
-	logf("start pid=%d version=%s", os.Getpid(), buildinfo.String())
+	l := scopeapp.NewLog(os.Stdout, scopeapp.LogMost)
+	appLog.Store(l)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
+	defer stop() // last: a signal while the log is written does not end the process
+	defer l.Flush(logFlush)
+	logf("start pid=%d version=%s", os.Getpid(), buildinfo.String())
 
 	c, ok := newBoard(ctx)
 	if !ok {
 		return 0
 	}
 	if err := scopeapp.Run(ctx, c.acq, c.options()); err != nil {
-		logf("FATAL: %v", err)
+		l.Must("[app] FATAL: %v", err)
 		return 1
 	}
 	return 0
@@ -148,6 +162,9 @@ func newBoard(ctx context.Context) (*composition, bool) {
 	gpmcDev, healthPath, otaDir := os.Getenv("SCOPE_GPMC"), os.Getenv("OTA_HEALTH_PATH"), os.Getenv("OTA_DIR")
 	if gpmcDev == "" || healthPath == "" || otaDir == "" {
 		logf("FATAL: SCOPE_GPMC, OTA_HEALTH_PATH and OTA_DIR come from the OTA agent (got %q, %q, %q)", gpmcDev, healthPath, otaDir)
+		if l := appLog.Load(); l != nil {
+			l.Flush(logFlush)
+		}
 		os.Exit(1)
 	}
 
@@ -297,6 +314,16 @@ func (c *composition) attach(m *instrument.Model) {
 	}
 }
 
+// workerLost gives the bus's error once the acquisition worker is lost; nil
+// without a bus.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-167
+func (c *composition) workerLost() <-chan error {
+	if c.bus == nil {
+		return nil
+	}
+	return c.bus.WorkerLost()
+}
+
 // options are the SDS1000CML+'s parts of the core's application over its
 // HAL cycle: its power-on state and the state kept beside the model, its
 // UI model's hardware facts, its LCD, its SCPI dialect on VXI-11, its web
@@ -337,6 +364,7 @@ func (c *composition) options() scopeapp.Options {
 			Controls: func(env *scopeapp.Env) instrument.Controls { return env.HALScope.Engine() },
 		},
 		Describe: describe,
+		Failed:   c.workerLost(),
 		OnStop: func() {
 			if c.bus == nil {
 				return
@@ -529,12 +557,22 @@ func startFrontEnd(calTab *cal.Table, stage func(ch int, code uint16)) *analog.F
 // and returns the process's exit code.
 // TRLC-LINKS: REQ-SDS-001
 func Worker() int {
+	outliveStop()
+	l := scopeapp.NewLog(os.Stdout, 0) // the application shortens the file; no line of the worker's waits for the disk
+	appLog.Store(l)
+	defer l.Flush(logFlush)
 	if err := bus.RunAcquisitionWorker(3, 4, logf); err != nil {
 		logf("acquisition worker: %v", err)
 		return 1
 	}
 	return 0
 }
+
+// outliveStop has the worker go on when the agent stops the application's whole
+// process group: the application halts its capture through it and then closes the
+// socket. A worker that ended first would be taken for a lost one.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-002
+func outliveStop() { signal.Ignore(syscall.SIGTERM, syscall.SIGINT) }
 
 // attachProfile attaches the scope's profile for this unit (its identity,
 // the serial read from the vendor's record) to the board, from which the
