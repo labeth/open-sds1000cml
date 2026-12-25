@@ -261,8 +261,6 @@ func (h *Handler) reset(c *core.Call) {
 	c.SetHeaderMode(core.HeaderShort)
 	h.wfSP, h.wfNP, h.wfFP, h.wfSN = 1, 0, 0, 0
 	h.invs.Store(0)
-	h.unit = [2]string{"V", "V"}
-	h.skew = [2]float64{}
 	h.tra = [2]bool{true, true}
 	h.cpl = [2]string{"D1M", "D1M"}
 	h.attn = [2]float64{1, 1}
@@ -730,7 +728,7 @@ func (h *Handler) channelCommands() []cmd {
 		}},
 		{Pattern: "C#:ATTN", Handler: func(c *core.Call) error {
 			v, err := parseNum(c.Arg())
-			if err != nil || !(v > 0) || math.IsInf(v, 0) {
+			if err != nil || !(v >= 1) || math.IsInf(v, 0) { // the front end takes no factor below 1
 				return c.Error(core.ErrDataOutOfRange)
 			}
 			h.attn[ch(c)] = v
@@ -749,21 +747,19 @@ func (h *Handler) channelCommands() []cmd {
 			bw, can := h.fe.(interface{ BWL(ch int) bool })
 			return can && bw.BWL(n)
 		})},
-		// Vertical unit label (display/bookkeeping): real shadow state.
+		// The scope reads volts, on no time but the converter's: a unit or a
+		// deskew that nothing would apply is refused, not echoed.
 		{Pattern: "C#:UNIT", Handler: func(c *core.Call) error {
-			switch arg := c.Arg(); arg {
-			case "V", "A":
-				h.unit[ch(c)] = arg
+			switch c.Arg() {
+			case "V":
 				return nil
 			}
 			return c.Error(core.ErrHeader)
 		}},
 		{Pattern: "C#:UNIT?", Handler: func(c *core.Call) error {
-			c.Reply(chHeader(ch(c), "UNIT"), h.unit[ch(c)])
+			c.Reply(chHeader(ch(c), "UNIT"), "V")
 			return nil
 		}},
-		// Channel deskew (display/bookkeeping): real shadow state, echoed in
-		// the §3.1 float grammar by SKEW?.
 		{Pattern: "C#:SKEW", Handler: func(c *core.Call) error {
 			v, err := parseNum(c.Arg())
 			if err != nil {
@@ -772,11 +768,10 @@ func (h *Handler) channelCommands() []cmd {
 			if math.IsNaN(v) || math.IsInf(v, 0) {
 				return c.Error(core.ErrDataOutOfRange)
 			}
-			h.skew[ch(c)] = v
 			return nil
 		}},
 		{Pattern: "C#:SKEW?", Handler: func(c *core.Call) error {
-			c.Reply(chHeader(ch(c), "SKEW"), sciS(h.skew[ch(c)]))
+			c.Reply(chHeader(ch(c), "SKEW"), sciS(0))
 			return nil
 		}},
 		// Trace invert (display-level): this shadow is the single source of

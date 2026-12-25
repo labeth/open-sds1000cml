@@ -117,8 +117,6 @@ type Handler struct {
 	tra    [2]bool
 	cpl    [2]string
 	attn   [2]float64
-	unit   [2]string
-	skew   [2]float64
 	trmd   string
 	trlvV  float64
 	serial string
@@ -166,7 +164,6 @@ func New(sc Scope, fe Analog, lv Levels, disp Display, shot Screenshot, logf fun
 		tra:    [2]bool{true, true},
 		cpl:    [2]string{"D1M", "D1M"},
 		attn:   [2]float64{1, 1},
-		unit:   [2]string{"V", "V"},
 		trmd:   "AUTO",
 		serial: scope.UnitSerial(),
 	}

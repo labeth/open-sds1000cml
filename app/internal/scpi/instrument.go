@@ -5,6 +5,7 @@ package scpi
 import (
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -56,7 +57,7 @@ func (in instrument) State() core.State {
 		p := h.probe(ch)
 		c := hal.Channel{
 			On: h.tra[ch], Invert: h.inverted(ch), VoltsDiv: p, Probe: p, Impedance: 1e6,
-			Coupling: halCoupling[h.coupling(ch)], SkewS: h.skew[ch],
+			Coupling: halCoupling[h.coupling(ch)],
 		}
 		if d, ok := h.disp.(traceDisplay); ok {
 			c.On = d.TraceOn(ch)
@@ -73,6 +74,12 @@ func (in instrument) State() core.State {
 	return s
 }
 
+// skewed reports a channel with a deskew, which this scope does not apply.
+// TRLC-LINKS: REQ-SDS-024
+func skewed(chans []hal.Channel) bool {
+	return slices.ContainsFunc(chans, func(c hal.Channel) bool { return c.SkewS != 0 })
+}
+
 // errFixed is a change this adapter cannot stage.
 var errFixed = errors.New("scpi: not a setting of this scope")
 
@@ -86,7 +93,7 @@ func (in instrument) Change(fn func(*core.State) error) error {
 		return err
 	}
 	t, ot := s.Trigger.Active(), old.Trigger.Active()
-	if len(s.Channels) != len(old.Channels) || s.Mode != old.Mode || t.Coupling != ot.Coupling ||
+	if len(s.Channels) != len(old.Channels) || s.Mode != old.Mode || skewed(s.Channels) || t.Coupling != ot.Coupling ||
 		t.NoiseReject != ot.NoiseReject || t.HoldoffS != ot.HoldoffS || s.Depth != old.Depth {
 		return errFixed
 	}
@@ -151,9 +158,6 @@ func (in instrument) Change(fn func(*core.State) error) error {
 			if d, ok := h.disp.(traceDisplay); ok {
 				d.SetTraceOn(ch, c.On)
 			}
-		}
-		if c.SkewS != o.SkewS {
-			h.skew[ch] = c.SkewS
 		}
 	}
 	return nil
