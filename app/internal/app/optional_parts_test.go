@@ -27,6 +27,7 @@ type (
 		SetSerialMode(int)
 		SincePublish() time.Duration
 		ForceTrigger()
+		LeaseMoments(time.Duration) bool
 	}
 	webScopeParts interface {
 		scpiScopeParts
@@ -42,6 +43,8 @@ type (
 		LeaseSearchView(time.Duration)
 		LeaseBusSamples(float64, time.Duration)
 		LeaseViewWindow(engine.ViewSurface, float64, float64, int, time.Duration)
+		AskView() bool
+		LeaseMoments(time.Duration) bool
 	}
 	frontParts interface {
 		ProbeFactor(int) float64
@@ -102,6 +105,8 @@ type (
 		LeaseSearchView(time.Duration)
 		LeaseBusSamples(float64, time.Duration)
 		LeaseViewWindow(engine.ViewSurface, float64, float64, int, time.Duration)
+		AskView(surface int)
+		LeaseMoments(time.Duration) bool
 	}
 )
 

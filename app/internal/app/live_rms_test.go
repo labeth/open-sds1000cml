@@ -42,7 +42,7 @@ type readings [3]float64
 // TRLC-LINKS: REQ-SDS-024, REQ-SDS-164
 func (r *recordRig) surfaces() (page, scpi, lcd readings, vpc float64) {
 	r.t.Helper()
-	f, err := wire.DecodeFrame(ask(r.t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=2048&full=1", ""))
+	f, err := wire.DecodeFrame(ask(r.t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=2048&full=1&meas=1", ""))
 	if err != nil || len(f.Traces) == 0 || f.Traces[0].Meas == nil {
 		r.t.Fatalf("the page's reply: %v, %+v", err, f.Header)
 	}
@@ -218,7 +218,7 @@ func TestARunningTriangleMeasuresAlikeEverywhere(t *testing.T) {
 		r.set(func(st *instrument.State) { st.Running, st.TimeDivS = true, tdiv })
 		r.after(n+2, "live picture", func(f *sample.Frame) bool { return f.Snapshot.TdivS == tdiv })
 		_, _, _, vpc := r.surfaces()
-		f, err := wire.DecodeFrame(ask(t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=2048&full=1", ""))
+		f, err := wire.DecodeFrame(ask(t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=2048&full=1&meas=1", ""))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,6 +257,74 @@ func TestARunningTriangleMeasuresAlikeEverywhere(t *testing.T) {
 		}
 		if seen != 3 {
 			t.Errorf("%d of the three rows on the LCD: %v", seen, ui.Meas.AllRows)
+		}
+	}
+}
+
+// A page zoomed into a live picture has its stretch at full detail in every
+// frame it is given, and the scope reads it for few of the others.
+// TRLC-LINKS: REQ-SDS-164
+func TestTheZoomedPageGetsItsStretch(t *testing.T) {
+	r := newRecordRigOn(t, &sram{every: true, signal: func(_ uint32, ns float64) float64 { return 60 * math.Sin(2*math.Pi*ns/37e3) }})
+	n := r.seq()
+	r.set(func(st *instrument.State) { st.Running, st.TimeDivS = true, 100e-6 })
+	r.after(n+2, "live picture", func(f *sample.Frame) bool { return f.Content == sample.PeakPairs })
+	since, first := uint64(0), uint64(0)
+	const pages = 12
+	for range pages {
+		f, err := wire.DecodeFrame(ask(t, http.MethodGet, r.url+"/api/frame.bin?since="+strconv.FormatUint(since, 10)+"&cols=1000&full=1&waitms=2000&view=-0.1,0.1,1000", ""))
+		if err != nil || f.Header.Unchanged || f.Header.ViewN < 2 {
+			t.Fatalf("after frame %d: %v, %+v", since, err, f.Header)
+		}
+		if since = f.Header.Seq; first == 0 {
+			first = since
+		}
+	}
+	if since < first+pages-1 {
+		t.Errorf("%d replies from frame %d to %d", pages, first, since)
+	}
+}
+
+// The mean and the RMS of a live picture are read for a surface that shows one:
+// MEASURE's all values and a mean chosen, not its Vpp and Freq, and no other
+// workspace; the page's request that says so; a question over SCPI, whose first
+// answer has it.
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-164
+func TestAMeanIsReadForWhoShowsIt(t *testing.T) {
+	r := newRecordRigOn(t, &sram{every: true, signal: func(_ uint32, ns float64) float64 { return 60 * math.Sin(2*math.Pi*ns/37e3) }})
+	n := r.seq()
+	r.set(func(st *instrument.State) { st.Running, st.TimeDivS = true, 100e-6 })
+	r.after(n+2, "live picture", func(f *sample.Frame) bool { return f.Content == sample.PeakPairs })
+	show := func(ws string, all bool) {
+		t.Helper()
+		if a := r.UI.RemoteWorkspace(ws); !a.OK {
+			t.Fatal(a.Error)
+		}
+		v := r.UI.SettingsView()
+		v.UI.MeasAll = all
+		r.UI.ApplySettingsView(v)
+		r.UI.HUD(2)
+	}
+	page := func(more string) { ask(t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=1000&full=1"+more, "") }
+	show("measure", false)
+	show("scope", true)
+	page("")
+	r.c.scpi.HandleLine([]byte("C1:PAVA? PKPK\n"))
+	if r.Model.MomentsLeased() {
+		t.Fatal("a mean is read that nobody shows")
+	}
+	if reply := string(r.c.scpi.HandleLine([]byte("C1:PAVA? RMS\n"))); strings.Contains(reply, "****") {
+		t.Errorf("the first question for the RMS: %q", reply)
+	}
+	for name, ask := range map[string]func(){"the display": func() { show("measure", true) }, "the page": func() { page("&meas=1") }} {
+		for end := time.Now().Add(30 * time.Second); r.Model.MomentsLeased(); time.Sleep(20 * time.Millisecond) {
+			show("scope", true)
+			if time.Now().After(end) {
+				t.Fatal("the reads go on")
+			}
+		}
+		if ask(); !r.Model.MomentsLeased() {
+			t.Errorf("%s shows a mean and none is read", name)
 		}
 	}
 }

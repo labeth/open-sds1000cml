@@ -4,6 +4,7 @@ package scpi
 
 import (
 	"strings"
+	"time"
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/measure"
@@ -66,6 +67,9 @@ func (h *Handler) pava(c *core.Call, ch int, arg string) error {
 	if !known && arg != "ALL" {
 		return c.Error(core.ErrHeader)
 	}
+	if arg == "ALL" || arg == "MEAN" || arg == "RMS" {
+		h.askMoments(ch)
+	}
 	r := h.measure(ch)
 	header := chHeader(ch, "PAVA")
 	if arg != "ALL" {
@@ -85,6 +89,39 @@ func (h *Handler) pava(c *core.Call, ch int, arg string) error {
 	}
 	c.Reply(header, out.String())
 	return nil
+}
+
+const (
+	// momentsFor is how long after a question for a mean or an RMS they go on
+	// being read of the live records: until the next one of a program that logs.
+	momentsFor = 5 * time.Second
+	// momentsWait is the longest the first question waits for a frame with them.
+	momentsWait = time.Second
+)
+
+// askMoments has channel ch's mean and RMS read of the live records' samples,
+// which they are only while asked for, and at the first question waits for a
+// frame that has them.
+// TRLC-LINKS: REQ-SDS-021, REQ-SDS-024
+func (h *Handler) askMoments(ch int) {
+	x, ok := h.sc.(interface {
+		LeaseMoments(d time.Duration) (first bool)
+	})
+	if !ok || !x.LeaseMoments(momentsFor) {
+		return
+	}
+	for end := time.Now().Add(momentsWait); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		due := false
+		h.sc.WithFrame(func(f *sample.Frame) {
+			if f != nil && f.Content == sample.PeakPairs {
+				t := acq.TraceOf(f, ch)
+				due = t != nil && !t.Unread && t.Moments.Read == 0
+			}
+		})
+		if !due || !h.sc.Snapshot().Running {
+			return
+		}
+	}
 }
 
 // measure measures channel ch on the published frame as the screen does;

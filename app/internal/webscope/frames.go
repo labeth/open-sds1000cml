@@ -126,6 +126,18 @@ func (l leases) Lease(n webserver.Need) bool {
 			sc.LeaseViewWindow(engine.ViewWeb, n.View.A, n.View.B, n.View.Cols, n.Hold)
 			return true
 		}
+	case webserver.NeedMoments:
+		if sc, ok := l.s.sc.(interface{ LeaseMoments(time.Duration) bool }); ok {
+			sc.LeaseMoments(n.Hold)
+			return true
+		}
 	}
 	return false
+}
+
+// AskView asks for one frame with the page's window (scopeweb.ViewAsker).
+// TRLC-LINKS: REQ-SDS-163
+func (l leases) AskView() bool {
+	x, ok := l.s.sc.(interface{ AskView() bool })
+	return ok && x.AskView()
 }

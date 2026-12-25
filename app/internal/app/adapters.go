@@ -59,6 +59,13 @@ func (s scopeSource) SincePublish() time.Duration {
 	return 0
 }
 
+// LeaseMoments is the engine's: the live mean and RMS are read while asked for.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-167
+func (s scopeSource) LeaseMoments(d time.Duration) (first bool) {
+	x, ok := s.Engine.(interface{ LeaseMoments(time.Duration) bool })
+	return ok && x.LeaseMoments(d)
+}
+
 // ForceTrigger forces a capture (FORCE, SCPI's FRTR).
 // TRLC-LINKS: REQ-SDS-167, REQ-SDS-011
 func (s scopeSource) ForceTrigger() {
@@ -329,6 +336,24 @@ func (w *webEngine) LeaseViewWindow(sf engine.ViewSurface, a, b float64, cols in
 	}); ok {
 		x.LeaseViewWindow(sf, a, b, cols, d)
 	}
+}
+
+// AskView asks for one frame with the page's window; false: the engine reads
+// it for every frame.
+// TRLC-LINKS: REQ-SDS-163
+func (w *webEngine) AskView() bool {
+	x, ok := w.Engine.(interface{ AskView(surface int) })
+	if ok {
+		x.AskView(int(engine.ViewWeb))
+	}
+	return ok
+}
+
+// LeaseMoments asks for the live mean and RMS while the page shows one.
+// TRLC-LINKS: REQ-SDS-163
+func (w *webEngine) LeaseMoments(d time.Duration) (first bool) {
+	x, ok := w.Engine.(interface{ LeaseMoments(time.Duration) bool })
+	return ok && x.LeaseMoments(d)
 }
 
 // boardMatrix is the front panel's key matrix and lamp latch on the
