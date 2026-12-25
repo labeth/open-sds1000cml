@@ -135,8 +135,8 @@ func TestALostWorkerEndsTheApplication(t *testing.T) {
 		end, envs, up := make(chan error, 1), make(chan *scopeapp.Env, 1), make(chan error, 1)
 		go func() { // the worker's life is this goroutine's thread's
 			err := d.StartWorker(os.Args[0], func(f string, a ...any) {
-				if s := fmt.Sprintf(f, a...); strings.Contains(s, "pid=") {
-					_, _ = fmt.Sscanf(s[strings.Index(s, "pid="):], "pid=%d", &worker)
+				if _, pid, ok := strings.Cut(fmt.Sprintf(f, a...), "pid="); ok {
+					_, _ = fmt.Sscan(pid, &worker)
 				}
 			})
 			if up <- err; err != nil {
