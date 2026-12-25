@@ -247,3 +247,43 @@ func TestPeakStreamEnds(t *testing.T) {
 		t.Errorf("%d streams ended, want the idle one too", m.stopped)
 	}
 }
+
+// The stream runs on while only the offset moves: a trigger in the words of the
+// move and its settling counts for no capture.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-015
+func TestPeakCaptureWaitsOutAnOffsetMoved(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		b, m, p, _ := newPeakBoard(t)
+		stagePeak(t, b, 500e-6, hal.Rising)
+		a, ctx := b.Acquirer(), context.Background()
+		if err := a.Arm(); err != nil {
+			t.Fatal(err)
+		}
+		look := func() bool {
+			t.Helper()
+			_, err := a.Wait(ctx, 0)
+			if err != nil && !errors.Is(err, hal.ErrTimeout) {
+				t.Fatal(err)
+			}
+			return err == nil
+		}
+		look()
+		for n := uint16(1); n < 40; n++ { // a crossing every so often: until the first capture is through
+			at := p.first + uint64(len(p.words)/4)
+			p.add(20000, 100, 101)
+			m.marks.RiseCount, m.marks.RiseWord = n, uint32(at)+1
+			if look() {
+				break
+			}
+		}
+		if moved {
+			b.StageOffsetDAC(0, 0x1234)
+		}
+		if err := a.Arm(); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.pk.settle > 0; got != moved {
+			t.Errorf("offset moved %v: the next capture settles %v", moved, got)
+		}
+	}
+}
