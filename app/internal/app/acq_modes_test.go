@@ -76,15 +76,22 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 		}
 		return x
 	}
+	samples := 0 // of the frame noise read last
 	noise := func(after uint64, what string, ok func(*sample.Frame) bool) (v float64) {
 		r.after(after, what, func(f *sample.Frame) bool {
 			if !ok(f) {
 				return false
 			}
-			v = noiseOf(f, 0)
+			v, samples = noiseOf(f, 0), f.Len()
 			return true
 		})
 		return v
+	}
+	// most is the noise a filter of length points may leave: its factor, and four
+	// standard deviations of what so few independent values read.
+	most := func(length int) float64 {
+		l := float64(length)
+		return noiseCodes / math.Sqrt(l) * (1 + 4*math.Sqrt(l/float64(2*samples)))
 	}
 	mode := func() int {
 		var m struct {
@@ -145,13 +152,13 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 				r.set(func(s *instrument.State) { s.Mode, s.EresLen = hal.HighRes, length })
 				want := fmt.Sprintf("ERES %d-point", length)
 				ok := func(f *sample.Frame) bool { return strings.Contains(f.Cond.Filter, want) }
-				if got, most := noise(r.seq()+2, name+" "+want, ok), 1.15*noiseCodes/math.Sqrt(float64(length)); got > most {
-					t.Errorf("%s: %s live leaves %.2f codes of noise, want %.2f at most", name, want, got, most)
+				if got, bound := noise(r.seq()+2, name+" "+want, ok), most(length); got > bound {
+					t.Errorf("%s: %s live leaves %.2f codes of noise, want %.2f at most", name, want, got, bound)
 				}
 				seq := r.seq()
 				r.Model.SetSingle()
-				if got, most := noise(seq, name+" "+want+" single", func(f *sample.Frame) bool { return ok(f) && whole(f) }), 1.15*noiseCodes/math.Sqrt(float64(length)); got > most {
-					t.Errorf("%s: %s single leaves %.2f codes of noise, want %.2f at most", name, want, got, most)
+				if got, bound := noise(seq, name+" "+want+" single", func(f *sample.Frame) bool { return ok(f) && whole(f) }), most(length); got > bound {
+					t.Errorf("%s: %s single leaves %.2f codes of noise, want %.2f at most", name, want, got, bound)
 				}
 				r.run()
 			}
