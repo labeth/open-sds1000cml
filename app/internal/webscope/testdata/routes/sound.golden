@@ -1,4 +1,4 @@
-=== GET /api/sound.bin?from=1010&max=8&marks=1
+=== POST /api/sound.bin?from=1010&max=8&marks=1
 status 200
 header Cache-Control: no-store
 header Content-Type: application/octet-stream
@@ -26,7 +26,7 @@ body: 345 bytes, sha256 3df5d5b578e754cffe01f1d2279d18d1b2a6d8592dbded51c6266dab
 00000140  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|
 00000150  00 00 00 00 00 00 00 00  00                       |.........|
 
-=== GET /api/sound.bin?max=99999999&min=4&wait=5
+=== POST /api/sound.bin?max=99999999&min=4&wait=5
 status 200
 header Cache-Control: no-store
 header Content-Type: application/octet-stream
@@ -62,7 +62,7 @@ body: 474 bytes, sha256 45c75cd4a1e9c6fe2a0c6294114d0389595b067aa613b61fdeb08864
 000001c0  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|
 000001d0  00 00 00 00 00 00 00 00  00 00                    |..........|
 
-=== GET /api/sound.bin?from=2000&wait=1
+=== POST /api/sound.bin?from=2000&wait=1
 status 200
 header Cache-Control: no-store
 header Content-Type: application/octet-stream

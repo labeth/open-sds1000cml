@@ -1,4 +1,4 @@
-=== GET /api/sound.bin?from=1000&max=2
+=== POST /api/sound.bin?from=1000&max=2
 status 200
 header Cache-Control: no-store
 header Content-Type: application/octet-stream

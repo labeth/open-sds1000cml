@@ -5,7 +5,6 @@ package webscope
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,9 +19,9 @@ func TestZoneMaskAPI(t *testing.T) {
 	s := newServer(fs, nil, nil, nil)
 	mux := s.Handler()
 
-	// zones install (clamped, capped at 4)
-	body := `[{"dt_lo_s":-1e-6,"dt_hi_s":2e-6,"code_lo":-5,"code_hi":300,"avoid":true,"ch":3},
-	          {"dt_lo_s":0,"dt_hi_s":1e-6,"code_lo":10,"code_hi":20}]`
+	// zones install, in volts, a pair the wrong way round put right
+	body := `[{"dt_lo_s":-1e-6,"dt_hi_s":2e-6,"v_lo":1.5,"v_hi":-0.5,"avoid":true,"ch":1},
+	          {"dt_lo_s":0,"dt_hi_s":1e-6,"v_lo":0,"v_hi":0.2}]`
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/zones", strings.NewReader(body)))
 	var rep map[string]any
@@ -32,8 +31,8 @@ func TestZoneMaskAPI(t *testing.T) {
 	if rep["ok"] != true || rep["zones"] != 2.0 {
 		t.Fatalf("zones reply: %v", rep)
 	}
-	if len(fs.zones) != 2 || fs.zones[0].CodeLo != 0 || fs.zones[0].CodeHi != 255 || fs.zones[0].Ch != 1 || !fs.zones[0].Avoid {
-		t.Fatalf("zones clamped wrong: %+v", fs.zones)
+	if len(fs.zones) != 2 || fs.zones[0].VLo != -.5 || fs.zones[0].VHi != 1.5 || fs.zones[0].Ch != 1 || !fs.zones[0].Avoid {
+		t.Fatalf("zones: %+v", fs.zones)
 	}
 
 	// mask upload + clear
@@ -45,25 +44,13 @@ func TestZoneMaskAPI(t *testing.T) {
 	if rep["ok"] != true || fs.mask == nil || fs.mask.WinCols != 2 || fs.mask.Hi[1] != 200 {
 		t.Fatalf("mask upload: %v %+v", rep, fs.mask)
 	}
-	// a re-install names the install it replaces, and is refused once the
-	// scope's mask changed since: a mask cleared elsewhere does not come back
-	gen := uint64(jsonAt[float64](t, rep, "gen"))
-	reinstall := func(ifGen uint64) map[string]any {
-		rr := httptest.NewRecorder()
-		mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(
-			fmt.Sprintf(`{"lo_b64":"FBQ=","hi_b64":"3Nw=","win":2,"ch":0,"if_gen":%d}`, ifGen),
-		)))
-		var out map[string]any
-		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-	if out := reinstall(gen); out["ok"] != true || uint64(jsonAt[float64](t, out, "gen")) != gen+1 || fs.mask.Lo[0] != 20 {
-		t.Fatalf("re-install of the mask installed: %v %+v", out, fs.mask)
-	}
-	if out := reinstall(gen); out["ok"] != false || out["stale"] != true || fs.mask.Lo[0] != 20 {
-		t.Fatalf("re-install naming an earlier install: %v %+v", out, fs.mask)
+	// the scale the mask was built at goes with it: it is a shape in volts
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/mask", strings.NewReader(
+		`{"lo_b64":"FBQ=","hi_b64":"3Nw=","win":2,"ch":0,"vpc":0.04,"off_v":1.5,"probe":10}`,
+	)))
+	if tk := fs.mask.Taken; fs.mask.Lo[0] != 20 || tk.Scale.PerCode != .04 || tk.Scale.OffsetV != 1.5 || tk.Scale.Zero != 128 || tk.Probe != 10 {
+		t.Fatalf("the mask's scale: %s %+v", rr.Body, tk)
 	}
 	fs.SetMaskMode(1)
 	rr = httptest.NewRecorder()

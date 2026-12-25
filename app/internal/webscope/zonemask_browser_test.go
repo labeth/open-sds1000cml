@@ -77,7 +77,7 @@ func TestZoneMaskBrowser(t *testing.T) {
 		t.Fatalf("zone POST: got %d zones", len(fs.zones))
 	}
 	z := fs.zones[0]
-	if z.DtLoS <= 0 || z.DtHiS <= z.DtLoS || z.CodeHi <= z.CodeLo {
+	if z.DtLoS <= 0 || z.DtHiS <= z.DtLoS || z.VHi <= z.VLo {
 		t.Fatalf("zone geometry wrong: %+v", z)
 	}
 	if fs.zoneMode != 1 {

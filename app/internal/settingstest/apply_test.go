@@ -146,7 +146,7 @@ func TestApplyRestoreCollectFidelity(t *testing.T) {
 		},
 		VertSet:  true,
 		Trigger:  settings.Trigger{Qualifiers: engine.TrigQual{PulseLvl: .4, PulseMinNs: 105000, PulseMaxNs: 120000, PulseCond: 3, SlopeLo: .3, SlopeHi: .7, SlopeMinNs: 100, SlopeMaxNs: 1000, VideoStd: 1, VideoLine: 42, VideoNeg: false}, LevelCode: 30500, Rising: false, Source: 1, Type: 2, Norm: true, HoldoffS: 1e-3, PosFrac: 0.3, PosSet: true},
-		Acq:      settings.Acq{Mode: 1, AvgCount: 64, EresLen: 1, MemDepth: 16384, PrecisionRateHz: 15625000},
+		Acq:      settings.Acq{Mode: 1, AvgCount: 64, EresLen: 15, MemDepth: 16384, PrecisionRateHz: 15625000},
 		Decode:   settings.Decode{Proto: 4, Baud: 9600, ChA: 1, ChB: 0, CPOL: true, CPHA: true, Format: 1},
 		ViewMode: 4,
 		// The workspace UI: SPECTRUM on its spectrogram, BUS on the eye,

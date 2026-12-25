@@ -200,3 +200,22 @@ func TestPowerOnMatchesRecordedSettings(t *testing.T) {
 		t.Fatalf("power-on: recorded %+v, model %+v", want, of(b))
 	}
 }
+
+// Zones are volts at the probe tip: a probe picked on the scope, a page or
+// over SCPI moves the ones on its channel with the signal.
+// TRLC-LINKS: REQ-SDS-014, REQ-SDS-015
+func TestZonesFollowTheProbe(t *testing.T) {
+	r := modelRig(t)
+	r.m.SetZones([]instrument.Zone{{Ch: 0, VLo: 1, VHi: 2}, {Ch: 1, VLo: 1, VHi: 2}})
+	r.afe.SetProbe(0, 10)
+	if z := r.m.Zones(); z[0].VLo != 10 || z[0].VHi != 20 || z[1].VLo != 1 || z[1].VHi != 2 {
+		t.Fatalf("CH1 at 10x: %+v", z)
+	}
+	if err := r.afe.SetVdivV(0, .2); err != nil { // another setting leaves them
+		t.Fatal(err)
+	}
+	r.afe.SetProbe(0, 1)
+	if z := r.m.Zones(); z[0].VLo != 1 || z[0].VHi != 2 {
+		t.Fatalf("back at 1x: %+v", z)
+	}
+}

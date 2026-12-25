@@ -100,7 +100,7 @@ func newOwnerScope(t *testing.T) (*ownerScope, *panel.Controller, *Server, func(
 func soundBinHead(t *testing.T, h http.Handler, url string) wire.SoundBinHeader {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, url, nil))
 	b := rec.Body.Bytes()
 	if len(b) < 8 || string(b[:2]) != "SB" {
 		t.Fatalf("%s: %d %q", url, rec.Code, b)
