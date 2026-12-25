@@ -3,6 +3,7 @@
 package acq
 
 import (
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -139,16 +140,17 @@ func (f *frontEndFacet) commit() (bool, error) {
 	defer f.mu.Unlock()
 	defer f.staging.Store(false)
 	applied := false
+	var errs error // one channel's refusal does not hold back the other's setting
 	for ch := range f.has {
 		if !f.has[ch] {
 			continue
 		}
 		f.has[ch], applied = false, true
 		if _, err := f.FrontEnd.Set(ch, f.staged[ch]); err != nil {
-			return true, err
+			errs = errors.Join(errs, err)
 		}
 	}
-	return applied, nil
+	return applied, errs
 }
 
 // pendingWrite reports that the front end has a hardware write due: a
@@ -164,9 +166,9 @@ func (f *frontEndFacet) pendingWrite() bool {
 // TRLC-LINKS: REQ-SDS-015
 func (f *frontEndFacet) write() (bool, error) {
 	applied, err := f.commit()
-	if err != nil || f.w == nil {
+	if f.w == nil {
 		return applied, err
 	}
-	wrote, err := f.w.Flush()
-	return applied || wrote, err
+	wrote, werr := f.w.Flush()
+	return applied || wrote, errors.Join(err, werr)
 }
