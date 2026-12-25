@@ -124,7 +124,7 @@ func where(stack [32]uintptr) (s string) {
 // TRLC-LINKS: REQ-SDS-164, REQ-SDS-001
 func TestACaptureAllocatesNoRecord(t *testing.T) {
 	r := newRecordRig(t, sine)
-	for _, chans := range []int{2} {
+	for _, chans := range []int{2, 1} {
 		r.deepRecord(chans)
 		steps := []struct {
 			name string

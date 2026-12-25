@@ -39,12 +39,7 @@ type condState struct {
 	observe   func(c1, c2 []uint8)
 	armedPick bool // the armed capture's decimation picks
 	quad      quadEstimator
-	// the one-channel mode's scratch: the record's codes split into its
-	// two converter paths, their calibrated Q8.8 words, the merged words
-	quadPaths  []uint8
-	quadPathsQ []uint16
-	quadQ      []uint16
-	quadEnvQ   []uint16 // an envelope's paths' corrected extremes
+	quadEnvQ  []uint16 // a one-channel envelope's paths' corrected extremes
 }
 
 // SetInterleaveCalibration attaches the converters' calibration (nil:

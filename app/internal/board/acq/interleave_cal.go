@@ -120,11 +120,7 @@ func (c *InterleaveCalibration) Apply(a, b []uint8, q1, q2 []uint16, scale [2]fl
 		if ch == 1 {
 			q = q2
 		}
-		mode := 0
-		if c.GainVdiv[ch] > 0 && scale[ch] == c.GainVdiv[ch] {
-			mode = 1
-		}
-		correctPhases(x, q[:len(x)], &c.table[ch][mode], rotation%5)
+		correctPhases(x, q[:len(x)], c.tableAt(ch, scale[ch]), rotation%5)
 		if c.TimingVdiv[ch] > 0 && scale[ch] == c.TimingVdiv[ch] && sampleS == 2e-9 {
 			correctAperture(q, x, c.TimingNs[ch], rotation)
 		}
@@ -133,24 +129,44 @@ func (c *InterleaveCalibration) Apply(a, b []uint8, q1, q2 []uint16, scale [2]fl
 	return true
 }
 
+// tableAt is channel ch's correction table at a scale: the gains apply at
+// theirs alone.
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) tableAt(ch int, scale float64) *[5][256]uint16 {
+	if c.GainVdiv[ch] > 0 && scale == c.GainVdiv[ch] {
+		return &c.table[ch][1]
+	}
+	return &c.table[ch][0]
+}
+
 // rotation is record (a, b)'s converter rotation: the cyclic shift that
 // matches its phase means to the table's offsets, from whichever channel
 // matches best; false when none matches clearly.
 // TRLC-LINKS: REQ-SDS-016
 func (c *InterleaveCalibration) rotation(a, b []uint8) (int, bool) {
+	var sums [2][5]uint32
+	var count [2][5]int
+	sums[0], count[0] = phaseSums(a)
+	sums[1], count[1] = phaseSums(b)
+	return c.rotationOf(sums, count, len(a))
+}
+
+// rotationOf is rotation by the phases' sums and counts of n samples a
+// channel (phaseSums).
+// TRLC-LINKS: REQ-SDS-016
+func (c *InterleaveCalibration) rotationOf(sums [2][5]uint32, count [2][5]int, n int) (int, bool) {
 	var means [2][5]float64
 	var usable [2]bool
 	var level [2]float64
-	for ch, x := range [][]uint8{a, b} {
-		sums, count := phaseSums(x)
+	for ch := range 2 {
 		usable[ch] = true
 		avg := 0.0
 		for i := range 5 {
-			if count[i] < len(x)/10 {
+			if count[ch][i] < n/10 {
 				usable[ch] = false
 				break
 			}
-			means[ch][i] = float64(sums[i]) / float64(count[i])
+			means[ch][i] = float64(sums[ch][i]) / float64(count[ch][i])
 			avg += means[ch][i] / 5
 		}
 		for i := range 5 {

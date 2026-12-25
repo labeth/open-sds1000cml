@@ -95,10 +95,12 @@ func (w *FrameWriter) writeQuad(b []byte) (int, error) {
 		return len(b), nil
 	}
 	ch := w.Ch & 1
-	shown, idle := w.F.Codes8(ch)[w.N:w.N+samples], w.F.Codes8(1 - ch)[w.N:w.N+samples]
-	copy(shown, b)
-	for k := range idle {
-		idle[k] = quadIdle
+	copy(w.F.Codes8(ch)[w.N:w.N+samples], b)
+	if !w.F.Traces[1-ch].Absent() {
+		idle := w.F.Codes8(1 - ch)[w.N : w.N+samples]
+		for k := range idle {
+			idle[k] = quadIdle
+		}
 	}
 	w.N += samples
 	return len(b), nil
