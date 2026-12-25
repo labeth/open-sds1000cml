@@ -113,3 +113,30 @@ func TestTheFrontEndSettlesBeforeTheArm(t *testing.T) {
 	now = now.Add(time.Second)
 	step("settled long ago", "arm")
 }
+
+// A running acquisition arms again with nothing changed: it waits for nothing
+// and writes nothing, only the capture's own arm.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
+func TestAPlainReArmWaitsForNothing(t *testing.T) {
+	o := &orderLog{fakeMem: &fakeMem{freezeAt: 3, caps: map[string]bool{}}, ch: hal.Channel{On: true, VoltsDiv: 1, Probe: 1}}
+	b := New(Config{Memory: o, Panel: &orderPanel{o: o}})
+	o.b = b
+	b.SetFrontEnd(o)
+	b.ProbeImage(func(string, ...any) {})
+	sleeps := 0
+	b.SetSleep(func(time.Duration) { sleeps++ })
+	b.StageOffsetDAC(0, 9100)
+	if err := b.Acquirer().Arm(); err != nil || sleeps != 1 {
+		t.Fatalf("the arm after an offset: %v, %d waits, want 1", err, sleeps)
+	}
+	o.log, sleeps = nil, 0
+	for range 100 {
+		b.Platform().Service()
+		if err := b.Acquirer().Arm(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sleeps != 0 || len(o.log) != 100 || slices.ContainsFunc(o.log, func(s string) bool { return s != "arm" }) {
+		t.Errorf("100 plain re-arms: %d waits, steps %v", sleeps, o.log)
+	}
+}
