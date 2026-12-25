@@ -71,6 +71,10 @@ var imageFeatures = []struct{ image, feature string }{
 	{ImageBits, "bits-stream"},
 }
 
+// imageNone is no image: a load failed, so what the fabric holds is unknown.
+// No trigger finds its image there, and the next choice loads one.
+const imageNone = "none"
+
 // errNoLoader is a load without an image loader attached.
 var errNoLoader = errors.New("no image switcher")
 
@@ -182,6 +186,9 @@ func (b *Board) LoadImage(image string) error {
 	if b.images == nil {
 		return errNoLoader
 	}
+	if image == imageNone {
+		image = ImageGeneral
+	}
 	// Nobody else is on the bus while the fabric is configured and until it
 	// answers (Configure): the panel's poll wrote its registers as the image
 	// came up, and the one stream epoch ever seen wrong (0xfffff6ee) followed
@@ -201,8 +208,8 @@ func (b *Board) LoadImage(image string) error {
 	}
 	b.state, b.stopped = hal.Idle, true // the fabric applies nothing staged before: the next Arm commits
 	b.reloads++
-	if err == nil {
-		b.imageLoaded = image
+	if b.imageLoaded = image; err != nil {
+		b.imageLoaded = imageNone
 	}
 	return err
 }
@@ -222,10 +229,13 @@ func (i *imagesFacet) Provides() []hal.ImageSet {
 	return out
 }
 
-// Current is the image in use.
+// Current is the image in use; one without features after a load that failed.
 // TRLC-LINKS: REQ-SDS-005
 func (i *imagesFacet) Current() hal.ImageSet {
 	b := (*Board)(i)
+	if b.imageLoaded == imageNone {
+		return hal.ImageSet{Name: imageNone, Called: imageNone, Triggers: b.trigCaps(), Needs: []string{"sram"}, ReloadCost: imageReload}
+	}
 	return hal.ImageSet{Name: imageName(b.imageLoaded), Called: imageCalled(b.imageLoaded), Features: []string{FeatureOf(b.imageLoaded)}, Triggers: b.trigCaps(), Needs: []string{"sram"}, ReloadCost: imageReload}
 }
 
@@ -268,12 +278,16 @@ func (b *Board) loadFresh(image string) error {
 	if b.images == nil {
 		return hal.Refuse("FPGA image", "no image loader is attached")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), haltTimeout)
-	err := b.mem.Halt(ctx)
-	cancel()
-	b.beat()
-	if err != nil {
-		return err
+	for try := range 2 {
+		ctx, cancel := context.WithTimeout(context.Background(), haltTimeout)
+		err := b.mem.Halt(ctx)
+		cancel()
+		b.beat()
+		if err == nil {
+			break
+		}
+		// a fabric that does not halt is one to load anew, not to keep
+		b.logf("engine: halt before loading the %s image (try %d): %v", imageName(image), try+1, err)
 	}
 	if err := b.LoadImage(image); err != nil {
 		return fmt.Errorf("the %s image: %w", imageName(image), err)
