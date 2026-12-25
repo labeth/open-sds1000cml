@@ -496,3 +496,48 @@ func TestQuadClippedStaysAtItsRail(t *testing.T) {
 		}
 	}
 }
+
+// Another V/div starts the one-channel mode's fit over, and its first records
+// are merged with the corrections of the range before until it is made.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func TestQuadFollowsTheRange(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 11))
+	b, _ := quadBoard(0)
+	cpl, vdiv, off := hal.DC, .1, 0.
+	b.SetFrontEnd(couplingFrontEnd{cpl: &cpl, vdiv: &vdiv, off: &off})
+	arm := func() {
+		t.Helper()
+		if err := b.Acquirer().Arm(); err != nil {
+			t.Fatal(err)
+		}
+		b.armedPlan = hal.Plan{Request: hal.Request{Channels: []int{0}}, AcqDecim: 1, SampleS: 1e-9}
+	}
+	records := func(n int, delta float64) {
+		for range n {
+			x, _ := quadSignal(0, 8192, 40, 1e-4, 2*math.Pi*rng.Float64(), quadGainRatio, delta, .3, rng)
+			f := quadFrame(len(x))
+			copy(f.Codes8(0), x)
+			b.conditionQuad(sample.Main, 0, f)
+		}
+	}
+	arm()
+	records(16, 3)
+	q := &b.cond.quad
+	if !q.ready || math.Abs(q.delta-3) > .2 {
+		t.Fatalf("offset %+.2f (ready %v), want +3", q.delta, q.ready)
+	}
+	n := q.n
+	vdiv = 1
+	arm()
+	records(1, -2)
+	if q.n >= n || q.scale != 1 {
+		t.Fatalf("the fit of 0.1 V/div goes on at 1 V/div (range %g, weight %g after %g)", q.scale, q.n, n)
+	}
+	if !q.ready {
+		t.Fatal("the first record at another range is merged without corrections")
+	}
+	records(15, -2)
+	if math.Abs(q.delta+2) > .2 {
+		t.Fatalf("offset %+.2f at the new range, want -2: the old range's records count", q.delta)
+	}
+}

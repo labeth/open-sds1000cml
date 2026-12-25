@@ -97,6 +97,9 @@ func (ts *trigState) stagedPart() *trigPart { return &ts.parts[ts.cur] }
 type RecordFrontEnd struct {
 	scale [2]sample.Scale // the channels' codes in volts at the probe tip
 	dc    [2]sample.Scale // the same with no AC coupling
+	// the channels' ranges, V/div at the BNC, 0 where unknown: what a
+	// record's converter calibration goes by
+	vdiv [2]float64
 }
 
 // frontEndAs is the front end as get gives its channels, or without one (no
@@ -117,11 +120,30 @@ func (b *Board) frontEndAs(get func(f *frontEndFacet, ch int) hal.Channel) (r Re
 		}
 		dc = sample.Scale{Zero: sample.Mid8, PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe), OffsetV: fe.OffsetV}
 		r.scale[ch], r.dc[ch] = dc, dc
+		r.vdiv[ch] = bncRange(fe)
 		if s, ok := b.acScale(ch, fe, dc); ok {
 			r.scale[ch] = s // an AC-coupled channel's codes from its mean (trigger_ac.go)
 		}
 	}
 	return r
+}
+
+// bncRange is setting c's V/div at the BNC, rounded to a microvolt: the probe
+// factor's division leaves no exact range.
+// TRLC-LINKS: REQ-SDS-016
+func bncRange(c hal.Channel) float64 {
+	p := c.Probe
+	if !(p > 0) {
+		p = 1
+	}
+	return math.Round(c.VoltsDiv/p*1e6) / 1e6
+}
+
+// takeRecordAt notes the front end the record to read is taken at.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-016
+func (b *Board) takeRecordAt(at RecordFrontEnd) {
+	b.taken, b.takenOK = at, true
+	b.SetRecordScale(at.vdiv)
 }
 
 // armFrontEnd is the front end as the next Arm leaves it.

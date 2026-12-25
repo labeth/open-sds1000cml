@@ -289,11 +289,17 @@ func (q *quadEstimator) caption() string {
 }
 
 // observe adds the merged Q8.8 words x of channel ch at range scale
-// (V/div) to the fit, starting afresh on another channel or range.
+// (V/div) to the fit, starting afresh on another channel or range. The
+// corrections of the range before stand until the new one's are measured: they
+// are nearer than none, which draws the two paths as a comb.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
 func (q *quadEstimator) observe(ch int, scale float64, x []uint16) {
 	if ch != q.ch || scale != q.scale {
+		was := *q
 		*q = quadEstimator{ch: ch, scale: scale}
+		if ch == was.ch {
+			q.delta, q.ready, q.ratio, q.ratioKnown = was.delta, was.ready, was.ratio, was.ratioKnown
+		}
 	}
 	// integer sums of the frame's terms, in Q8.8: the scope's floating
 	// point is slow
