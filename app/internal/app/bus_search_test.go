@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/labeth/open-dso-core/framecalc"
@@ -31,34 +32,42 @@ func TestAKeyEndsTheBusSearch(t *testing.T) {
 		for _, after := range []time.Duration{100 * time.Millisecond, 700 * time.Millisecond} {
 			t.Run(fmt.Sprintf("%s after %v", x.key, after), func(t *testing.T) {
 				t.Parallel()
-				b := siggen.NewBank(2)
-				if err := b.SetMany(map[int]string{0: "square,10000300,3.3,1.65,noise=0.05", 1: "noise,0,0.6,0"}); err != nil {
-					t.Fatal(err)
-				}
-				r := reviewRigOn(t, "bus", b)
-				r.set(t, "time.tdiv", "5ms")
-				if res := r.pc.RemoteKey("auto", false); !res.OK {
-					t.Fatalf("AUTO: %+v", res)
-				}
-				for end := time.Now().Add(30 * time.Second); !r.pc.PanelStatus().Display.DecDetecting; time.Sleep(5 * time.Millisecond) {
-					if time.Now().After(end) {
-						t.Fatal("no search began")
-					}
-				}
-				time.Sleep(after)
-				t0 := time.Now()
-				r.pc.Input(hal.InputEvent{Kind: hal.KeyEvent, Key: x.key, Down: true, Source: hal.FromPanel})
-				for r.pc.AutosetBusy() || !x.did(r) {
-					if time.Since(t0) > 1500*time.Millisecond {
-						t.Fatalf("AUTO runs: %v, the key's job done: %v", r.pc.AutosetBusy(), x.did(r))
-					}
-					time.Sleep(5 * time.Millisecond)
-				}
-				if td, vd := r.text(t, "time.tdiv"), r.text(t, "ch1.vdiv"); td != "5ms" || vd != "1V" {
-					t.Errorf("left at %s and %s a division, want 5ms and 1V", td, vd)
-				}
+				synctest.Test(t, func(t *testing.T) { aKeyEndsTheBusSearch(t, x.key, x.did, after) })
 			})
 		}
+	}
+}
+
+// aKeyEndsTheBusSearch presses key a time after AUTO's search began and wants
+// its job (did) done at once. It runs in a bubble: its times are the bubble's,
+// whatever the load.
+// TRLC-LINKS: REQ-SDS-293
+func aKeyEndsTheBusSearch(t *testing.T, key string, did func(r liveRig) bool, after time.Duration) {
+	b := siggen.NewBank(2)
+	if err := b.SetMany(map[int]string{0: "square,10000300,3.3,1.65,noise=0.05", 1: "noise,0,0.6,0"}); err != nil {
+		t.Fatal(err)
+	}
+	r := reviewRigOn(t, "bus", b)
+	r.set(t, "time.tdiv", "5ms")
+	if res := r.pc.RemoteKey("auto", false); !res.OK {
+		t.Fatalf("AUTO: %+v", res)
+	}
+	for end := time.Now().Add(30 * time.Second); !r.pc.PanelStatus().Display.DecDetecting; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no search began")
+		}
+	}
+	time.Sleep(after)
+	t0 := time.Now()
+	r.pc.Input(hal.InputEvent{Kind: hal.KeyEvent, Key: key, Down: true, Source: hal.FromPanel})
+	for r.pc.AutosetBusy() || !did(r) {
+		if time.Since(t0) > 1500*time.Millisecond {
+			t.Fatalf("AUTO runs: %v, the key's job done: %v", r.pc.AutosetBusy(), did(r))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if td, vd := r.text(t, "time.tdiv"), r.text(t, "ch1.vdiv"); td != "5ms" || vd != "1V" {
+		t.Errorf("left at %s and %s a division, want 5ms and 1V", td, vd)
 	}
 }
 

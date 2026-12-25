@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/labeth/open-dso-core/instrument"
@@ -19,6 +20,12 @@ import (
 // as any capture does.
 // TRLC-LINKS: REQ-SDS-098
 func TestDefaultSetupTriggersInTheMiddle(t *testing.T) {
+	synctest.Test(t, testDefaultSetupTriggersInTheMiddle)
+}
+
+// testDefaultSetupTriggersInTheMiddle is TestDefaultSetupTriggersInTheMiddle in a bubble: its times are the bubble's, whatever the load.
+// TRLC-LINKS: REQ-SDS-098
+func testDefaultSetupTriggersInTheMiddle(t *testing.T) {
 	for _, x := range []struct {
 		c1    string
 		level float64
@@ -66,6 +73,12 @@ func (r liveRig) level() (v float64) {
 // not decide the level. On the CML+ it went to -84 mV of a 3.3 V logic line.
 // TRLC-LINKS: REQ-SDS-098
 func TestDefaultSetupLevelFromAClippedTrace(t *testing.T) {
+	synctest.Test(t, testDefaultSetupLevelFromAClippedTrace)
+}
+
+// testDefaultSetupLevelFromAClippedTrace is TestDefaultSetupLevelFromAClippedTrace in a bubble: its times are the bubble's, whatever the load.
+// TRLC-LINKS: REQ-SDS-098
+func testDefaultSetupLevelFromAClippedTrace(t *testing.T) {
 	const line, unsettled = "square,20000,3.3,1.65", "square,3000,4,-0.084"
 	b := siggen.NewBank(2)
 	put := func(c1 string) {
@@ -96,6 +109,12 @@ func TestDefaultSetupLevelFromAClippedTrace(t *testing.T) {
 // time: the level waits until it stands. On the CML+ it went to 1.07 to 1.44 V.
 // TRLC-LINKS: REQ-SDS-098
 func TestDefaultSetupLevelWaitsForTheOffset(t *testing.T) {
+	synctest.Test(t, testDefaultSetupLevelWaitsForTheOffset)
+}
+
+// testDefaultSetupLevelWaitsForTheOffset is TestDefaultSetupLevelWaitsForTheOffset in a bubble: its times are the bubble's, whatever the load.
+// TRLC-LINKS: REQ-SDS-098
+func testDefaultSetupLevelWaitsForTheOffset(t *testing.T) {
 	b := siggen.NewBank(2)
 	line := func(low float64) {
 		if err := b.SetMany(map[int]string{0: fmt.Sprintf("square,20000,3.3,%.3f", 1.65-low), 1: "dc,0,0,0"}); err != nil {
