@@ -39,7 +39,7 @@ func (h *Handler) dialect() core.Dialect {
 		},
 		Save:   func(c *core.Call, n int) error { return h.setup(c, "*SAV", n) },
 		Recall: func(c *core.Call, n int) error { return h.setup(c, "*RCL", n) },
-		Wait:   h.settle,
+		Wait:   core.WaitCapture,
 	}
 	d.Commands = append(d.Commands, commons.Commands(
 		"*IDN?", "*RST", "*SAV", "*RCL", "*WAI", "*CLS", "*OPC", "*ESE", "*SRE", "*OPC?", "*STB?", "*ESR?", "*TST?")...)
@@ -84,7 +84,7 @@ func (h *Handler) dialect() core.Dialect {
 		cmd{Pattern: "XYDS?", Handler: h.onOff("XYDS", func() bool { return h.disp != nil && h.disp.ViewXY() })},
 		cmd{Pattern: "TDIV", Handler: h.setTdiv},
 		cmd{Pattern: "TDIV?", Handler: func(c *core.Call) error {
-			c.Reply("TDIV", sciS(h.tdivNow(h.sc.Snapshot())))
+			c.Reply("TDIV", sciS(h.sc.Snapshot().TdivS))
 			return nil
 		}},
 		cmd{Pattern: "TRDL", Handler: h.setTRDL},
@@ -104,14 +104,7 @@ func (h *Handler) dialect() core.Dialect {
 		cmd{Pattern: "TRSL", Handler: h.setTRSL},
 		cmd{Pattern: "TRSL?", Handler: func(c *core.Call) error { return h.trslQuery(c, "TRSL") }},
 		cmd{Pattern: "TRSE", Handler: h.setTRSE},
-		cmd{Pattern: "TRSE?", Handler: func(c *core.Call) error {
-			src := "C1"
-			if h.sc.Snapshot().TrigSource == 1 {
-				src = "C2"
-			}
-			c.Reply("TRSE", "EDGE,SR,"+src+",HT,OFF")
-			return nil
-		}},
+		cmd{Pattern: "TRSE?", Handler: h.trseQuery},
 		// ARM_ACQUISITION: one single acquisition, as TRMD SINGLE.
 		cmd{Pattern: "ARM", Handler: func(*core.Call) error {
 			h.sc.SetSingle()
@@ -261,8 +254,6 @@ func (h *Handler) reset(c *core.Call) {
 	c.SetHeaderMode(core.HeaderShort)
 	h.wfSP, h.wfNP, h.wfFP, h.wfSN = 1, 0, 0, 0
 	h.invs.Store(0)
-	h.unit = [2]string{"V", "V"}
-	h.skew = [2]float64{}
 	h.tra = [2]bool{true, true}
 	h.cpl = [2]string{"D1M", "D1M"}
 	h.attn = [2]float64{1, 1}
@@ -286,7 +277,6 @@ func (h *Handler) reset(c *core.Call) {
 	}); ok {
 		c.Unlocked(func() { p.InjectButtonWait("defaultsetup", 5*time.Second) })
 	}
-	h.pendTdiv = 500e-6
 }
 
 // setup runs *SAV/*RCL: an error for anything the setup memory cannot do,
@@ -378,11 +368,9 @@ func (h *Handler) setTdiv(c *core.Call) error {
 	if err != nil {
 		return c.Error(core.ErrHeader)
 	}
-	b, ok := h.sc.SetTdiv(v)
-	if !ok {
+	if _, ok := h.sc.SetTdiv(v); !ok {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	h.pendTdiv = b.TdivS
 	return nil
 }
 
@@ -503,40 +491,105 @@ func (h *Handler) trslQuery(c *core.Call, header string) error {
 	return nil
 }
 
-// setTRSE: EDGE,SR,<src>,... — the source is the token after "SR". C1/C2
-// are the only routable sources on this build (two ADC lanes; EXT has no
-// software-visible path — spec 05 §6), so a real-but-unroutable vendor
-// source (EX/EX5/LINE) returns the §3.4 range error instead of silently
-// keeping the current source; an unknown token is a grammar error.
-// Everything besides the SR pair is accepted as-is.
+// trigTyper is a scope whose trigger type the panel sets too.
+type trigTyper interface {
+	SetTrigType(t int)
+	SetSerialMode(m int)
+}
+
+// trigTypes are the vendor's names of the trigger types, by Stats.TrigType.
+var trigTypes = [...]string{"EDGE", "GLIT", "SLEW", "TV"}
+
+// trseQuery answers the running trigger's type and source, whoever set it. An
+// edge has a hold-off field, always off here.
 // TRLC-LINKS: REQ-SDS-024
-func (h *Handler) setTRSE(c *core.Call) error {
-	toks := strings.Split(c.Arg(), ",")
-	for i, tk := range toks {
-		if strings.TrimSpace(tk) != "SR" {
-			continue
-		}
-		if i+1 >= len(toks) {
-			return c.Error(core.ErrHeader)
-		}
-		switch strings.TrimSpace(toks[i+1]) {
-		case "C1":
-			h.sc.SetTrigSource(0)
-		case "C2":
-			h.sc.SetTrigSource(1)
-		case "EX", "EX5", "EX10", "LINE":
-			return c.Error(core.ErrDataOutOfRange)
-		default:
-			return c.Error(core.ErrHeader)
-		}
-		break
+func (h *Handler) trseQuery(c *core.Call) error {
+	st := h.sc.Snapshot()
+	src := ",SR,C1"
+	if st.TrigSource == 1 {
+		src = ",SR,C2"
+	}
+	switch t := st.TrigType; {
+	case st.SerialMode != 0:
+		c.Reply("TRSE", "SERIAL"+src)
+	case t > 0 && t < len(trigTypes):
+		c.Reply("TRSE", trigTypes[t]+src)
+	default:
+		c.Reply("TRSE", "EDGE"+src+",HT,OFF")
 	}
 	return nil
 }
 
+// setTRSE: EDGE,SR,<src>[,HT,OFF] selects the edge trigger on C1 or C2. What
+// this scope does not set over the host interface is refused (§3.4 range error)
+// and changes nothing: another type, a hold-off, and a source that is real but
+// not routable (EX/EX5/LINE: two ADC lanes, EXT has no software-visible path,
+// spec 05 §6). An unknown token or a missing source is a grammar error.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) setTRSE(c *core.Call) error {
+	toks := strings.Split(c.Arg(), ",")
+	for i := range toks {
+		toks[i] = strings.TrimSpace(toks[i])
+	}
+	switch toks[0] {
+	case "EDGE":
+	case "GLIT", "INTV", "SLEW", "TV", "RUNT", "DROP", "PA", "SERIAL":
+		return c.Error(core.ErrDataOutOfRange)
+	default:
+		return c.Error(core.ErrHeader)
+	}
+	src := -1
+	for toks = toks[1:]; len(toks) > 0; toks = toks[2:] {
+		if len(toks) < 2 {
+			return c.Error(core.ErrHeader)
+		}
+		switch key, v := toks[0], toks[1]; {
+		case key == "SR" && v == "C1":
+			src = 0
+		case key == "SR" && v == "C2":
+			src = 1
+		case key == "SR" && (v == "EX" || v == "EX5" || v == "EX10" || v == "LINE"):
+			return c.Error(core.ErrDataOutOfRange)
+		case key == "HT" && v == "OFF":
+		case key == "HT" || key == "HV" || key == "HV2":
+			return c.Error(core.ErrDataOutOfRange)
+		default:
+			return c.Error(core.ErrHeader)
+		}
+	}
+	if src < 0 {
+		return c.Error(core.ErrHeader)
+	}
+	if st := h.sc.Snapshot(); st.TrigType != 0 || st.SerialMode != 0 {
+		t, ok := h.sc.(trigTyper)
+		if !ok {
+			return c.Error(core.ErrDataOutOfRange)
+		}
+		t.SetSerialMode(0)
+		t.SetTrigType(0)
+	}
+	h.sc.SetTrigSource(src)
+	return nil
+}
+
+// setACQW: the mode, AVERAGE with its count (as AVGA sets it) if one is given.
+// PRECISION is the panel's: ACQW? says so while it runs, and a host leaves it by
+// naming another.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setACQW(c *core.Call) error {
-	switch strings.Split(c.Arg(), ",")[0] {
+	mode, count, counted := strings.Cut(c.Arg(), ",")
+	mode = strings.TrimSpace(mode)
+	average := mode == "AVERAGE" || mode == "AVG"
+	n, err := strconv.Atoi(strings.TrimSpace(count))
+	switch {
+	case counted && !average:
+		return c.Error(core.ErrHeader)
+	case counted && (err != nil || n < 1 || n > 256):
+		return c.Error(core.ErrDataOutOfRange)
+	case counted:
+		h.sc.SetAvgCount(n)
+	}
+	switch mode {
 	case "SAMPLING", "SAMPLE":
 		h.sc.SetAcqMode(coreengine.AcqNormal)
 	case "PEAK_DETECT", "PEAK":
@@ -545,6 +598,8 @@ func (h *Handler) setACQW(c *core.Call) error {
 		h.sc.SetAcqMode(coreengine.AcqAverage)
 	case "ERES":
 		h.sc.SetAcqMode(coreengine.AcqEres)
+	case "PRECISION":
+		return c.Error(core.ErrDataOutOfRange)
 	default:
 		return c.Error(core.ErrHeader)
 	}
@@ -733,7 +788,7 @@ func (h *Handler) channelCommands() []cmd {
 		}},
 		{Pattern: "C#:ATTN", Handler: func(c *core.Call) error {
 			v, err := parseNum(c.Arg())
-			if err != nil || !(v > 0) || math.IsInf(v, 0) {
+			if err != nil || !(v >= 1) || math.IsInf(v, 0) { // the front end takes no factor below 1
 				return c.Error(core.ErrDataOutOfRange)
 			}
 			h.attn[ch(c)] = v
@@ -752,41 +807,43 @@ func (h *Handler) channelCommands() []cmd {
 			bw, can := h.fe.(interface{ BWL(ch int) bool })
 			return can && bw.BWL(n)
 		})},
-		// Vertical unit label (display/bookkeeping): real shadow state.
+		// The scope reads volts, on no time but the converter's: a unit or a
+		// deskew that nothing would apply is refused, not echoed.
 		{Pattern: "C#:UNIT", Handler: func(c *core.Call) error {
-			switch arg := c.Arg(); arg {
-			case "V", "A":
-				h.unit[ch(c)] = arg
+			switch c.Arg() {
+			case "V":
 				return nil
+			case "A":
+				return c.Error(core.ErrDataOutOfRange)
 			}
 			return c.Error(core.ErrHeader)
 		}},
 		{Pattern: "C#:UNIT?", Handler: func(c *core.Call) error {
-			c.Reply(chHeader(ch(c), "UNIT"), h.unit[ch(c)])
+			c.Reply(chHeader(ch(c), "UNIT"), "V")
 			return nil
 		}},
-		// Channel deskew (display/bookkeeping): real shadow state, echoed in
-		// the §3.1 float grammar by SKEW?.
 		{Pattern: "C#:SKEW", Handler: func(c *core.Call) error {
 			v, err := parseNum(c.Arg())
 			if err != nil {
 				return c.Error(core.ErrHeader)
 			}
-			if math.IsNaN(v) || math.IsInf(v, 0) {
+			if v != 0 {
 				return c.Error(core.ErrDataOutOfRange)
 			}
-			h.skew[ch(c)] = v
 			return nil
 		}},
 		{Pattern: "C#:SKEW?", Handler: func(c *core.Call) error {
-			c.Reply(chHeader(ch(c), "SKEW"), sciS(h.skew[ch(c)]))
+			c.Reply(chHeader(ch(c), "SKEW"), sciS(0))
 			return nil
 		}},
 		// Trace invert (display-level): this shadow is the single source of
 		// truth — Inverted() feeds the web status snapshot and the LCD HUD,
 		// and both render paths mirror the trace about the display centre.
-		// What the trigger is set in goes with the trace (OnInverted); decode,
-		// math, X-Y/FFT and the mask/zone tests keep the captured polarity.
+		// What reads the screen follows it: PAVA? and CRVA? answer the
+		// inverted volts, and what the trigger is set in goes with the trace
+		// (OnInverted). The record does not: WF? transfers the acquired
+		// codes and MEAD? times the acquired edges, as decode, math, X-Y/FFT
+		// and the mask and zone tests see them.
 		{Pattern: "C#:INVS", Handler: func(c *core.Call) error {
 			on, ok := core.ParseOnOff(c.Arg())
 			if !ok {

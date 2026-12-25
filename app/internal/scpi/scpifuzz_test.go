@@ -123,19 +123,23 @@ func TestSCPIFuzzSetQueryInvariant(t *testing.T) {
 	cplLast := [2]string{"D1M", "D1M"}
 	xyOn, peOn, menuOn := false, false, false
 	gens := []func() round{
-		func() round { // UNIT: shadow round-trip
+		func() round { // UNIT: volts alone
 			ch, u := 1+rng.Intn(2), pick("V", "A")
+			says := ""
+			if u == "A" {
+				says = "Data out of range\n"
+			}
 			return round{
-				fmt.Sprintf("C%d:UNIT %s", ch, u), "",
-				fmt.Sprintf("C%d:UNIT?", ch), fmt.Sprintf("C%d:UNIT %s\n", ch, u),
+				fmt.Sprintf("C%d:UNIT %s", ch, u), says,
+				fmt.Sprintf("C%d:UNIT?", ch), fmt.Sprintf("C%d:UNIT V\n", ch),
 			}
 		},
-		func() round { // SKEW: shadow round-trip through the float grammar
+		func() round { // SKEW: none is applied
 			ch := 1 + rng.Intn(2)
 			v := (rng.Float64()*200 - 100) * 1e-9
 			return round{
-				fmt.Sprintf("C%d:SKEW %s", ch, strconv.FormatFloat(v, 'E', -1, 64)), "",
-				fmt.Sprintf("C%d:SKEW?", ch), fmt.Sprintf("C%d:SKEW %s\n", ch, sciS(v)),
+				fmt.Sprintf("C%d:SKEW %s", ch, strconv.FormatFloat(v, 'E', -1, 64)), "Data out of range\n",
+				fmt.Sprintf("C%d:SKEW?", ch), fmt.Sprintf("C%d:SKEW %s\n", ch, sciS(0)),
 			}
 		},
 		func() round { // INVS: shadow round-trip

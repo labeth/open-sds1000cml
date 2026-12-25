@@ -5,6 +5,7 @@ package scpi
 import (
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -32,8 +33,8 @@ func (in instrument) State() core.State {
 	s := core.State{
 		TimeDivS: st.TdivS,
 		DelayS:   (st.TrigPosFrac - .5) * 10 * st.TdivS,
-		Running:  st.Running,
-		Mode:     [...]hal.AcqMode{hal.Normal, hal.Average, hal.HighRes, hal.PeakDetect, hal.HighRes}[min(max(st.AcqMode, 0), 4)],
+		Running:  st.Running, Single: st.Single, CaptureGen: st.CaptureGen,
+		Mode: [...]hal.AcqMode{hal.Normal, hal.Average, hal.HighRes, hal.PeakDetect, hal.HighRes}[min(max(st.AcqMode, 0), 4)],
 	}
 	switch {
 	case st.Single:
@@ -56,7 +57,7 @@ func (in instrument) State() core.State {
 		p := h.probe(ch)
 		c := hal.Channel{
 			On: h.tra[ch], Invert: h.inverted(ch), VoltsDiv: p, Probe: p, Impedance: 1e6,
-			Coupling: halCoupling[h.coupling(ch)], SkewS: h.skew[ch],
+			Coupling: halCoupling[h.coupling(ch)],
 		}
 		if d, ok := h.disp.(traceDisplay); ok {
 			c.On = d.TraceOn(ch)
@@ -73,6 +74,12 @@ func (in instrument) State() core.State {
 	return s
 }
 
+// skewed reports a channel with a deskew, which this scope does not apply.
+// TRLC-LINKS: REQ-SDS-024
+func skewed(chans []hal.Channel) bool {
+	return slices.ContainsFunc(chans, func(c hal.Channel) bool { return c.SkewS != 0 })
+}
+
 // errFixed is a change this adapter cannot stage.
 var errFixed = errors.New("scpi: not a setting of this scope")
 
@@ -86,16 +93,14 @@ func (in instrument) Change(fn func(*core.State) error) error {
 		return err
 	}
 	t, ot := s.Trigger.Active(), old.Trigger.Active()
-	if len(s.Channels) != len(old.Channels) || s.Mode != old.Mode || t.Coupling != ot.Coupling ||
+	if len(s.Channels) != len(old.Channels) || s.Mode != old.Mode || skewed(s.Channels) || t.Coupling != ot.Coupling ||
 		t.NoiseReject != ot.NoiseReject || t.HoldoffS != ot.HoldoffS || s.Depth != old.Depth {
 		return errFixed
 	}
 	if s.TimeDivS != old.TimeDivS {
-		b, ok := h.sc.SetTdiv(s.TimeDivS)
-		if !ok {
+		if _, ok := h.sc.SetTdiv(s.TimeDivS); !ok {
 			return errFixed
 		}
-		h.pendTdiv = b.TdivS
 	}
 	if s.DelayS != old.DelayS {
 		h.sc.SetTrigPosFrac(math.Min(1, math.Max(0, .5+s.DelayS/(10*h.sc.Snapshot().TdivS))))
@@ -154,9 +159,6 @@ func (in instrument) Change(fn func(*core.State) error) error {
 				d.SetTraceOn(ch, c.On)
 			}
 		}
-		if c.SkewS != o.SkewS {
-			h.skew[ch] = c.SkewS
-		}
 	}
 	return nil
 }
@@ -173,11 +175,20 @@ func (in instrument) Acquisition() core.RunState {
 	if !st.Running {
 		return core.Stopped
 	}
-	if sp, ok := in.h.sc.(interface{ SincePublish() time.Duration }); ok && st.Norm &&
-		sp.SincePublish() > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)) {
+	if st.Norm && in.SincePublish() > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)) {
 		return core.Ready
 	}
 	return core.Triggered
+}
+
+// SincePublish is how long ago the newest record came; 0 when the scope does
+// not say.
+// TRLC-LINKS: REQ-SDS-024
+func (in instrument) SincePublish() time.Duration {
+	if sp, ok := in.h.sc.(interface{ SincePublish() time.Duration }); ok {
+		return sp.SincePublish()
+	}
+	return 0
 }
 
 // Force captures now, even while NORMAL or SINGLE waits; an engine without

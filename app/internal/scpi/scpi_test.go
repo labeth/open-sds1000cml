@@ -425,11 +425,11 @@ func TestSetNeverLies(t *testing.T) {
 		want    string // exact query reply (CHDR SHORT grammar)
 	}{
 		// The four formerly-lying stubs.
-		{"C1:UNIT A", "", "C1:UNIT?", "C1:UNIT A\n"},
+		{"C1:UNIT A", "Data out of range\n", "C1:UNIT?", "C1:UNIT V\n"},
 		{"C2:UNIT V", "", "C2:UNIT?", "C2:UNIT V\n"},
 		{"C1:UNIT W", "Command header error\n", "C1:UNIT?", "C1:UNIT V\n"},
-		{"C1:SKEW 100NS", "", "C1:SKEW?", "C1:SKEW 1.00E-07s\n"},
-		{"C2:SKEW -2.5E-9", "", "C2:SKEW?", "C2:SKEW -2.50E-09s\n"},
+		{"C1:SKEW 100NS", "Data out of range\n", "C1:SKEW?", "C1:SKEW 0.00E+00s\n"},
+		{"C2:SKEW 0NS", "", "C2:SKEW?", "C2:SKEW 0.00E+00s\n"},
 		{"C1:SKEW ABC", "Command header error\n", "C1:SKEW?", "C1:SKEW 0.00E+00s\n"},
 		{"C1:INVS ON", "", "C1:INVS?", "C1:INVS ON\n"},
 		{"C1:INVS OFF", "", "C1:INVS?", "C1:INVS OFF\n"},

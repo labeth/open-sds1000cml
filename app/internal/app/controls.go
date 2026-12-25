@@ -102,8 +102,8 @@ func (a *modelAnalog) project(ch int) bool {
 	c := a.Get(ch)
 	_ = a.m.Change(func(s *instrument.State) error {
 		if ch < len(s.Channels) {
-			if was := max(s.Channels[ch].Probe, 1); max(c.Probe, 1) != was {
-				s.ScaleZones(ch, max(c.Probe, 1)/was) // the zones are volts at the tip
+			if was := hal.ProbeFactor(s.Channels[ch].Probe); hal.ProbeFactor(c.Probe) != was {
+				s.ScaleZones(ch, hal.ProbeFactor(c.Probe)/was) // the zones are volts at the tip
 			}
 			s.Channels[ch] = c
 		}

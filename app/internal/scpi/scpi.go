@@ -9,9 +9,7 @@ package scpi
 
 import (
 	"fmt"
-	"math"
 	"sync/atomic"
-	"time"
 
 	inst "github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
@@ -120,42 +118,9 @@ type Handler struct {
 	tra    [2]bool
 	cpl    [2]string
 	attn   [2]float64
-	unit   [2]string
-	skew   [2]float64
 	trmd   string
 	trlvV  float64
 	serial string
-	// pendTdiv is the timebase TDIV (or *RST) set and the engine has not
-	// applied yet: a band switch takes seconds, and TDIV? must not answer the
-	// old value meanwhile. 0 when none is pending.
-	pendTdiv float64
-}
-
-// tdivNow is the instrument's timebase: a pending setting until the engine
-// reports it applied.
-// TRLC-LINKS: REQ-SDS-024
-func (h *Handler) tdivNow(st inst.Stats) float64 {
-	if h.pendTdiv > 0 && math.Abs(st.TdivS-h.pendTdiv) > h.pendTdiv*1e-6 {
-		return h.pendTdiv
-	}
-	h.pendTdiv = 0
-	return st.TdivS
-}
-
-// settle waits, unlocked and bounded, until a pending timebase is applied
-// (*OPC?, *WAI): it answered at once while the band switch still ran.
-// TRLC-LINKS: REQ-SDS-024
-func (h *Handler) settle(c *core.Call) {
-	if h.pendTdiv == 0 {
-		return
-	}
-	c.Unlocked(func() {
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			if math.Abs(h.sc.Snapshot().TdivS-h.pendTdiv) <= h.pendTdiv*1e-6 {
-				return
-			}
-		}
-	})
 }
 
 // SetupMemory stores and recalls whole instrument setups in numbered slots
@@ -200,7 +165,6 @@ func New(sc Scope, fe Analog, lv Levels, disp Display, shot Screenshot, logf fun
 		tra:    [2]bool{true, true},
 		cpl:    [2]string{"D1M", "D1M"},
 		attn:   [2]float64{1, 1},
-		unit:   [2]string{"V", "V"},
 		trmd:   "AUTO",
 		serial: scope.UnitSerial(),
 	}
