@@ -435,6 +435,7 @@ func (c *composition) scpiEngine(env *scopeapp.Env) (scopeapp.SCPI, error) {
 	}
 	h := scpi.New(scopeSource{env.HALScope.Engine(), env.Frames}, sfe, c.levels, c.pc, shot, logf)
 	c.scpi = h
+	h.OnInverted(c.levels.SetInverted)   // the trigger level is in the volts shown
 	c.pc.SetInverter(panel.Inverter2(h)) // the CH tabs' Invert rows: the same INVS shadow
 	return scopeapp.SCPI{
 		Exec:          h.HandleLine,

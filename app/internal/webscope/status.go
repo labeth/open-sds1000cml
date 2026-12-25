@@ -130,9 +130,11 @@ func (s *Scope) status() any {
 	if rc, ok := s.panel.(interface{ RepeatCaption() (string, bool) }); ok {
 		rep.TrigRepeat, rep.TrigRepeatWarn = rc.RepeatCaption()
 	}
+	inverted := false
 	if s.invSrc != nil {
 		inv := s.invSrc()
 		rep.Inv1, rep.Inv2 = inv[0], inv[1]
+		inverted = inv[st.TrigSource&1]
 	}
 	rep.AcqLog, rep.HalfRate = s.sc.AcqLog(24)
 	rep.CmdLog = s.sc.CmdLog(16)
@@ -151,6 +153,9 @@ func (s *Scope) status() any {
 		// the same slope the server uses (measured global fit, 911 codes/V).
 		rep.TrigVolts = s.fe.TrigVolts(st.TrigCode, st.TrigSource)
 		rep.TrigZero, rep.TrigCpv = s.fe.TrigCalActive(st.TrigSource)
+	}
+	if inverted { // the level the inverted trace shows
+		rep.TrigVolts = 0 - rep.TrigVolts
 	}
 	if sw, ok := s.fe.(channelSwitch); ok {
 		on1, on2 := sw.ChannelOn(0), sw.ChannelOn(1)

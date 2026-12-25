@@ -107,6 +107,19 @@ func TestCRVACursorValues(t *testing.T) {
 	if out := do(t, h, "C1:CRVA? VREL"); out != fmt.Sprintf("C1:CRVA VREL,%s,%s,%s\n", sciV(-4), sciV(2), sciV(-2)) {
 		t.Fatalf("VREL %q", out)
 	}
+	// drawn upside down, the volts are those shown: the upper cursor reads the higher
+	do(t, h, "C1:INVS ON")
+	if out := do(t, h, "C1:CRVA? VREL"); out != fmt.Sprintf("C1:CRVA VREL,%s,%s,%s\n", sciV(-4), sciV(2), sciV(-2)) {
+		t.Errorf("inverted, VREL %q", out)
+	}
+	if out := do(t, h, "C1:CRVA? HREL"); out != fmt.Sprintf("C1:CRVA HREL,%s,%s,%s,%s\n", sciS(5e-6), "2.00E+05Hz", sciV(-1.0), sciV(-3.0)) {
+		t.Errorf("inverted, HREL %q", out)
+	}
+	do(t, h, "C1:INVS OFF;C1:CPL A1M")
+	if out := do(t, h, "C1:CRVA? HREL"); !strings.HasSuffix(out, sciV(-1.0)+","+sciV(1.0)+"\n") {
+		t.Errorf("AC, HREL %q: the ramp's middle is 0 V", out)
+	}
+	do(t, h, "C1:CPL D1M")
 	if out := do(t, h, "C1:CRVA? XREL"); out != errHeader+"\n" {
 		t.Fatalf("bad mode: %q", out)
 	}

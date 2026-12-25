@@ -40,7 +40,8 @@
     "type": 2,
     "norm": true,
     "holdoff_s": 0.001,
-    "pos_frac": 0.3
+    "pos_frac": 0.3,
+    "pos_set": true
   },
   "acq": {
     "precision_rate_hz": 15625000,

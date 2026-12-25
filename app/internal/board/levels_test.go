@@ -201,3 +201,43 @@ func TestProbeScalesLevelAndOffsetOnce(t *testing.T) {
 		t.Errorf("back at 1x the level reads %g, want %g", v, base)
 	}
 }
+
+// The level of a channel drawn upside down is the screen's, over a comparator
+// that stays on the input's volts: set, stepped, its range, the model's and the
+// saved code. The user's own invert keeps the code; the other channel's level is
+// as it was.
+// TRLC-LINKS: REQ-SDS-098, REQ-SDS-213
+func TestLevelOfAnInvertedChannel(t *testing.T) {
+	eng := &fakeEngine{}
+	fe := analog.New(nil, func(time.Duration) {}, nil)
+	m := instrument.New(instrument.State{Channels: make([]hal.Channel, 2), Running: true}, nil)
+	l := New(eng, fe)
+	l.Project(m)
+	upright := l.SetTrigLevel(1.66, 0)
+	code := eng.st.TrigCode
+	l.SetInverted(0, true, true)
+	if v, _ := l.TrigLevel(0); v != -upright || eng.st.TrigCode != code || m.State().Trigger.LevelV() != -upright || m.State().Trigger.Slope() != hal.Falling {
+		t.Errorf("inverted at %g V: level %g, code %d (was %d), model %g V %v", upright, v, eng.st.TrigCode, code, m.State().Trigger.LevelV(), m.State().Trigger.Slope())
+	}
+	if v := l.SetTrigLevel(-1.66, 0); v != -upright || eng.st.TrigCode != code {
+		t.Errorf("-1.66 V set: %g V, code %d, want the comparator at +1.66 V, code %d", v, eng.st.TrigCode, code)
+	}
+	if v := l.StepTrigLevel(3, 0); v <= -upright || eng.st.TrigCode <= code {
+		t.Errorf("three steps up the screen from %g: %g V, code %d from %d", -upright, v, eng.st.TrigCode, code)
+	}
+	g, o := l.TrigLevelGrid(0), l.TrigLevelGrid(1)
+	if g.Step <= 0 || g.Min >= g.Max || g.Max != -fe.TrigVolts(engine.TrigCodeMax, 0) || o.Max != fe.TrigVolts(engine.TrigCodeMin, 1) {
+		t.Errorf("the range is %+v, C2's %+v", g, o)
+	}
+	var tr settings.Trigger
+	SettingsExtension{Levels: l}.CollectTrigger(&tr)
+	if tr.LevelCode != int(eng.st.TrigCode) {
+		t.Errorf("saved code %d, the comparator's %d", tr.LevelCode, eng.st.TrigCode)
+	}
+	if v, ok := l.TrigLevelBNCIn(eng.st, 0); !ok || v <= 0 {
+		t.Errorf("the marker, turned over with the trace, is drawn from %g V", v)
+	}
+	if v := l.SetTrigLevel(0.5, 1); v <= 0 {
+		t.Errorf("C2, upright: %g V", v)
+	}
+}

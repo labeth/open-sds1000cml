@@ -9,6 +9,7 @@ package board
 
 import (
 	"math"
+	"sync/atomic"
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/instrument"
@@ -40,6 +41,37 @@ type Levels struct {
 	eng Engine
 	fe  FrontEnd          // nil: the global fits
 	m   *instrument.Model // nil: no instrument model to hold the level
+
+	upsideDown atomic.Uint32 // bit ch: channel ch is drawn upside down (SetInverted)
+}
+
+// SetInverted tells the levels that channel ch is drawn upside down: its
+// trigger level is then in the volts shown, over a comparator that stays on the
+// input's. byHand is the user's own invert, which the trigger goes along with
+// (instrument.Model.SetMirrored).
+// TRLC-LINKS: REQ-SDS-098
+func (l *Levels) SetInverted(ch int, on, byHand bool) {
+	if ch < 0 || ch > 1 {
+		return
+	}
+	if bit := uint32(1) << ch; on {
+		l.upsideDown.Or(bit)
+	} else {
+		l.upsideDown.And(^bit)
+	}
+	if l.m != nil {
+		l.m.SetMirrored(ch, on, byHand)
+		l.Reproject() // the code stays, its volts change sign
+	}
+}
+
+// shown is volts v at channel ch's tip as the screen shows them, and back.
+// TRLC-LINKS: REQ-SDS-098
+func (l *Levels) shown(v float64, ch int) float64 {
+	if ch >= 0 && ch < 2 && l.upsideDown.Load()>>ch&1 != 0 {
+		return 0 - v // no negative zero
+	}
+	return v
 }
 
 // New returns the levels over eng and fe; fe may be nil.
@@ -109,22 +141,24 @@ func (l *Levels) put() {
 }
 
 // trigCodeOf is the DAC code for the trigger level at v volts at source
-// src's probe tip, unrounded.
+// src's probe tip as the screen shows it, unrounded.
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) trigCodeOf(v float64, src int) float64 {
+	v = l.shown(v, src)
 	if l.fe != nil {
 		return l.fe.TrigCode(v, src)
 	}
 	return trigZeroFit - trigCPVFit*v
 }
 
-// trigVoltsOf is the level DAC code c holds, in volts at source src's tip.
+// trigVoltsOf is the level DAC code c holds, in volts at source src's tip as
+// the screen shows it.
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) trigVoltsOf(c uint16, src int) float64 {
 	if l.fe != nil {
-		return l.fe.TrigVolts(c, src)
+		return l.shown(l.fe.TrigVolts(c, src), src)
 	}
-	return engine.TrigLevelVolts(c)
+	return l.shown(engine.TrigLevelVolts(c), src)
 }
 
 // clampCode is code rounded onto the DAC's operating range.
@@ -190,7 +224,10 @@ func (l *Levels) StepTrigLevel(n, src int) float64 {
 	if c == 0 {
 		c = clampCode(trigZeroFit)
 	}
-	// The code falls as the level rises.
+	if l.shown(1, src) < 0 {
+		n = -n
+	}
+	// The code falls as the input's level rises.
 	nc := min(max(int(c)-n, engine.TrigCodeMin), engine.TrigCodeMax)
 	got := l.eng.SetTrigLevelCode(uint16(nc))
 	l.put()
@@ -201,7 +238,8 @@ func (l *Levels) StepTrigLevel(n, src int) float64 {
 // DAC step, the volts of the DAC's ends.
 // TRLC-LINKS: REQ-SDS-098
 func (l *Levels) TrigLevelGrid(src int) hal.Grid {
-	lo, hi := l.trigVoltsOf(engine.TrigCodeMax, src), l.trigVoltsOf(engine.TrigCodeMin, src)
+	a, b := l.trigVoltsOf(engine.TrigCodeMax, src), l.trigVoltsOf(engine.TrigCodeMin, src)
+	lo, hi := min(a, b), max(a, b)
 	return hal.Grid{Step: (hi - lo) / float64(engine.TrigCodeMax-engine.TrigCodeMin), Min: lo, Max: hi}
 }
 
@@ -333,7 +371,7 @@ type trigCal interface {
 // TrigLevelBNCIn is the comparator's level in engine state st in volts at
 // source src's BNC, converted as the engine's trigger map converts it (the
 // front end's calibration, or the global fit); ok false while it was never
-// set. The display draws the level's marker from it.
+// set. The display draws the level's marker from it, turned over with its trace.
 // TRLC-LINKS: REQ-SDS-098, REQ-SDS-168
 func (l *Levels) TrigLevelBNCIn(st engine.Stats, src int) (v float64, ok bool) {
 	st = l.codesIn(st)

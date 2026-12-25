@@ -103,7 +103,8 @@ type Handler struct {
 	// atomic, not under the engine's lock: the web status snapshot, the LCD
 	// HUD builder and the panel (whose CH tab writes it) read it while a
 	// command holds the lock and calls into the panel (MENU, Cn:TRA).
-	invs atomic.Uint32
+	invs       atomic.Uint32
+	onInverted func(ch int, on, byHand bool) // told of its changes; nil: nobody
 
 	wfSP int
 	wfNP int
@@ -221,10 +222,22 @@ func (h *Handler) Inverted() [2]bool {
 	return [2]bool{b&1 != 0, b&2 != 0}
 }
 
-// SetInverted sets a channel's INVS state: the panel's CH tab Invert row
-// writes the same shadow as Cn:INVS.
+// OnInverted has fn told of every change of a channel's INVS state; byHand is
+// the user's own (TurnOver), not a setup brought back. Call before serving.
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-098
+func (h *Handler) OnInverted(fn func(ch int, on, byHand bool)) { h.onInverted = fn }
+
+// SetInverted sets a channel's INVS state as a setup has it.
 // TRLC-LINKS: REQ-SDS-024, REQ-SDS-212
-func (h *Handler) SetInverted(ch int, on bool) {
+func (h *Handler) SetInverted(ch int, on bool) { h.setInverted(ch, on, false) }
+
+// TurnOver is Cn:INVS and the CH tab's Invert row, the user's own invert: the
+// trigger goes with the trace.
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-212
+func (h *Handler) TurnOver(ch int, on bool) { h.setInverted(ch, on, true) }
+
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-212, REQ-SDS-098
+func (h *Handler) setInverted(ch int, on, byHand bool) {
 	if ch < 0 || ch > 1 {
 		return
 	}
@@ -235,6 +248,9 @@ func (h *Handler) SetInverted(ch int, on bool) {
 			nw |= 1 << ch
 		}
 		if h.invs.CompareAndSwap(old, nw) {
+			if h.onInverted != nil && old != nw {
+				h.onInverted(ch, on, byHand)
+			}
 			return
 		}
 	}

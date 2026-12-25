@@ -146,7 +146,7 @@ func (in instrument) Change(fn func(*core.State) error) error {
 			}
 		}
 		if c.Invert != o.Invert {
-			h.SetInverted(ch, c.Invert)
+			h.TurnOver(ch, c.Invert)
 		}
 		if c.On != o.On {
 			h.tra[ch] = c.On
