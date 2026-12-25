@@ -3,6 +3,7 @@
 package acq
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -156,4 +157,39 @@ func (f *frontEndFacet) write() (bool, error) {
 	}
 	wrote, err := f.w.Flush()
 	return applied || wrote, err
+}
+
+// noFrontEnd stands for a front end that cannot be reached: every channel
+// keeps the nominal 1 V/div, DC coupled without offset, that a record's codes
+// are then read at (frontEndAs).
+type noFrontEnd struct{}
+
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-015
+func (noFrontEnd) Set(_ int, c hal.Channel) (hal.Channel, error) {
+	c.VoltsDiv, c.OffsetV, c.Coupling, c.BWLimit = 1, 0, hal.DC, 0
+	return c, nil
+}
+
+// TRLC-LINKS: REQ-SDS-001
+func (noFrontEnd) Get(int) hal.Channel {
+	return hal.Channel{On: true, VoltsDiv: 1, Probe: 1, Impedance: 1e6}
+}
+
+// TRLC-LINKS: REQ-SDS-001
+func (noFrontEnd) Ladder(int) []hal.Step { return []hal.Step{{VoltsDiv: 1, Zoom: 1}} }
+
+// TRLC-LINKS: REQ-SDS-001
+func (noFrontEnd) OffsetGrid(int) hal.Grid { return hal.Grid{} }
+
+// TRLC-LINKS: REQ-SDS-001
+func (noFrontEnd) Couplings(int) []hal.CouplingOption {
+	return []hal.CouplingOption{{Coupling: hal.DC}}
+}
+
+// TRLC-LINKS: REQ-SDS-001
+func (noFrontEnd) Calibration() hal.CalSource { return hal.CalSource{Source: "none"} }
+
+// TRLC-LINKS: REQ-SDS-001
+func (noFrontEnd) SelfCal(context.Context, func(float64)) (hal.CalReport, error) {
+	return hal.CalReport{}, hal.Refuse("self-calibration", "the analog front end does not answer")
 }

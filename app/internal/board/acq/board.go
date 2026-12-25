@@ -243,11 +243,12 @@ func (b *Board) Readout() hal.Readout { return (*readoutFacet)(b) }
 func (b *Board) Trigger() hal.Trigger { return (*triggerFacet)(b) }
 
 // FrontEnd is the analog front end the composition attached, its settings
-// staged until the next Arm.
+// staged until the next Arm; without one (its SPI did not open) noFrontEnd,
+// so the scope captures on at the range it has.
 // TRLC-LINKS: REQ-SDS-001
 func (b *Board) FrontEnd() hal.FrontEnd {
 	if b.frontEnd == nil {
-		return nil
+		return noFrontEnd{}
 	}
 	return b.frontEnd
 }

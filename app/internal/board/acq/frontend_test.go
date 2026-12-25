@@ -123,3 +123,25 @@ func TestGainTrimScalesTheVolts(t *testing.T) {
 		t.Errorf("a front end without a trim: %g volts a code", got)
 	}
 }
+
+// A scope whose front end does not answer still commits a state and captures:
+// it runs on at the one range its records are read at, and says so.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-015
+func TestAScopeWithoutItsFrontEndRunsOn(t *testing.T) {
+	b, _, _ := newTestBoard()
+	b.SetFrontEnd(nil)
+	fe := b.FrontEnd()
+	got, err := fe.Set(0, hal.Channel{On: true, VoltsDiv: .1, OffsetV: 3, Probe: 1, Coupling: hal.AC})
+	if err != nil || !got.On || got.OffsetV != 0 || got.Coupling != hal.DC {
+		t.Fatalf("a setting without a front end: %+v, %v", got, err)
+	}
+	if v := b.levelScale(0).PerCode * CodesPerDiv; math.Abs(v-got.VoltsDiv) > 1e-9 || fe.Get(0).VoltsDiv != got.VoltsDiv || fe.Ladder(0)[0].VoltsDiv != got.VoltsDiv {
+		t.Fatalf("the records are read at %g V/div, the setting says %g", v, got.VoltsDiv)
+	}
+	if _, err := fe.SelfCal(context.Background(), nil); err == nil {
+		t.Fatal("a self-calibration without a front end")
+	}
+	if err := b.Acquirer().Arm(); err != nil {
+		t.Fatal(err)
+	}
+}
