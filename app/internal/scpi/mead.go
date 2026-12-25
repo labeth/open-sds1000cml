@@ -52,7 +52,8 @@ type cursorReader interface {
 // crva answers Cn:CRVA? HREL|VREL from the panel's manual cursors, in the
 // LCD readout's own mapping (10 time divisions, 8 voltage divisions at the
 // displayed V/div): HREL = dt, 1/dt and the channel's volts at both time
-// cursors; VREL = dV and both cursor levels. OFF when the cursors are off.
+// cursors; VREL = dV and both cursor levels. An inverted channel's are the
+// volts its trace shows, as PAVA?'s are. OFF when the cursors are off.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	header := chHeader(ch, "CRVA")
@@ -77,8 +78,12 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 		vdiv, dispVdiv = h.fe.RangeV(ch&1), h.fe.VdivV(ch&1)*h.fe.Trim(ch&1)
 		offV = h.lv.OffsetIn(ch, st)
 	}
+	sign := 1.0
+	if h.inverted(ch) {
+		sign = -1
+	}
 	if arg == "VREL" {
-		level := func(fy float64) float64 { return (0.5-fy)*8*dispVdiv*probe - offV*probe }
+		level := func(fy float64) float64 { return (0.5-fy)*8*dispVdiv*probe - sign*offV*probe }
 		v0, v1 := level(y[0]), level(y[1])
 		c.Reply(header, fmt.Sprintf("VREL,%s,%s,%s", sciV(v1-v0), sciV(v0), sciV(v1)))
 		return nil
@@ -109,7 +114,7 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 		for k := range val {
 			i := int(math.Round(centre + (x[k]-posFrac)*float64(f.WinPoints)))
 			if i >= 0 && i < f.Len() {
-				val[k] = sciV((float64(sig[i])-sample.Mid8)*vpc - off)
+				val[k] = sciV(sign * ((float64(sig[i])-sample.Mid8)*vpc - off))
 			}
 		}
 	})

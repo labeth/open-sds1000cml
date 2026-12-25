@@ -782,10 +782,10 @@ func (h *Handler) channelCommands() []cmd {
 		// Trace invert (display-level): this shadow is the single source of
 		// truth — Inverted() feeds the web status snapshot and the LCD HUD,
 		// and both render paths mirror the trace about the display centre.
-		// Deliberately display-only: measurements, decode, math, X-Y/FFT and
-		// the mask/zone tests keep the true captured polarity (hardware
-		// scopes vary here; this clone pins the narrow, unsurprising meaning
-		// — what you SEE flips, what is measured does not).
+		// What reads the screen follows it: PAVA? and CRVA? answer the
+		// inverted volts. The record does not: WF? transfers the acquired
+		// codes and MEAD? times the acquired edges, as decode, math, X-Y/FFT
+		// and the mask and zone tests see them.
 		{Pattern: "C#:INVS", Handler: func(c *core.Call) error {
 			on, ok := core.ParseOnOff(c.Arg())
 			if !ok {
