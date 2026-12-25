@@ -43,6 +43,7 @@ func TestAKeyEndsTheBusSearch(t *testing.T) {
 // whatever the load.
 // TRLC-LINKS: REQ-SDS-293
 func aKeyEndsTheBusSearch(t *testing.T, key string, did func(r liveRig) bool, after time.Duration) {
+	t.Helper()
 	b := siggen.NewBank(2)
 	if err := b.SetMany(map[int]string{0: "square,10000300,3.3,1.65,noise=0.05", 1: "noise,0,0.6,0"}); err != nil {
 		t.Fatal(err)
