@@ -1618,7 +1618,7 @@ func edgesUpTo(line []uint8, most int) int {
 func (d *DecodedStreams) softCapture(s *softStream) {
 	feature, longest, _, _ := decode.StreamTiming(s.proto, float64(s.p.Baud))
 	if s.proto == softOneWire && s.p.Overdrive {
-		feature /= 10
+		feature, longest = feature/10, longest/10 // as beginSoftStream has them
 	}
 	if !s.armed {
 		d.softArmCapture(s, feature, longest)
