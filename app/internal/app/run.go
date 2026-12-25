@@ -47,8 +47,19 @@ import (
 
 // TRLC-LINKS: REQ-SDS-167
 func logf(format string, a ...any) {
+	if l := appLog.Load(); l != nil {
+		l.Printf("[app] "+format, a...)
+		return
+	}
 	fmt.Printf("[app] "+format+"\n", a...)
 }
+
+// appLog is the running scope's log: no line waits for the USB disk, and the
+// disk holds a bounded part of it. nil before Run: straight to the output.
+var appLog atomic.Pointer[scopeapp.Log]
+
+// logFlush is the most the end of the process waits for the log's last lines.
+const logFlush = 2 * time.Second
 
 // findInheritedFD scans /proc/self/fd for the descriptor whose link target is
 // path; fds < 3 are skipped.
@@ -94,6 +105,9 @@ func startMark(stage string) {
 // SIGTERM, then returns the process's exit code.
 // TRLC-LINKS: REQ-SDS-167
 func Run() int {
+	l := scopeapp.NewLog(os.Stdout, scopeapp.LogMost)
+	appLog.Store(l)
+	defer l.Flush(logFlush)
 	logf("start pid=%d version=%s", os.Getpid(), buildinfo.String())
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -148,6 +162,9 @@ func newBoard(ctx context.Context) (*composition, bool) {
 	gpmcDev, healthPath, otaDir := os.Getenv("SCOPE_GPMC"), os.Getenv("OTA_HEALTH_PATH"), os.Getenv("OTA_DIR")
 	if gpmcDev == "" || healthPath == "" || otaDir == "" {
 		logf("FATAL: SCOPE_GPMC, OTA_HEALTH_PATH and OTA_DIR come from the OTA agent (got %q, %q, %q)", gpmcDev, healthPath, otaDir)
+		if l := appLog.Load(); l != nil {
+			l.Flush(logFlush)
+		}
 		os.Exit(1)
 	}
 
