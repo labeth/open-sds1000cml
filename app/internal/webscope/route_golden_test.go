@@ -814,7 +814,7 @@ func routeCases() []routeCase {
 			return newServer(sc, nil, nil, nil)
 		}, reqs: []routeReq{rget("/api/record.bin?sample_s=1e-8&wait_ms=30")}},
 		{name: "triggers", srv: full(goldenNative), reqs: []routeReq{
-			rget("/api/zones"), rpost("/api/zones", `[{"dt_lo_s":1e-6,"dt_hi_s":2e-6,"code_lo":-5,"code_hi":300,"avoid":true,"ch":3},{"dt_lo_s":0,"dt_hi_s":1,"code_lo":1,"code_hi":2},{},{},{}]`),
+			rget("/api/zones"), rpost("/api/zones", `[{"dt_lo_s":1e-6,"dt_hi_s":2e-6,"v_lo":2,"v_hi":-1,"avoid":true,"ch":1},{"dt_lo_s":0,"dt_hi_s":1,"v_lo":0,"v_hi":0.1}]`), rpost("/api/zones", `[{"dt_lo_s":0,"dt_hi_s":1,"v_lo":0,"v_hi":1,"ch":3}]`), rpost("/api/zones", `[{}]`),
 			rpost("/api/zones", "{"), rget("/api/serial"),
 			rpost("/api/serial", `{"proto":99,"chA":2,"chB":3,"rw":5,"addr":200,"baud":-1,"bits":99,"bytes":[1,99999,-4],"spiClockHz":5}`),
 			rpost("/api/serial", `{"proto":30,"bits":99,"bytes":[70000]}`), rpost("/api/serial", `{"proto":8,"bytes":[999999]}`),
@@ -828,7 +828,7 @@ func routeCases() []routeCase {
 		}, reqs: []routeReq{rget("/api/serial"), rpost("/api/serial", `{"proto":1,"bytes":[300]}`)}},
 		{name: "masks", srv: full(goldenNative), reqs: []routeReq{
 			rget("/api/mask"), rpost("/api/mask", `{"lo_b64":"AQI=","hi_b64":"Aw==","win":2}`), rpost("/api/mask", `{"lo_b64":"AP8=","hi_b64":"ChQ=","win":2,"ch":3,"tdiv_s":1e-6,"sample_s":1e-8}`),
-			rpost("/api/mask", `{"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"if_gen":6}`), rpost("/api/mask", `{"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"if_gen":1}`),
+			rpost("/api/mask", `{"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"vpc":0.04,"off_v":1,"probe":10}`), rpost("/api/mask", `{"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"vpc":-1}`),
 			rpost("/api/mask", `{"lo_b64":"AQI=","hi_b64":"AwQ=","win":3}`), rpost("/api/mask", `{"win":0}`), rpost("/api/mask", "["),
 			rget("/api/maskfail"), rget("/api/maskfail?i=0"), rget("/api/maskfail?i=1"), rget("/api/maskfail?i=x"),
 			rget("/api/bode"), rpost("/api/bode", "{}"),

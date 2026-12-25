@@ -230,5 +230,5 @@ func (b *Board) planZones(zs []hal.Zone, in *trigInputs) (z sramcapture.ZoneConf
 // the codes.
 // TRLC-LINKS: REQ-SDS-014
 func (in *trigInputs) zoneCode(ch int, v float64) int {
-	return min(max(int(math.Round(in.scale[ch&1].Word(v))), 0), 255)
+	return int(math.Round(min(max(in.scale[ch&1].Word(v), 0), 255))) // a level may be any volts: clamped before it is an int
 }

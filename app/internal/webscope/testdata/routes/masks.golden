@@ -20,18 +20,18 @@ body: 28 bytes, sha256 c75c5b5bcdc7978731d4d7c30f8eaabc1bd620a34d162e0550e724d97
 {"gen":6,"ok":true,"win":2}
 
 === POST /api/mask
-request body: {"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"if_gen":6}
+request body: {"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"vpc":0.04,"off_v":1,"probe":10}
 status 200
 header Content-Type: application/json
 body: 28 bytes, sha256 c016de072eecf4c746ee41ccd6beec26cdf21d256d0874cd1b9b1dd15238b443
 {"gen":7,"ok":true,"win":2}
 
 === POST /api/mask
-request body: {"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"if_gen":1}
+request body: {"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"vpc":-1}
 status 200
 header Content-Type: application/json
-body: 96 bytes, sha256 1bf4bbf64c1c9710ef17d157f5200c99ee8c3d3992599bb1063cddd293f43f91
-{"err":"the scope's mask changed since this page installed it","gen":7,"ok":false,"stale":true}
+body: 78 bytes, sha256 45da8f646179dd5e75d2fa4b0408a1b5187b80834b8a946757d834b792a385ee
+{"err":"vpc, off_v and probe are the scale the mask was built at","ok":false}
 
 === POST /api/mask
 request body: {"lo_b64":"AQI=","hi_b64":"AwQ=","win":3}

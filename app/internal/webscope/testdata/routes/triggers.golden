@@ -6,11 +6,25 @@ body: 10 bytes, sha256 978f7dd0de5d186d546284812c48fef9bc571fe48c5bfea755679017e
 POST only
 
 === POST /api/zones
-request body: [{"dt_lo_s":1e-6,"dt_hi_s":2e-6,"code_lo":-5,"code_hi":300,"avoid":true,"ch":3},{"dt_lo_s":0,"dt_hi_s":1,"code_lo":1,"code_hi":2},{},{},{}]
+request body: [{"dt_lo_s":1e-6,"dt_hi_s":2e-6,"v_lo":2,"v_hi":-1,"avoid":true,"ch":1},{"dt_lo_s":0,"dt_hi_s":1,"v_lo":0,"v_hi":0.1}]
 status 200
 header Content-Type: application/json
-body: 22 bytes, sha256 50976cf212de7098952ac1c7ee92a44a25640c7a802944209cca994962d8761d
-{"ok":true,"zones":4}
+body: 22 bytes, sha256 f26a06e6e62cdcd698d1b262d034ea3523d04399d09d99cc4d6ad3937cd8655f
+{"ok":true,"zones":2}
+
+=== POST /api/zones
+request body: [{"dt_lo_s":0,"dt_hi_s":1,"v_lo":0,"v_hi":1,"ch":3}]
+status 200
+header Content-Type: application/json
+body: 66 bytes, sha256 c9907bcd3b3d9acf7270fa554a58d73fb745684175cca44541460315c9e6577e
+{"err":"channel C4: the zone trigger takes C1 and C2","ok":false}
+
+=== POST /api/zones
+request body: [{}]
+status 200
+header Content-Type: application/json
+body: 79 bytes, sha256 22e61e0315fff8aa8e761662259dafb6cb0e4eeb216aa20a6e1739b0f7c8dfe4
+{"err":"a zone needs dt_lo_s, dt_hi_s, v_lo and v_hi, all numbers","ok":false}
 
 === POST /api/zones
 request body: {

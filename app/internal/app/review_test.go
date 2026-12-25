@@ -284,7 +284,8 @@ func TestReviewAnotherProtocolStartsTheListOver(t *testing.T) {
 
 // 1: a mask the captures no longer fit is not one that counts: the row says
 // what was changed and what to do, and counts again once that is put back.
-// Turning the channel over or moving the trigger's place changes neither.
+// Another V/div or position (the mask is a shape in volts), the channel turned
+// over and the trigger's place moved change neither.
 // TRLC-LINKS: REQ-SDS-293
 func TestReviewAMaskSaysWhyItDoesNotTest(t *testing.T) {
 	r := reviewRig(t, "compare", "square,1000,3,0")
@@ -317,8 +318,6 @@ func TestReviewAMaskSaysWhyItDoesNotTest(t *testing.T) {
 	}
 	passes("built")
 	for _, x := range [][4]string{
-		{"ch1.vdiv", "2V", "1V", "V/div"},
-		{"ch1.offset", "1V", "0V", "position"},
 		{"time.tdiv", "500us", "200us", "time/div"},
 		{"trig.edge", "C1 Fall", "C1 Rise", "trigger"},
 	} {
@@ -331,10 +330,10 @@ func TestReviewAMaskSaysWhyItDoesNotTest(t *testing.T) {
 		r.frame(t)
 		passes(x[0] + " put back")
 	}
-	for _, x := range [][2]string{{"ch1.invert", "On"}, {"time.trig_pos", "30"}} {
+	for _, x := range [][2]string{{"ch1.vdiv", "2V"}, {"ch1.offset", "1V"}, {"ch1.invert", "On"}, {"time.trig_pos", "30"}} {
 		r.set(t, x[0], x[1])
 		r.frame(t)
-		if i, extra := info(); strings.Contains(i, "not testing") {
+		if i, extra := info(); strings.Contains(i, "not testing") || !strings.Contains(extra, "fail 0") {
 			t.Errorf("%s at %s: %q %q", x[0], x[1], i, extra)
 		}
 	}

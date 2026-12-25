@@ -88,8 +88,8 @@ func TestAPIFuzz(t *testing.T) {
 
 	// ---- /api/zones: hostile arrays ----
 	zbodies := []string{
-		``, `{}`, `[{}]`, `[null]`, `[{"dt_lo_s":1e308,"dt_hi_s":-1e308,"code_lo":-9999999,"code_hi":99999999}]`,
-		`[` + strings.Repeat(`{"dt_lo_s":0,"dt_hi_s":1,"code_lo":0,"code_hi":255},`, 200) + `{}]`,
+		``, `{}`, `[{}]`, `[null]`, `[{"dt_lo_s":1e308,"dt_hi_s":-1e308,"v_lo":-1e308,"v_hi":1e308}]`,
+		`[` + strings.Repeat(`{"dt_lo_s":0,"dt_hi_s":1,"v_lo":0,"v_hi":1},`, 200) + `{}]`,
 		`[{"dt_lo_s":"x"}]`,
 	}
 	for i, b := range zbodies {
