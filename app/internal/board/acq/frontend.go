@@ -33,6 +33,13 @@ type Trimmer interface {
 	GainTrim(ch int, vdiv float64) float64
 }
 
+// Zoomer is a front end with V/div steps that are a display zoom of a coarser
+// analog range (*analog.FrontEnd's 2 and 5 mV/div): the zoom of the step at
+// vdiv volts/div at the BNC.
+type Zoomer interface {
+	ZoomAt(vdiv float64) int
+}
+
 // frontEndFacet is the analog front end behind the HAL's staging: Set
 // stages a channel's setting (snapped, or refused, by the front end's
 // Preview), Get reads what is applied, and Acquirer.Arm applies what is
@@ -42,6 +49,7 @@ type frontEndFacet struct {
 	pv Previewer // nil: Set applies at once
 	w  Writer    // nil: the front end writes its hardware itself
 	tr Trimmer   // nil: no gain trim
+	zo Zoomer    // nil: every step runs its own range
 
 	mu      sync.Mutex
 	staged  []hal.Channel // a channel's staged setting
@@ -56,24 +64,33 @@ func newFrontEndFacet(fe hal.FrontEnd) *frontEndFacet {
 	f.pv, _ = fe.(Previewer)
 	f.w, _ = fe.(Writer)
 	f.tr, _ = fe.(Trimmer)
+	f.zo, _ = fe.(Zoomer)
 	return f
 }
 
 // codesPerDiv is channel ch's record codes a division at setting c: the
-// nominal CodesPerDiv over the front end's gain trim at c's range.
+// nominal CodesPerDiv over the front end's gain trim at c's range, and over
+// the step's display zoom, as a zoomed step's codes are of the coarser range.
+// The volts a code every scale of the board states is c's V/div over it.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-091
 func (f *frontEndFacet) codesPerDiv(ch int, c hal.Channel) float64 {
-	if f.tr == nil || !(c.VoltsDiv > 0) {
-		return CodesPerDiv
+	cpd := float64(CodesPerDiv)
+	if !(c.VoltsDiv > 0) {
+		return cpd
 	}
 	p := c.Probe
 	if !(p > 0) {
 		p = 1
 	}
-	if t := f.tr.GainTrim(ch&1, c.VoltsDiv/p); t > 0 {
-		return CodesPerDiv / t
+	if f.zo != nil {
+		cpd /= float64(max(f.zo.ZoomAt(c.VoltsDiv/p), 1))
 	}
-	return CodesPerDiv
+	if f.tr != nil {
+		if t := f.tr.GainTrim(ch&1, c.VoltsDiv/p); t > 0 {
+			cpd /= t
+		}
+	}
+	return cpd
 }
 
 // Set stages c for channel ch and returns what the next Arm applies: the
