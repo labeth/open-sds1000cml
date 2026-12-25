@@ -123,6 +123,7 @@ type softStream struct {
 	last                 [2]uint16
 	haveLast             bool
 	losses               int
+	fails                int // starts in a row that brought no word
 
 	// The digital stream's lines queued and decoded as their edges
 	// (decode.EdgeLine), for a decoder with an edge entry: its decode
@@ -515,6 +516,8 @@ func (s *softStream) pending() int {
 func (s *softStream) modeText(elapsed time.Duration) string {
 	t := ""
 	switch {
+	case s.phase == softDone && s.err != nil:
+		return "stopped: " + s.err.Error()
 	case s.gapFree && s.bits && s.client:
 		t = fmt.Sprintf("gap-free, browser decode of the %.3g us digital stream", s.sampleS*1e6)
 	case s.gapFree && s.bits:
@@ -668,7 +671,9 @@ func (d *DecodedStreams) softDrain(s *softStream) {
 	if !s.streaming {
 		if err := d.softStreamStart(s); err != nil {
 			d.h.busErr(err)
-			d.h.sleepBeating(100 * time.Millisecond)
+			if !d.softStartFailed(s, err) {
+				d.h.sleepBeating(100 * time.Millisecond)
+			}
 			return
 		}
 	}
@@ -720,6 +725,28 @@ func (d *DecodedStreams) softDrain(s *softStream) {
 			d.h.clock().Sleep(5 * time.Millisecond)
 		}
 	}
+}
+
+// softStartsMax bounds the starts in a row that bring no word: a refusal
+// that passes (a bank still draining, an image loading again) is gone in a
+// few tenths of a second, one that stays is not waited for.
+const softStartsMax = 10
+
+// softStartFailed counts a start that failed, or faulted before its first
+// word; at softStartsMax in a row the stream ends and says why, as nothing
+// will come. It reports that end.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (d *DecodedStreams) softStartFailed(s *softStream, err error) bool {
+	if s.fails++; s.fails < softStartsMax || s.phase != softStreaming {
+		return false
+	}
+	s.err, s.phase = fmt.Errorf("the stream does not start: %w", err), softDone
+	if s.client {
+		s.client = false
+		d.ctap.end(s.err.Error())
+	}
+	d.h.logf("engine: %s stream: %v (%d tries)", s.decoder.Name, s.err, s.fails)
+	return true
 }
 
 // softPeekStep decodes the next piece of the worker's ring where its DMA put
@@ -823,6 +850,11 @@ func (d *DecodedStreams) softLoss(s *softStream, err error) {
 	s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: 1})
 	s.clientBreak = true
 	d.softStreamStop(s)
+	if s.expected > 0 {
+		s.fails = 0
+	} else if d.softStartFailed(s, err) {
+		return
+	}
 	if s.ring {
 		// The on-chip stream has 50 ms of slack, the SRAM drum's a second:
 		// a stream that lost words with the ring goes on without it.
