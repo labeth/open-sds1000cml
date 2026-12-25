@@ -141,7 +141,7 @@ func (r cs3Regs) withFastWrites(kept string, load func() error) (ok bool, err er
 // makes of it, left by an app that was killed in a load.
 // TRLC-LINKS: REQ-SDS-005
 func leftFast(path string, now cs3Timing) (cs3Timing, bool) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the app's own file
 	if err != nil {
 		return cs3Timing{}, false
 	}

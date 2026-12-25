@@ -20,7 +20,7 @@ import (
 // fpgaSource is a file of the images' RTL.
 func fpgaSource(t *testing.T, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(testenv.RTLDir(t), name)) //nolint:gosec // G304: a test's own sources
+	b, err := os.ReadFile(filepath.Join(testenv.RTLDir(t), name)) // a test's own sources
 	if err != nil {
 		t.Fatal(err)
 	}

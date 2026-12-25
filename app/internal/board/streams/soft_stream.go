@@ -637,8 +637,8 @@ func (s *softStream) noteLost(now time.Time) {
 		word = 16
 	}
 	words := max(lost/word, 1)
-	s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(at), Count: uint32(min(words, math.MaxUint32))}) //nolint:gosec // G115: bounded here
-	s.skipSamples(uint64(words * word))                                                                                             //nolint:gosec // G115: positive
+	s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(at), Count: uint32(min(words, math.MaxUint32))}) // bounded here
+	s.skipSamples(uint64(words * word))                                                                                             // positive
 }
 
 // softStreamStop ends the stream session, if one runs.
@@ -968,7 +968,7 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 				return
 			}
 			lead := int(min(s.skipped, uint64(s.leadWords))) //nolint:gosec // G115: at most leadWords
-			s.skipped -= uint64(lead)                        //nolint:gosec // G115: at most skipped
+			s.skipped -= uint64(lead)                        // at most skipped
 			s.leaveOut()
 			s.queueLevel(16*lead, two)
 			s.idleWords = 0
@@ -997,7 +997,7 @@ func (s *softStream) skipSamples(n uint64) {
 	for ; n > most; n -= most {
 		s.dec.Skip(most)
 	}
-	s.dec.Skip(int(n)) //nolint:gosec // G115: at most 2^30
+	s.dec.Skip(int(n)) // at most 2^30
 }
 
 // queueLevel queues n samples of each line's quiet level (s.lvl), line B

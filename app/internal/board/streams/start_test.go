@@ -25,7 +25,11 @@ func unstartedStream(t *testing.T) (*DecodedStreams, *softStream, *handClock) {
 	t.Helper()
 	d, _ := reloadStreams(t, &loadRecorder{})
 	c := &handClock{now: time.Unix(1000, 0)}
-	d.h.(*boardHost).clk = c.clock()
+	h, ok := d.h.(*boardHost)
+	if !ok {
+		t.Fatalf("streams on a %T", d.h)
+	}
+	h.clk = c.clock()
 	s := restingStream()
 	s.setTiming(softPlan{log: 11})
 	s.bits, s.phase, s.start, s.sessAt = false, softStreaming, c.now, c.now

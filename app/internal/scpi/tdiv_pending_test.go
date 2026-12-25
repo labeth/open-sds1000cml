@@ -61,8 +61,10 @@ func (s *genScope) capture(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.since = time.Now()
-	s.frame = &sample.Frame{CaptureGen: s.stats.CaptureGen, SampleS: 1e-6, WinPoints: n,
-		Traces: []sample.Trace{{Ch: 0, Codes8: make([]uint8, n), Valid: n}, {Ch: 1, Codes8: make([]uint8, n), Valid: n}}}
+	s.frame = &sample.Frame{
+		CaptureGen: s.stats.CaptureGen, SampleS: 1e-6, WinPoints: n,
+		Traces: []sample.Trace{{Ch: 0, Codes8: make([]uint8, n), Valid: n}, {Ch: 1, Codes8: make([]uint8, n), Valid: n}},
+	}
 }
 
 // TDIV? answers the timebase as it is, whoever set it last: a host's TDIV or

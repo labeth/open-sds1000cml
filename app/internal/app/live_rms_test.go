@@ -87,8 +87,8 @@ func volts(t *testing.T, s string) float64 {
 	}
 	by := 1.0
 	for unit, x := range map[string]float64{"m": 1e-3, "µ": 1e-6, "u": 1e-6} {
-		if strings.HasSuffix(s, unit) {
-			s, by = strings.TrimSuffix(s, unit), x
+		if rest, ok := strings.CutSuffix(s, unit); ok {
+			s, by = rest, x
 		}
 	}
 	v, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(s), "\u2212", "-"), 64)

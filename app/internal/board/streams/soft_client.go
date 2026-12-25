@@ -440,7 +440,7 @@ func (d *DecodedStreams) softClientMode(s *softStream) bool {
 		d.ctap.end("the page stopped asking")
 		s.dec.Skip(0)
 		s.dec.CutStart(s.dec.Next())
-		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: uint32(min(undecoded, math.MaxUint32))}) //nolint:gosec // G115: bounded here
+		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: uint32(min(undecoded, math.MaxUint32))}) // bounded here
 		if s.overBudget {
 			// A plan only a page keeps up with: decoded here it would fall a
 			// ring behind again and again with the CPU the display needs. The
