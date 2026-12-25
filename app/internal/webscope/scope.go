@@ -36,6 +36,7 @@ type Engine interface {
 	SetFramePeriod(ms int) int
 	SetStreamMode(on bool) bool
 	SetZones(z []engine.Zone)
+	Zones() []engine.Zone
 	SetZoneMode(m int)
 	SetMask(m *engine.Mask)
 	SetMaskMode(m int)
@@ -232,6 +233,7 @@ func (s *Scope) capsOfThisScope(c *wire.Caps) {
 		c.Features["setups"] = wire.Feature{OK: true, Slots: panel.SetupSlots}
 	}
 	c.Vertical.BWLimits = []string{"full", "20M"}
+	c.Vertical.ChainF3Hz = 16.4e6 // the page's superres_comp.js holds the curve
 	c.Trigger.Types = []string{"edge", "pulse", "slope", "video"}
 	c.Codes.CodesPerDiv = 25
 	c.Acquisition.Modes = []string{"normal", "average", "eres", "peak", "precision"}

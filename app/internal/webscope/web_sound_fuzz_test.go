@@ -119,7 +119,7 @@ func TestSoundAPIHostile(t *testing.T) {
 		"wait=-1", "wait=999999999", "wait=10&from=71000&min=1000", "marks=1&max=1", "from=18446744073709551000&min=60000&wait=5",
 		"who=phone", "who=", "who=%00%ff", "who=" + strings.Repeat("p", 5000), "who=phone&who=web&marks=1",
 	} {
-		r, err := httpGet(t, cl, srv.URL+"/api/sound.bin?"+q)
+		r, err := httpPost(t, cl, srv.URL+"/api/sound.bin?"+q, "", nil)
 		if err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}

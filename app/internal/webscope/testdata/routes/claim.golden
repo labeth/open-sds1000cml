@@ -126,12 +126,6 @@ body: 1928 bytes, sha256 904accb99bde3d6c6f90be807564fdb26e4ba07c71c132586f763bd
 00000770  43 43 43 43 43 bb bb bb  bb bb bb bb bb 43 43 43  |CCCCC........CCC|
 00000780  43 43 43 43 43 bb bb bb                           |CCCCC...|
 
-=== GET /api/claim
-status 200
-header Content-Type: application/json
-body: 24 bytes, sha256 857a7d2099b932f199ad5fe34d7d7f841ee1ac9991d8ab307783621ed7922bfe
-{"epoch":0000000000000}
-
 === POST /api/claim
 status 200
 header Content-Type: application/json

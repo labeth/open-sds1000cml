@@ -1,4 +1,4 @@
-=== GET /api/sound.bin?who=phone
+=== POST /api/sound.bin?who=phone
 status 200
 header Cache-Control: no-store
 header Content-Type: application/octet-stream

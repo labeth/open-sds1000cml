@@ -62,7 +62,7 @@ type routeCase struct {
 // timeFields are the reply fields that carry the server's clock: their
 // digits are recorded as zeros (same length, so binary layouts keep their
 // header lengths).
-var timeFields = regexp.MustCompile(`("(?:server_ms|serverMS|epoch)":)(\d+)`)
+var timeFields = regexp.MustCompile(`("(?:server_ms|serverMS|epoch|run_id)":)(\d+)`)
 
 // TRLC-LINKS: REQ-SDS-161, REQ-SDS-162, REQ-SDS-163, REQ-SDS-164
 func normalizeClock(b []byte) []byte {
@@ -677,7 +677,7 @@ func routeCases() []routeCase {
 			rget("/debug/pprof/"),
 		}},
 		{name: "claim", srv: full(goldenNative), reqs: []routeReq{
-			rget("/api/frame.bin?epoch=5&cols=64"), rget("/api/claim"),
+			rget("/api/frame.bin?epoch=5&cols=64"),
 			{method: http.MethodPost, path: "/api/claim"},
 			rget("/api/frame.bin?epoch=5&cols=64"), rget("/api/frame.bin?epoch=CLAIMED&cols=64"), rget("/api/frame.bin?epoch=0&cols=64"),
 		}, after: func(replies [][]byte, rq *routeReq) {
@@ -685,7 +685,7 @@ func routeCases() []routeCase {
 				return
 			}
 			var c struct{ Epoch uint64 }
-			if err := json.Unmarshal(replies[2], &c); err != nil {
+			if err := json.Unmarshal(replies[1], &c); err != nil {
 				panic(err)
 			}
 			rq.shown, rq.path = rq.path, strings.Replace(rq.path, "CLAIMED", strconv.FormatUint(c.Epoch, 10), 1)
@@ -724,10 +724,10 @@ func routeCases() []routeCase {
 			rpost("/api/set", `{"control":"memdepth","value":4096}`), rpost("/api/set", `{"control":"frameperiod","value":40}`),
 			rpost("/api/set", `{"control":"rollstream","value":1}`),
 			rpost("/api/set", `{"control":"holdoff","value":0.001}`), rpost("/api/set", `{"control":"stream","value":1}`),
-			rpost("/api/set", `{"control":"serialmode","value":2}`), rpost("/api/set", `{"control":"zonemode","value":1}`),
+			rpost("/api/set", `{"control":"serialmode","value":1}`), rpost("/api/set", `{"control":"zonemode","value":1}`),
 			rpost("/api/set", `{"control":"maskmode","value":1}`), rpost("/api/set", `{"control":"maskclear"}`),
 			rpost("/api/set", `{"control":"bodemode","value":1,"lo":0,"hi":1}`), rpost("/api/set", `{"control":"bodeclear"}`),
-			rpost("/api/set", `{"control":"trigtype","value":2}`),
+			rpost("/api/set", `{"control":"trigtype","value":2}`), rpost("/api/set", `{"control":"trigtype","value":9}`),
 			rpost("/api/set", `{"control":"pulseparams","lvl":0.5,"min":10,"max":20,"cond":3}`),
 			rpost("/api/set", `{"control":"slopeparams","lo":0.1,"hi":0.9,"min":1,"max":5,"cond":1}`),
 			rpost("/api/set", `{"control":"videoparams","std":1,"line":20,"neg":true}`),
@@ -835,7 +835,7 @@ func routeCases() []routeCase {
 		}},
 		{name: "masks_bare", srv: bare, reqs: []routeReq{rpost("/api/mask", `{"win":0}`), rget("/api/maskfail"), rget("/api/bode")}},
 		{name: "sound", srv: full(goldenNative), reqs: []routeReq{
-			rget("/api/sound.bin?from=1010&max=8&marks=1"), rget("/api/sound.bin?max=99999999&min=4&wait=5"), rget("/api/sound.bin?from=2000&wait=1"),
+			rpost("/api/sound.bin?from=1010&max=8&marks=1", ""), rpost("/api/sound.bin?max=99999999&min=4&wait=5", ""), rpost("/api/sound.bin?from=2000&wait=1", ""),
 			rget("/api/sound/take.bin"), rget("/api/sound"), rget("/api/sound?api=1&marks=1&lease=0"),
 			rpost("/api/sound", `{"settings":{"a4":442,"ch":1},"action":"adsr_arm"}`), rpost("/api/sound", `{"action":"take_scope"}`),
 			rpost("/api/sound", `{"settings":7}`), rpost("/api/sound", `{"action":"nope"}`), rpost("/api/sound", "{"),
@@ -844,12 +844,12 @@ func routeCases() []routeCase {
 			s, _, p := goldenFull(goldenNative(31))
 			p.lease = false
 			return s
-		}, reqs: []routeReq{rget("/api/sound.bin?who=phone"), rget("/api/sound/take.bin?who=phone"), rget("/api/sound?who=phone")}},
-		{name: "sound_bare", srv: bare, reqs: []routeReq{rget("/api/sound.bin"), rget("/api/sound/take.bin"), rget("/api/sound")}},
+		}, reqs: []routeReq{rpost("/api/sound.bin?who=phone", ""), rget("/api/sound/take.bin?who=phone"), rget("/api/sound?who=phone")}},
+		{name: "sound_bare", srv: bare, reqs: []routeReq{rpost("/api/sound.bin", ""), rget("/api/sound/take.bin"), rget("/api/sound")}},
 		{name: "sound_no_panel", srv: func() *Server {
 			g := newGoldenEngine(goldenNative(31))
 			return newServer(g, nil, nil, nil)
-		}, reqs: []routeReq{rget("/api/sound.bin?from=1000&max=2"), rget("/api/sound/take.bin"), rget("/api/sound")}},
+		}, reqs: []routeReq{rpost("/api/sound.bin?from=1000&max=2", ""), rget("/api/sound/take.bin"), rget("/api/sound")}},
 		{name: "screen_setup_tune", srv: full(goldenNative), reqs: []routeReq{
 			rget("/api/screen.png"), rget("/api/setup"), rpost("/api/setup", `{"op":"save","slot":4}`), rpost("/api/setup", `{"op":"recall","slot":3}`),
 			rpost("/api/setup", `{"op":"load","slot":4}`), rpost("/api/setup", `{"op":"save","slot":21}`), rpost("/api/setup", "{"),

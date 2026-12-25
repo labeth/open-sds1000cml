@@ -143,6 +143,15 @@ func (w *webEngine) SetZones(z []engine.Zone) {
 	}
 }
 
+// Zones is the zones installed.
+// TRLC-LINKS: REQ-SDS-014
+func (w *webEngine) Zones() []engine.Zone {
+	if x, ok := w.Engine.(interface{ Zones() []engine.Zone }); ok {
+		return x.Zones()
+	}
+	return nil
+}
+
 // SetZoneMode arms or disarms the zones.
 // TRLC-LINKS: REQ-SDS-014
 func (w *webEngine) SetZoneMode(m int) {

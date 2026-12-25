@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -28,6 +29,9 @@ func (st controlSetter) Set(ctx context.Context, c webserver.Control) webserver.
 	return st.s.set(ctx, c)
 }
 
+// listedModes is how many values the controls have that pick one of a list.
+var listedModes = map[string]int{"trigtype": 4, "serialmode": 2, "zonemode": 2, "maskmode": 3}
+
 // set applies one control: logged for the acquisition checker, then staged
 // on the engine or the front end; a control the scope cannot take is
 // refused with the reason.
@@ -42,6 +46,9 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	s.sc.NoteCmd(name, req.Value)
 	if webserver.PerChannel[req.Name] && (req.Ch < 0 || req.Ch > 1) {
 		return webserver.Applied{Err: fmt.Sprintf("%s: channel %d is not one of this scope's two", req.Name, req.Ch)}
+	}
+	if n, listed := listedModes[req.Name]; listed && (req.Value != math.Trunc(req.Value) || req.Value < 0 || req.Value >= float64(n)) {
+		return webserver.Applied{Err: fmt.Sprintf("%s: %g is not one of 0 to %d", req.Name, req.Value, n-1)}
 	}
 	ok, applied, errStr := true, req.Value, ""
 	switch req.Name {

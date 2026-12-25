@@ -141,6 +141,13 @@ func (f *fakeScope) SetZones(z []engine.Zone) {
 }
 
 // TRLC-LINKS: REQ-SDS-162
+func (f *fakeScope) Zones() []engine.Zone {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.zones
+}
+
+// TRLC-LINKS: REQ-SDS-162
 func (f *fakeScope) SetZoneMode(m int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

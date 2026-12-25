@@ -267,6 +267,9 @@ func (z *fuzzScope) SetHoldoff(sec float64) float64 {
 // TRLC-LINKS: REQ-SDS-180
 func (z *fuzzScope) SetZones(zs []engine.Zone) { z.mu.Lock(); z.zones = zs; z.mu.Unlock() }
 
+// TRLC-LINKS: REQ-SDS-162
+func (z *fuzzScope) Zones() []engine.Zone { z.mu.Lock(); defer z.mu.Unlock(); return z.zones }
+
 // TRLC-LINKS: REQ-SDS-180
 func (z *fuzzScope) SetZoneMode(m int) { z.mu.Lock(); z.zoneMode = m; z.mu.Unlock() }
 

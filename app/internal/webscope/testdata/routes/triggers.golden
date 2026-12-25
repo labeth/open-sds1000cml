@@ -1,9 +1,8 @@
 === GET /api/zones
-status 405
-header Content-Type: text/plain; charset=utf-8
-header X-Content-Type-Options: nosniff
-body: 10 bytes, sha256 978f7dd0de5d186d546284812c48fef9bc571fe48c5bfea755679017e070c2ba
-POST only
+status 200
+header Content-Type: application/json
+body: 23 bytes, sha256 f0e9756a19ef2369cb2e0f9fc6eaa46cd0fd5ddb282542ea4748b1154413a9fe
+{"ok":true,"zones":[]}
 
 === POST /api/zones
 request body: [{"dt_lo_s":1e-6,"dt_hi_s":2e-6,"v_lo":2,"v_hi":-1,"avoid":true,"ch":1},{"dt_lo_s":0,"dt_hi_s":1,"v_lo":0,"v_hi":0.1}]
