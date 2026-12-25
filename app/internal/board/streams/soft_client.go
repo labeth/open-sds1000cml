@@ -5,6 +5,7 @@ package streams
 import (
 	"encoding/binary"
 	"errors"
+	"math"
 	"sync"
 	"time"
 
@@ -110,6 +111,14 @@ func (t *clientTap) end(why string) {
 	t.info.Active, t.info.Why = false, why
 	t.frames, t.spans, t.inboxSess = t.frames[:0], t.spans[:0], 0
 	t.wake()
+}
+
+// behind is the stream samples handed out that the page has not decoded.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (t *clientTap) behind() uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.written - min(t.decoded, t.written)
 }
 
 // append codes raw (whole words) as the stream's chunk starting at stream
@@ -425,12 +434,13 @@ func (d *DecodedStreams) softClientMode(s *softStream) bool {
 	case !want && s.client:
 		d.softClientFrames(s)
 		s.client = false
-		d.ctap.end("the page stopped asking")
 		// The words the page took but did not post frames for are lost,
 		// and the scope's decoding takes up the line where it is.
+		undecoded := max(d.ctap.behind()/16, 1)
+		d.ctap.end("the page stopped asking")
 		s.dec.Skip(0)
 		s.dec.CutStart(s.dec.Next())
-		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: 1})
+		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: uint32(min(undecoded, math.MaxUint32))}) //nolint:gosec // G115: bounded here
 		if s.overBudget {
 			// A plan only a page keeps up with: decoded here it would fall a
 			// ring behind again and again with the CPU the display needs. The
