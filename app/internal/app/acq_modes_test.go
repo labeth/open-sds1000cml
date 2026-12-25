@@ -27,7 +27,7 @@ const (
 
 // noisy is a 10 kHz sine of 50 codes under white noise of noiseCodes.
 func noisy(_ uint32, ns float64) float64 {
-	return 50*math.Sin(2*math.Pi*ns/noisyPeriodNs) + noiseCodes*rand.NormFloat64() //nolint:gosec // G404: noise
+	return 50*math.Sin(2*math.Pi*ns/noisyPeriodNs) + noiseCodes*rand.NormFloat64()
 }
 
 // noiseOf is the root mean square, in codes, of what frame f's channel ch has

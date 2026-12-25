@@ -112,16 +112,17 @@ func bigAllocs() map[[32]uintptr]int64 {
 }
 
 // where names an allocation's innermost callers.
-func where(stack [32]uintptr) (s string) {
+func where(stack [32]uintptr) string {
+	var s strings.Builder
 	fs := runtime.CallersFrames(stack[:])
 	for k, more := 0, true; more && k < 5; {
 		var f runtime.Frame
 		if f, more = fs.Next(); f.Function != "" && !strings.HasPrefix(f.Function, "runtime.") {
-			s += fmt.Sprintf(" < %s:%d", f.Function[strings.LastIndex(f.Function, "/")+1:], f.Line)
+			fmt.Fprintf(&s, " < %s:%d", f.Function[strings.LastIndex(f.Function, "/")+1:], f.Line)
 			k++
 		}
 	}
-	return s
+	return s.String()
 }
 
 // Once warm, nothing the user does at the longest record allocates memory in

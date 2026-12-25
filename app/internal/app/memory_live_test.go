@@ -44,7 +44,7 @@ func peakLive(fn func()) uint64 {
 // drain asks for path and keeps none of the answer.
 func (r *recordRig) drain(path string) {
 	r.t.Helper()
-	res, err := http.Get(r.url + path) //nolint:gosec,noctx // the test's own server
+	res, err := http.Get(r.url + path) //nolint:noctx // the test's own server
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestTheScopeLivesInItsMemory(t *testing.T) {
 		} {
 			live, most := peakLive(s.do), worstMemory()
 			t.Logf("%d channels, %s: %.1f MB live", chans, s.name, float64(live)/(1<<20))
-			if live > uint64(most) { //nolint:gosec // G115: a sum of sizes
+			if live > uint64(most) {
 				t.Errorf("%d channels, %s: %d bytes live, the table has %d", chans, s.name, live, most)
 			}
 		}
@@ -134,9 +134,9 @@ func TestTheViewsLiveInTheirMemory(t *testing.T) {
 				time.Sleep(500 * time.Millisecond)
 			})
 			// the records' memories not made yet count as well
-			live += uint64((recordSlots - r.Records.Stats().Made) * recordSamples * bytesPerSample) //nolint:gosec // G115: a sum of sizes
+			live += uint64((recordSlots - r.Records.Stats().Made) * recordSamples * bytesPerSample)
 			t.Logf("%d channels, %s: %.1f MB live with every record", chans, s.name, float64(live)/(1<<20))
-			if live > uint64(worstMemory()) { //nolint:gosec // G115: a sum of sizes
+			if live > uint64(worstMemory()) {
 				t.Errorf("%d channels, %s: %d bytes live, the table has %d", chans, s.name, live, worstMemory())
 			}
 		}
