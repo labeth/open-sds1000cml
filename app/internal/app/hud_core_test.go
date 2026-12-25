@@ -21,6 +21,9 @@ func hudFieldsDiffer(a, b render.HUD) []string {
 	var out []string
 	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
 	for i := range va.NumField() {
+		if va.Field(i).Kind() == reflect.Func { // HUD.Ladder asks the front end; no two functions compare equal
+			continue
+		}
 		if !reflect.DeepEqual(va.Field(i).Interface(), vb.Field(i).Interface()) {
 			out = append(out, va.Type().Field(i).Name)
 		}
