@@ -107,6 +107,7 @@ func TestTheMergeInPlaceIsTheSame(t *testing.T) {
 }
 
 // The whole one-channel record's calibration and merge.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
 func BenchmarkMergeRecord(b *testing.B) {
 	cal, err := parseInterleaveCalibration(defaultInterleave)
 	if err != nil {
