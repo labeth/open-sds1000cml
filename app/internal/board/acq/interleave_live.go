@@ -5,6 +5,7 @@ package acq
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 // The converter cores' offsets and gains measured from the board's own
@@ -261,11 +262,46 @@ func (c *InterleaveCalibration) CoreSpread(ch int) (off, gain [5]float64) {
 	return c.Offset[ch&1], c.slope[ch&1]
 }
 
+// coresTold is what the log was last told of the cores. The tables follow them
+// with every few records; the log gets what is news.
+type coresTold struct {
+	at  time.Time
+	off [2][5]float64
+}
+
+const (
+	coresNews  = 1.0         // codes a core has moved by since it was last told
+	coresEvery = time.Minute // between two lines at the least
+)
+
+// due reports news of c's cores at now, and takes them as told.
+// TRLC-LINKS: REQ-SDS-016
+func (t *coresTold) due(now time.Time, c *InterleaveCalibration) bool {
+	if !t.at.IsZero() && now.Sub(t.at) < coresEvery {
+		return false
+	}
+	news := t.at.IsZero()
+	var off [2][5]float64
+	for ch := range off {
+		off[ch], _ = c.CoreSpread(ch)
+		for k, v := range off[ch] {
+			news = news || math.Abs(v-t.off[ch][k]) >= coresNews
+		}
+	}
+	if news {
+		t.at, t.off = now, off
+	}
+	return news
+}
+
 // logCoreSpread logs the live calibration's core offsets and gains as the
-// tables now correct them.
+// tables now correct them, when they are news.
 // TRLC-LINKS: REQ-SDS-016
 func (b *Board) logCoreSpread() {
 	c := b.cond.cal
+	if !b.cond.told.due(b.now(), c) {
+		return
+	}
 	var parts [2]string
 	for ch := range 2 {
 		off, g := c.CoreSpread(ch)

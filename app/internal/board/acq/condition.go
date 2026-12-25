@@ -25,6 +25,7 @@ import (
 // only).
 type condState struct {
 	cal   *InterleaveCalibration
+	told  coresTold  // what the log knows of cal's cores
 	scale [2]float64 // each channel's converter range the record was taken at, V/div at the BNC
 	// scratch is lent to the owner's own filters (ConditionScratch) and kept
 	// between frames: one
