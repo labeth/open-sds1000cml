@@ -121,10 +121,18 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 		Source: sramcapture.ADC, DecimationLog2: p.Log, PreWords: sramcapture.Words - 17, PostWords: 17,
 		TriggerChannel: t.TriggerChannel, TriggerLevel: t.TriggerLevel,
 	}
+	if h, ok := b.panel.bus.(streamHolder); ok {
+		if err := h.HoldIsolatedStreamRing(); err != nil {
+			return err
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	err := b.mem.StartStream(ctx, cfg, true, true, sramcapture.StreamPace{})
 	cancel()
 	if err != nil {
+		if p, ok := b.panel.bus.(streamPumper); ok {
+			_, _ = p.SetIsolatedStreamPump(false) // the ring's memory
+		}
 		return err
 	}
 	st.mu.Lock()

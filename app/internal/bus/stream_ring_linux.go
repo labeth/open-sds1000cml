@@ -8,7 +8,7 @@
 //
 // The ring is an unlinked RAM file the app creates before it starts the
 // worker and hands it as a fourth descriptor. The worker maps it shared,
-// pins it and resolves its pages for the DMA (PinSharedRing); the app maps
+// pins it and resolves its pages for the DMA (sharedRing); the app maps
 // it read-only. The worker's ring counters stay the only truth: the app asks
 // for the words ready (workerStreamPeek) and in the same request gives back
 // the bytes it finished with, which the worker may then fill again.

@@ -48,6 +48,10 @@ var q88Format = sample.CodeFormat{Bits: 8, Storage: sample.U16, Frac: 8, Max: 0x
 
 type streamerFacet Board
 
+// streamHolder is a pump whose ring's memory is taken before the stream starts:
+// it takes longer than the fabric waits (bus.Dev with a worker).
+type streamHolder interface{ HoldIsolatedStreamRing() error }
+
 // streamPumper is the bus worker's stream-bank pump (bus.Dev with a worker).
 type streamPumper interface {
 	SetIsolatedStreamPump(bool) (bool, error)
@@ -148,9 +152,17 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 		Source: sramcapture.ADC, DecimationLog2: cfg.DecimationLog2, PreWords: sramcapture.Words - 17, PostWords: 17,
 		TriggerChannel: uint8(mc.Channel & 1), TriggerLevel: uint8(min(mc.Level, 255)), TriggerHysteresis: uint8(min(mc.Hyst, 255)), Normal: true,
 	}
+	if h, ok := b.panel.bus.(streamHolder); ok {
+		if err := h.HoldIsolatedStreamRing(); err != nil {
+			return err
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := b.mem.StartStreamMarked(ctx, scfg, sramcapture.StreamMarkMode{Rise: marks && mc.Rise, Fall: marks && mc.Fall}); err != nil {
+		if p, ok := b.panel.bus.(streamPumper); ok {
+			_, _ = p.SetIsolatedStreamPump(false) // the ring's memory
+		}
 		return err
 	}
 	st.mu.Lock()

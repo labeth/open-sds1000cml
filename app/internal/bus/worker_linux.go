@@ -38,7 +38,7 @@ const (
 	workerLineMode // value: serial protocol id, 0 = off (ADR-STREAM-LINES-IN-WORKER)
 	workerLines    // selector:value = first absolute line, plane bit 0 = flush
 	// ADR-STREAM-IMAGE: the worker drains the stream banks itself.
-	workerStreamPump  // value 1 = start draining from ordinal 0, 0 = stop
+	workerStreamPump  // value 1 = start draining from ordinal 0, 0 = stop, streamPumpHold = take the ring's memory
 	workerStreamWords // payload: 8-byte ordinal of the first word, then words
 	// workerRecall: whole reads of the frozen record the request names
 	// (sramcapture.Capture.RecallRecord); the request carries its parameters
@@ -382,6 +382,9 @@ func (d *Dev) recallShared(epoch, record uint32, windows []uint32, dst []byte) (
 	if d.remote.shared == nil || len(dst) > len(d.remote.shared) {
 		return false, nil
 	}
+	if len(dst) > keepRing {
+		return d.recallParts(epoch, record, windows, dst)
+	}
 	var params [workerRecallParams]byte
 	binary.LittleEndian.PutUint32(params[:], record)
 	for i, v := range windows {
@@ -404,6 +407,43 @@ func (d *Dev) recallShared(epoch, record uint32, windows []uint32, dst []byte) (
 		return true, errors.New("bus: short shared recall")
 	}
 	copy(dst, d.remote.shared[:len(dst)])
+	return true, nil
+}
+
+// recallParts makes reads larger than the part of the ring that is always there,
+// a part of them at a time; each checks that the record is the same one.
+// TRLC-LINKS: REQ-SDS-033, REQ-SDS-013
+func (d *Dev) recallParts(epoch, record uint32, windows []uint32, dst []byte) (bool, error) {
+	raw, buckets := 0, 0
+	for i := 0; i < len(windows); i += 3 {
+		if windows[i+1] == 0 {
+			raw += int(windows[i+2])
+		} else {
+			buckets += int(windows[i+2])
+		}
+	}
+	pairs := 0 // bytes a bucket
+	if buckets > 0 {
+		pairs = (len(dst) - 4*raw) / buckets
+	}
+	if buckets > 0 && pairs <= 0 || 4*raw+pairs*buckets != len(dst) {
+		return false, nil // not reads of whole words and buckets
+	}
+	for i := 0; i < len(windows); i += 3 {
+		at, bucket, count, size, step := windows[i], windows[i+1], int(windows[i+2]), pairs, windows[i+1]
+		if bucket == 0 {
+			size, step = 4, 1
+		}
+		for count > 0 {
+			n := min(count, keepRing/size)
+			owned, err := d.RecallIsolated(epoch, record, []uint32{at, bucket, uint32(n)}, dst[:n*size]) //nolint:gosec // G115: a part of a count of 32 bits
+			if !owned || err != nil {
+				return owned, err
+			}
+			dst, count = dst[n*size:], count-n
+			at += uint32(n) * step //nolint:gosec // G115: inside the record
+		}
+	}
 	return true, nil
 }
 
@@ -453,6 +493,21 @@ func (d *Dev) ReadIsolatedDecodedBytes(epoch uint32, dst []byte) (int, bool, err
 	}
 	n, err := d.remote.call(workerEvents, 0, 0, 0, epoch, dst)
 	return n, true, err
+}
+
+// streamPumpHold is workerStreamPump's value that takes the ring's memory.
+const streamPumpHold = 2
+
+// HoldIsolatedStreamRing has the worker take the stream ring's memory, before the
+// stream starts; an error when the scope has not that much. The pump that stops
+// (SetIsolatedStreamPump) gives it back.
+// TRLC-LINKS: REQ-SDS-035
+func (d *Dev) HoldIsolatedStreamRing() error {
+	if d.remote == nil {
+		return nil
+	}
+	_, err := d.remote.call(workerStreamPump, 0, 0, streamPumpHold, 0, nil)
+	return err
 }
 
 // SetIsolatedStreamPump makes the worker drain the stream banks (on) into its

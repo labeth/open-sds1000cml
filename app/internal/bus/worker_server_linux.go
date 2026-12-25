@@ -53,8 +53,10 @@ type acquisitionWorker struct {
 	sFirst             uint64 // ordinal of the word at sHead
 	sFault             error
 	sring              []byte
+	shared             *sharedRing   // the ring shared with the app; nil: sring is the worker's own, while a stream runs
 	sLastPump          time.Time     // diagnostics for a lost stream:
 	sMaxGap, sMaxDrain time.Duration // longest pump-to-pump gap and bank drain
+	sKept              bool          // it was said that the ring's memory cannot be given back
 	sShared            bool          // sring is the ring shared with the app
 	sRate              float64       // input words a second, as the pump has drained them
 	sEvery             time.Duration // the pump's look interval at that rate (0: streamPumpEvery)
@@ -233,8 +235,13 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 	w.sLastPump, w.sMaxGap, w.sMaxDrain = time.Time{}, 0, 0
 	w.sRate, w.sEvery, w.sBank = 0, 0, 0
 	w.sBacklog, w.sSpin = false, time.Time{}
-	if on && w.sring == nil {
-		w.pinStreamRing()
+	if on {
+		if err := w.holdStreamRing(); err != nil {
+			w.sOn = false
+			return err
+		}
+	} else {
+		w.dropStreamRing()
 	}
 	if on && w.deadline == nil {
 		if d, ok := w.bus.(*Dev); ok {
@@ -277,26 +284,58 @@ func RunAcquisitionWorker(gpmcFD, socketFD int, logf func(string, ...any)) error
 		bus: d, capture: c, logf: logf, ring: make([]byte, workerQueueEvents*sramcapture.DecodedEventBytes),
 		linesStore: decodedlines.New(0, workerLineCapacity),
 	}
-	// The stream ring is pinned before any stream: pinning took about 0.19 s,
-	// and a stream started meanwhile filled the drum's ring at 2.6M words/s.
-	w.pinStreamRing()
+	w.mapStreamRing()
 	w.mapReplyArea()
 	return w.serve(socketFD)
 }
 
-// pinStreamRing maps the ring the app shares for in-place DMA, or makes a
-// private one.
-// TRLC-LINKS: REQ-SDS-035
-func (w *acquisitionWorker) pinStreamRing() {
-	if d, ok := w.bus.(*Dev); ok && workerHasSharedRing() {
-		if ring, err := d.PinSharedRing(sharedRingFD, workerStreamBytes); err == nil {
-			w.sring, w.sShared = ring, true
-		} else {
-			w.logf("acquisition worker: shared stream ring: %v", err)
-		}
+// mapStreamRing maps the ring the app shares for in-place DMA, with the memory of
+// its first part.
+// TRLC-LINKS: REQ-SDS-033, REQ-SDS-035
+func (w *acquisitionWorker) mapStreamRing() {
+	d, ok := w.bus.(*Dev)
+	if !ok || !workerHasSharedRing() {
+		return
 	}
-	if w.sring == nil {
-		w.sring = make([]byte, workerStreamBytes)
+	ring, err := d.mapSharedRing(sharedRingFD, workerStreamBytes, keepRing)
+	if err != nil {
+		w.logf("acquisition worker: shared stream ring: %v", err)
+		return
+	}
+	w.shared, w.sring, w.sShared = ring, ring.kept(), true
+}
+
+// holdStreamRing takes the memory of the whole ring, or makes a private ring.
+// It takes about 0.19 s: a stream that started meanwhile would fill the drum's
+// ring at 2.6M words/s, so the app asks for it before it starts one
+// (Dev.HoldIsolatedStreamRing).
+// TRLC-LINKS: REQ-SDS-035
+func (w *acquisitionWorker) holdStreamRing() error {
+	if w.shared == nil {
+		if w.sring == nil {
+			w.sring = make([]byte, workerStreamBytes)
+		}
+		return nil
+	}
+	ring, err := w.shared.hold()
+	if err != nil {
+		return err
+	}
+	w.sring = ring
+	return nil
+}
+
+// dropStreamRing gives the ring's memory back, but for the part record reads use.
+// TRLC-LINKS: REQ-SDS-035
+func (w *acquisitionWorker) dropStreamRing() {
+	if w.shared == nil {
+		w.sring = nil
+		return
+	}
+	w.sring = w.shared.kept()
+	if err := w.shared.drop(); err != nil && !w.sKept {
+		w.sKept = true // said once
+		w.logf("acquisition worker: %v", err)
 	}
 }
 
@@ -647,6 +686,10 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 		case workerStreamPump:
 			if count != 0 {
 				err = errors.New("invalid stream pump request")
+				break
+			}
+			if value == streamPumpHold {
+				err = w.holdStreamRing()
 				break
 			}
 			err = w.streamPumpOn(value&1 != 0)
