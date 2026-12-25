@@ -174,7 +174,9 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   52 Hz, so the LCD draws at most 52 pictures a second: as many as the core allows, a new spectrum
   in each, the acquisition slowed (never under 20 frames a second) only while the LCD falls behind
   it. A web page gets at most 25 frames a second, and on a busy core one for every two LCD
-  pictures (never under 10 a second), so an open page leaves the LCD its pictures.
+  pictures (never under 10 a second), so an open page leaves the LCD its pictures. While a tool on
+  the page collects raw captures (super-resolution, the eye), the page's picture drops to 5 a
+  second and the tool gets as many captures as a fixed share of the core pays for.
 
 ## Triggering
 
