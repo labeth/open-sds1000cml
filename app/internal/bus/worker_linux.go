@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -83,6 +84,9 @@ type workerClient struct {
 	// it to the heap, a fresh one a register access.
 	request   [workerHeader + workerRecallParams]byte
 	failed    error
+	lost      chan error  // the error that ended the worker's service, once
+	gone      atomic.Bool // lost has it
+	logf      func(string, ...any)
 	fast      bool
 	closeOnce sync.Once
 	closeErr  error
@@ -140,8 +144,12 @@ func (d *Dev) StartWorker(executable string, logf func(string, ...any)) error {
 		_ = conn.Close()
 		return err
 	}
-	c := &workerClient{conn: conn, cmd: cmd, done: make(chan error, 1), shared: shared}
-	go func() { c.done <- cmd.Wait() }()
+	c := &workerClient{conn: conn, cmd: cmd, done: make(chan error, 1), shared: shared, lost: make(chan error, 1), logf: logf}
+	go func() {
+		err := cmd.Wait()
+		c.done <- err
+		c.lose(fmt.Errorf("bus: the worker ended: %v", err)) //nolint:errorlint // nil too: it ended by itself
+	}()
 	var ready [1]byte
 	n, err := c.call(workerHello, 0, 0, 0, 0, ready[:])
 	if err != nil || n != 1 {
@@ -178,6 +186,9 @@ func (d *Dev) CloseWorker() error {
 	c := d.remote
 	c.closeOnce.Do(func() {
 		_ = c.conn.Close()
+		if c.gone.Load() { // it hangs, or is gone: it is not waited for
+			_ = c.cmd.Process.Kill()
+		}
 		select {
 		case c.closeErr = <-c.done:
 		case <-time.After(3 * time.Second):
@@ -229,40 +240,101 @@ func (c *workerClient) callSplit(op uint16, plane uint8, selector, value uint16,
 	binary.LittleEndian.PutUint16(request[14:16], value)
 	binary.LittleEndian.PutUint32(request[16:20], uint32(want))
 	binary.LittleEndian.PutUint32(request[20:24], epoch)
-	// The 3 s deadline is moved on only once less than 2 s of it is left:
-	// a hung worker still fails a call within 3 s, and a call does not pay
-	// for re-arming the poller's timer every time. The age is read on the
-	// monotonic clock alone: time.Now is two system calls on the device's
-	// kernel (no vDSO), time.Since one.
-	if c.deadline.IsZero() || time.Since(c.deadline) > -2*time.Second {
-		c.deadline = time.Now().Add(3 * time.Second)
-		_ = c.conn.SetDeadline(c.deadline)
-	}
-	n, err := c.conn.Write(request)
-	if err == nil && n != len(request) {
-		err = errors.New("short worker request")
-	}
-	if err == nil {
-		n, err = c.conn.Read(c.response[:])
-	}
+	n, err := c.exchange(request)
 	if err == nil && (n < workerHeader || binary.LittleEndian.Uint32(c.response[:4]) != workerMagic || binary.LittleEndian.Uint32(c.response[4:8]) != c.sequence || binary.LittleEndian.Uint16(c.response[8:10]) != op || c.response[11] != 1 || int(binary.LittleEndian.Uint32(c.response[16:20])) != n-workerHeader) {
 		err = errors.New("invalid worker response")
 	}
 	if err != nil {
-		c.failed = fmt.Errorf("bus: worker transport failed (consumption uncertain): %w", err)
-		_ = c.conn.Close()
-		return 0, c.failed
+		return 0, c.fail(fmt.Errorf("bus: worker transport failed (consumption uncertain): %w", err))
 	}
 	if c.response[10] != 0 {
 		return 0, fmt.Errorf("bus worker: %s", c.response[workerHeader:n])
 	}
 	if n-workerHeader > want {
-		c.failed = errors.New("bus: oversized worker payload")
-		_ = c.conn.Close()
-		return 0, c.failed
+		return 0, c.fail(errors.New("bus: oversized worker payload"))
 	}
 	k := copy(head, c.response[workerHeader:n])
 	return k + copy(dst, c.response[workerHeader+k:n]), nil
+}
+
+// A call's wait: workerTurn for each of workerTurns looks at the socket, and up
+// to workerFirst for the first. The deadline is a time of day, and a computer
+// short of memory holds this program for seconds: when it runs again the
+// deadline has passed and the reply lies there. A look after that takes it; a
+// worker that hangs still fails a call after some 6 s.
+const (
+	workerFirst = 3 * time.Second
+	workerTurn  = 2 * time.Second
+	workerTurns = 2
+)
+
+// exchange sends request, once, and waits for its reply in c.response.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (c *workerClient) exchange(request []byte) (n int, err error) {
+	// The deadline is moved on only once less than 2 s of it is left: a call
+	// does not pay for re-arming the poller's timer every time. The age is read
+	// on the monotonic clock alone: time.Now is two system calls on the
+	// device's kernel (no vDSO), time.Since one.
+	if c.deadline.IsZero() || time.Since(c.deadline) > -2*time.Second {
+		c.within(workerFirst)
+	}
+	late := 0
+	for sent := false; ; {
+		if !sent {
+			// a packet goes whole or not at all: one that met the deadline was not sent
+			if n, err = c.conn.Write(request); err == nil && n != len(request) {
+				return 0, errors.New("short worker request")
+			}
+			sent = err == nil
+		}
+		if sent {
+			n, err = c.conn.Read(c.response[:])
+		}
+		if !errors.Is(err, os.ErrDeadlineExceeded) || late == workerTurns {
+			break
+		}
+		late++
+		c.within(workerTurn)
+	}
+	if late > 0 && err == nil && c.logf != nil {
+		c.logf("bus: the worker's reply came after its deadline (look %d)", late+1)
+	}
+	return n, err
+}
+
+// within sets the socket's deadline.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (c *workerClient) within(d time.Duration) {
+	c.deadline = time.Now().Add(d)
+	_ = c.conn.SetDeadline(c.deadline)
+}
+
+// fail ends the worker's service for err, for good. c.mu is held.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (c *workerClient) fail(err error) error {
+	c.failed = err
+	_ = c.conn.Close()
+	c.lose(err)
+	return err
+}
+
+// lose tells the application, once, that the worker serves no more.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (c *workerClient) lose(err error) {
+	if c.lost != nil && c.gone.CompareAndSwap(false, true) {
+		c.lost <- err
+	}
+}
+
+// WorkerLost gives the error once the worker serves no more: it ended, or left
+// a call without a reply. What the FPGA was doing is then not known, and only a
+// new process brings it up again. nil without a worker.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (d *Dev) WorkerLost() <-chan error {
+	if d.remote == nil {
+		return nil
+	}
+	return d.remote.lost
 }
 
 // RecallIsolated has the worker make reads of the frozen record (epoch,

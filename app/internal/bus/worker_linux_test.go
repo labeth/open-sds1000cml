@@ -355,3 +355,52 @@ func TestWorkerRawWriteMany(t *testing.T) {
 		t.Fatal("a selector past the schema was written")
 	}
 }
+
+// lateConn is the worker's connection as this program finds it after it was
+// held for seconds: the deadline has passed, and the reply lies there.
+type lateConn struct {
+	net.Conn
+	held   int // how many looks still find the deadline passed
+	writes int
+}
+
+// TRLC-LINKS: REQ-SDS-013
+func (c *lateConn) Write(b []byte) (int, error) { c.writes++; return c.Conn.Write(b) }
+
+// TRLC-LINKS: REQ-SDS-013
+func (c *lateConn) Read(b []byte) (int, error) {
+	if c.held > 0 {
+		c.held--
+		return 0, os.ErrDeadlineExceeded
+	}
+	return c.Conn.Read(b)
+}
+
+// A program held past a call's deadline takes the reply that lies there, and
+// asks once: the worker is not lost. One that never answers is, and the
+// application hears it.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func TestWorkerReplyAfterTheDeadlineIsTaken(t *testing.T) {
+	d, _ := workerFixture(t)
+	d.remote.lost = make(chan error, 1)
+	late := &lateConn{Conn: d.remote.conn, held: workerTurns}
+	d.remote.conn = late
+	if v, err := d.Read(1, 61); err != nil || v != 7 || late.writes != 1 {
+		t.Fatalf("read %d, %v, after %d requests", v, err, late.writes)
+	}
+	if v, err := d.Read(1, 61); err != nil || v != 7 {
+		t.Fatalf("the next read: %d, %v", v, err)
+	}
+	select {
+	case err := <-d.WorkerLost():
+		t.Fatal("told lost:", err)
+	default:
+	}
+	late.held = 1 << 30
+	if _, err := d.Read(1, 61); err == nil {
+		t.Fatal("a worker that never answers did not fail the call")
+	}
+	if err := <-d.WorkerLost(); err == nil {
+		t.Fatal("lost without a reason")
+	}
+}
