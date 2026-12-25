@@ -103,13 +103,16 @@ func withFastWrites(logf func(string, ...any), load func() error) (ok bool, err 
 		return false, fmt.Errorf("mmap: %w", err)
 	}
 	defer func() { _ = syscall.Munmap(m) }()
-	return cs3Regs{m}.withFastWrites(cs3Dirs, func(err error) {
-		if logf != nil {
-			unkeptNote.Do(func() {
-				logf("fpgaload: the CS3 timing cannot be kept in a file for the next start (%v); the loads stay fast, and a timing left short by a kill is known by its words", err)
-			})
-		}
-	}, load)
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	return cs3Regs{m}.withFastWrites(cs3Dirs, cs3Notes{unkept: func(err error) {
+		unkeptNote.Do(func() {
+			logf("fpgaload: the CS3 timing cannot be kept in a file for the next start (%v); the loads stay fast, and a timing left short by a kill is known by its words", err)
+		})
+	}, restored: func() {
+		logf("fpgaload: the CS3 timing was left short by a load that was killed; the vendor's is put back")
+	}}, load)
 }
 
 // cs3Dirs are where a shift keeps the vendor's timing words while it runs at its
@@ -129,17 +132,24 @@ var vendorCS3 = cs3Timing{c2: 0x00141400, c4: 0x10041004, c5: 0x010d141f, c6: 0x
 // unkeptNote has the log say once that no file could be kept.
 var unkeptNote sync.Once
 
+// cs3Notes hear what withFastWrites meets: that no file could be kept, and that
+// it put back the vendor's timing an earlier, killed load had left short.
+type cs3Notes struct {
+	unkept   func(error)
+	restored func()
+}
+
 // withFastWrites is withFastWrites on the registers r, the vendor's words kept
-// in the first of dirs that takes them meanwhile. Where none does, unkept hears
-// why; the load is still fast when the words are vendorCS3, which the next load
+// in the first of dirs that takes them meanwhile. Where none does, note.unkept
+// hears why; the load is still fast when the words are vendorCS3, which the next load
 // can put back without a file, and is not run when they are not.
 // TRLC-LINKS: REQ-SDS-005
-func (r cs3Regs) withFastWrites(dirs []string, unkept func(error), load func() error) (ok bool, err error) {
-	vendor := r.timing()
+func (r cs3Regs) withFastWrites(dirs []string, note cs3Notes, load func() error) (ok bool, err error) {
+	vendor, left := r.timing(), false
 	fast, ok := fastWrite(vendor)
 	if !ok {
-		old, left := leftFast(dirs, vendor)
-		if !left {
+		var old cs3Timing
+		if old, left = leftFast(dirs, vendor); !left {
 			return false, fmt.Errorf("cs3 timing %#08x is not the vendor's", vendor)
 		}
 		vendor, fast = old, vendor // a killed load's: the vendor's after this one
@@ -147,7 +157,7 @@ func (r cs3Regs) withFastWrites(dirs []string, unkept func(error), load func() e
 		if vendor != vendorCS3 {
 			return false, fmt.Errorf("cs3 timing not kept: %w", err)
 		}
-		unkept(err)
+		note.unkept(err)
 	}
 	if err := r.apply(fast); err != nil {
 		_ = r.apply(vendor)
@@ -156,6 +166,9 @@ func (r cs3Regs) withFastWrites(dirs []string, unkept func(error), load func() e
 	err = load()
 	switch e := r.apply(vendor); {
 	case e == nil:
+		if left {
+			note.restored()
+		}
 		for _, dir := range dirs { // one left behind names the vendor's words all the same
 			_ = os.Remove(filepath.Join(dir, cs3Name))
 		}

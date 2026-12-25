@@ -53,11 +53,11 @@ func TestAKilledLoadsTimingIsPutBack(t *testing.T) {
 			if err := r.apply(tc.vendor); err != nil {
 				t.Fatal(err)
 			}
-			noticed, ran := false, false
-			unkept := func(error) { noticed = true }
+			noticed, ran, restored := false, false, 0
+			note := cs3Notes{unkept: func(error) { noticed = true }, restored: func() { restored++ }}
 			func() {
 				defer func() { _ = recover() }() // killed in the load: nothing after it runs
-				_, _ = r.withFastWrites(tc.dirs, unkept, func() error {
+				_, _ = r.withFastWrites(tc.dirs, note, func() error {
 					ran = r.timing() == short
 					panic("killed")
 				})
@@ -74,7 +74,7 @@ func TestAKilledLoadsTimingIsPutBack(t *testing.T) {
 			if r.timing() != short {
 				t.Fatal("the kill left no short timing: the test shows nothing")
 			}
-			ok, err := r.withFastWrites(tc.dirs, unkept, func() error {
+			ok, err := r.withFastWrites(tc.dirs, note, func() error {
 				if r.timing() != short {
 					t.Errorf("the next load at %#08x, want %#08x", r.timing(), short)
 				}
@@ -82,6 +82,9 @@ func TestAKilledLoadsTimingIsPutBack(t *testing.T) {
 			})
 			if !ok || err != nil || r.timing() != tc.vendor {
 				t.Errorf("after the next load: %v %v, at %#08x, want %#08x", ok, err, r.timing(), tc.vendor)
+			}
+			if _, err := r.withFastWrites(tc.dirs, note, func() error { return nil }); err != nil || restored != 1 {
+				t.Errorf("the log says %d times that the timing was put back, want once (%v)", restored, err)
 			}
 			for _, dir := range tc.dirs {
 				if _, err := os.Stat(filepath.Join(dir, cs3Name)); err == nil {
@@ -96,7 +99,7 @@ func TestAKilledLoadsTimingIsPutBack(t *testing.T) {
 	if err := r.apply(short); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := r.withFastWrites([]string{gone}, func(error) {}, func() error { return nil }); ok || err == nil || r.timing() != short {
+	if ok, err := r.withFastWrites([]string{gone}, cs3Notes{}, func() error { return nil }); ok || err == nil || r.timing() != short {
 		t.Error("a load with nothing kept changed an unknown timing")
 	}
 }
