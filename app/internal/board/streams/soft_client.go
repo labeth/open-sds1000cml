@@ -416,8 +416,8 @@ func (d *DecodedStreams) softClientMode(s *softStream) bool {
 		if s.phase != softStreaming {
 			return true
 		}
-		s.dec.Skip(16 * s.skipped)
-		s.skipped, s.idleWords, s.haveLvl = 0, 0, false
+		s.leaveOut()
+		s.idleWords, s.haveLvl = 0, false
 		s.dec.Skip(0)
 		s.client = true
 		d.ctap.begin(s.softClientInfo(), s.dec.Next())

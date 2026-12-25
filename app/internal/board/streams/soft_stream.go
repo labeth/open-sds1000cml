@@ -105,7 +105,8 @@ type softStream struct {
 	// and the decoder's lead) the words are left out and the decoder skips
 	// them, so a quiet bus costs no decoding; leadWords of it come back
 	// before the next edge.
-	idleWords, skipped   int
+	idleWords            int
+	skipped              uint64
 	keepWords, leadWords int
 	lvl                  [2]uint16 // each line's last word: 0 or 0xFFFF when quiet
 	haveLvl              bool
@@ -888,11 +889,13 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 		quiet := s.haveLvl && a == s.lvl[0] && b == s.lvl[1] && (a == 0 || a == 0xFFFF) && (b == 0 || b == 0xFFFF)
 		switch {
 		case quiet:
-			if s.idleWords++; s.idleWords > s.keepWords {
-				s.feedBits(raw[4*from : 4*i])
-				from = i + 1
-				s.skipped++
+			if s.idleWords < s.keepWords {
+				s.idleWords++ // no further: a line may rest for days
+				break
 			}
+			s.feedBits(raw[4*from : 4*i])
+			from = i + 1
+			s.skipped++
 		case s.skipped > 0:
 			s.feedBits(raw[4*from : 4*i])
 			from = i
@@ -900,10 +903,11 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 			if s.phase != softStreaming {
 				return
 			}
-			lead := min(s.skipped, s.leadWords)
-			s.dec.Skip(16 * (s.skipped - lead))
+			lead := int(min(s.skipped, uint64(s.leadWords))) //nolint:gosec // G115: at most leadWords
+			s.skipped -= uint64(lead)                        //nolint:gosec // G115: at most skipped
+			s.leaveOut()
 			s.queueLevel(16*lead, two)
-			s.skipped, s.idleWords = 0, 0
+			s.idleWords = 0
 		default:
 			s.idleWords = 0
 		}
@@ -911,6 +915,25 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 		s.haveLvl = true
 	}
 	s.feedBits(raw[4*from:])
+}
+
+// leaveOut moves the decoder past the quiet words left out (skipped).
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) leaveOut() {
+	s.skipSamples(16 * s.skipped)
+	s.skipped = 0
+}
+
+// skipSamples moves the decoder past n samples. A line's rest is counted in
+// 64 bits, the decoder's own step is an int, 32 bits on the device: nine
+// minutes of rest at a quarter microsecond a sample are past it.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) skipSamples(n uint64) {
+	const most = 1 << 30
+	for ; n > most; n -= most {
+		s.dec.Skip(most)
+	}
+	s.dec.Skip(int(n)) //nolint:gosec // G115: at most 2^30
 }
 
 // queueLevel queues n samples of each line's quiet level (s.lvl), line B
