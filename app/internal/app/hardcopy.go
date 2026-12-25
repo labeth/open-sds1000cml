@@ -5,6 +5,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,7 +23,9 @@ func mountedAt(dir string) bool {
 }
 
 // saveHardcopy writes png as the next free SDSnnnn.png in dir and returns
-// its name.
+// its name once the stick has it: the picture is there if the power goes or
+// the stick is pulled after. One that does not get whole on it (a full stick)
+// is taken away.
 // TRLC-LINKS: REQ-SDS-136
 func saveHardcopy(dir string, png []byte) (string, error) {
 	for n := 1; n < 10000; n++ {
@@ -34,11 +37,28 @@ func saveHardcopy(dir string, png []byte) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		_, werr := f.Write(png)
-		if cerr := f.Close(); werr == nil {
-			werr = cerr
+		if err := writeWhole(f, png); err != nil {
+			_ = os.Remove(f.Name()) // a cut picture, as far as it can be
+			return "", err
 		}
-		return name, werr
+		return name, nil
 	}
 	return "", fmt.Errorf("%s: no free SDSnnnn.png name", dir)
+}
+
+// writeWhole writes b to f, puts it on the medium and closes f.
+// TRLC-LINKS: REQ-SDS-136
+func writeWhole(f interface {
+	io.WriteCloser
+	Sync() error
+}, b []byte,
+) error {
+	_, err := f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
