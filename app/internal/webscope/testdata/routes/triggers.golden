@@ -42,8 +42,8 @@ body: 305 bytes, sha256 06bfad6b11cce7a478a2e757840036e65557ab937dc0bb03e8970576
 request body: {"proto":99,"chA":2,"chB":3,"rw":5,"addr":200,"baud":-1,"bits":99,"bytes":[1,99999,-4],"spiClockHz":5}
 status 200
 header Content-Type: application/json
-body: 12 bytes, sha256 e5f1eb4d806641698a35efe20e098efd20d7d57a9b90ee69079d5bb650920726
-{"ok":true}
+body: 73 bytes, sha256 8ec62debaf0bc1edd25d65b3df49e45584d6f547f6fb8f8c2ef283c60b9411a0
+{"err":"bus trigger: no channel C3: this scope has C1 to C2","ok":false}
 
 === POST /api/serial
 request body: {"proto":30,"bits":99,"bytes":[70000]}

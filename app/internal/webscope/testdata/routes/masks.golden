@@ -16,8 +16,8 @@ body: 37 bytes, sha256 0aa0ccc45d664a7165477b8f28eb4c257040142264d0c1481aee4c219
 request body: {"lo_b64":"AP8=","hi_b64":"ChQ=","win":2,"ch":3,"tdiv_s":1e-6,"sample_s":1e-8}
 status 200
 header Content-Type: application/json
-body: 64 bytes, sha256 3ab63b43cbc69b7139a350c23d942d13dfa2f5874e4e9073376c8838f9509ea6
-{"err":"channel C4: a mask set here tests C1 or C2","ok":false}
+body: 71 bytes, sha256 60cb7e86d9496fb86262d58db213aa748b6d478b1a8e4641d21ac10b3e9b6efa
+{"err":"mask test: no channel C4: this scope has C1 to C2","ok":false}
 
 === POST /api/mask
 request body: {"lo_b64":"AQI=","hi_b64":"AwQ=","win":2,"vpc":0.04,"off_v":1,"probe":10}
