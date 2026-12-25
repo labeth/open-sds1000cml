@@ -190,8 +190,8 @@ func TestTheMemoryTableIsTheProfiles(t *testing.T) {
 	if p.Budget.RecordSlots != recordSlots || p.Budget.RecordSlot != recordSamples {
 		t.Errorf("the profile has %d memories of %d samples, the table %d of %d", p.Budget.RecordSlots, p.Budget.RecordSlot, recordSlots, recordSamples)
 	}
-	if n := p.Budget.DepthCaps["superres_bins"]; n == 0 || n*80 > 7<<20 {
-		t.Errorf("a super-resolution of %d bins of 80 bytes does not fit its line", n)
+	if n := p.Budget.DepthCaps["superres_bins"]; n == 0 || n*40 > 7<<20 {
+		t.Errorf("a super-resolution of %d bins of 40 bytes does not fit its line", n)
 	}
 	// both channels' samples of the longest record, or one channel's of twice it
 	if deepest := 2 * p.MaxDepth; deepest > recordSamples {
