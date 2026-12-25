@@ -89,18 +89,27 @@ func (h *Handler) dat2(ch int, f *sample.Frame) []byte {
 	return out
 }
 
+// gain is the offset and the volts a code, at the probe tip, that frame f's
+// channel ch was taken with: the settings' of now while running, a stopped
+// record's own whatever is set since (taken).
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) gain(ch int, f *sample.Frame) (off, vpc float64) {
+	vpc = h.probe(ch) / acq.CodesPerDiv
+	if h.fe != nil {
+		off, vpc = h.lv.OffsetIn(ch, h.sc.Snapshot())*h.probe(ch), h.fe.RangeV(ch&1)*vpc
+	}
+	t := acq.TraceOf(f, ch)
+	if t == nil {
+		return off, vpc
+	}
+	return h.taken(t, ch, off, vpc)
+}
+
 // wavedesc builds the 346-byte WAVEDESC (little-endian, COMM_ORDER=1).
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) wavedesc(ch int, f *sample.Frame) []byte {
 	n := f.Len()
-	vdiv := 1.0
-	if h.fe != nil {
-		vdiv = h.fe.RangeV(ch & 1) // codes are on the analog range (zoomed detents)
-	}
-	off := 0.0
-	if h.fe != nil {
-		off = h.lv.OffsetIn(ch, h.sc.Snapshot()) * h.probe(ch) // tip volts, like the gain
-	}
+	off, vpc := h.gain(ch, f)
 	// HORIZ_OFFSET: time of sample 0 from the trigger, at its exact
 	// (sub-sample) position; a record without a trigger keeps the centre.
 	trig := float64(n) / 2
@@ -119,7 +128,7 @@ func (h *Handler) wavedesc(ch int, f *sample.Frame) []byte {
 		Sparsing:        descLong(h.wfSP),
 		SegmentIndex:    descLong(h.wfSN),
 		SweepsPerAcq:    1,
-		VerticalGain:    float32(vdiv / 25 * h.probe(ch)), // WF? scale: 25 codes/div (spec 11 §4)
+		VerticalGain:    float32(vpc), // WF? scale: 25 codes/div (spec 11 §4)
 		VerticalOffset:  float32(off),
 		MaxValue:        127,
 		MinValue:        -128,

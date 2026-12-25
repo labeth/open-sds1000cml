@@ -5,6 +5,7 @@ package scpi
 import (
 	"strings"
 
+	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/measure"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
@@ -112,7 +113,7 @@ func (h *Handler) measure(ch int) *measure.Result {
 		if t.Format.Storage == sample.U16 {
 			sig, q = t.View8(), nil
 		}
-		vpc := vdiv / t.CodesPerDiv8() * probe
+		offV, vpc := h.taken(t, ch, offV*probe, vdiv/t.CodesPerDiv8()*probe) // at the probe tip
 		valid := min(f.Len(), len(sig))
 		if len(q) >= valid {
 			q = q[:valid]
@@ -127,19 +128,32 @@ func (h *Handler) measure(ch int) *measure.Result {
 			}
 		}
 		if t.Format.Storage == sample.U16 {
-			r = measure.ComputeTrace(t, from, valid, vpc, offV*probe, f.SampleS, cpl, f.Cond.Guard)
+			r = measure.ComputeTrace(t, from, valid, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
 		} else {
-			r = measure.ComputeAcquisition(sig[from:valid], q, vpc, offV*probe, f.SampleS, cpl, f.Cond.Guard)
+			r = measure.ComputeAcquisition(sig[from:valid], q, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
 		}
 		r = r.WithClip(measure.TraceClips(t, min(f.Len(), len(sig))))
 		if r != nil && f.Content == sample.PeakPairs {
-			r = r.WithEnvelopeTiming(sig[:valid], vpc, offV*probe, f.SampleS).WithEdgeDetail(vpc, offV*probe, measure.EdgeWindows(f, ch)...)
+			r = r.WithEnvelopeTiming(sig[:valid], vpc, offV, f.SampleS).WithEdgeDetail(vpc, offV, measure.EdgeWindows(f, ch)...)
 		}
 	})
 	if r != nil && h.inverted(ch) {
 		r = r.Inverted() // measure what the inverted trace shows
 	}
 	return r
+}
+
+// taken is the offset and the volts a code, at the probe tip, that trace t of
+// channel ch was taken with; off and vpc, the settings' of now, when it reads
+// alike (hal.ScaleOf): a stopped record keeps its volts whatever V/div, offset
+// or probe factor is set since.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) taken(t *sample.Trace, ch int, off, vpc float64) (ownOff, ownVpc float64) {
+	l, ok := h.fe.(interface{ Ladder(ch int) []hal.Step })
+	if !ok {
+		return off, vpc
+	}
+	return hal.ScaleOf(t, acq.CodesPerDiv, l.Ladder(ch&1), h.probe(ch), off, vpc)
 }
 
 // pavaValue formats one parameter of a measurement; "****" when the record

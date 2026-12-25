@@ -101,6 +101,7 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 		if len(sig) < f.Len() {
 			return
 		}
+		off, vpc := h.taken(t, ch, offV*probe, vdiv/cpd*probe)
 		centre := f.TriggerAt
 		if centre < 0 {
 			centre = float64(f.Len()) * posFrac
@@ -108,7 +109,7 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 		for k := range val {
 			i := int(math.Round(centre + (x[k]-posFrac)*float64(f.WinPoints)))
 			if i >= 0 && i < f.Len() {
-				val[k] = sciV((float64(sig[i])-sample.Mid8)*vdiv/cpd*probe - offV*probe)
+				val[k] = sciV((float64(sig[i])-sample.Mid8)*vpc - off)
 			}
 		}
 	})

@@ -2018,14 +2018,16 @@ decisions:
   context: Frames carry 8-bit codes and every consumer (LCD, measurements, web, SCPI) reads them at the live V/div
     and offset. Changing V/div while stopped therefore re-read the captured codes at the new scale; on the bench a
     3.3 V UART captured at 2 V/div read 1.81 Vpp and drew at 1.5 V after switching to 1 V/div.
-  decision: The engine remembers the front-end scale (analog V/div and applied offset) the retained record was
-    captured at. A V/div or offset change while stopped replays the record from SRAM, calibrates it at the captured
-    detent, and re-expresses the codes at the live scale before triggering, measurement and publication. Codes
-    beyond the 8-bit range clip, as the screen does.
+  decision: A record states the front-end scale (V/div with its gain trim, offset, probe factor) it was captured at, and
+    a V/div or offset change while stopped shows the held record again from memory. Each reader takes the volts from
+    the record's own scale by the core's one rule (hal.ScaleOf - the LCD, the page's reply, SCPI) and
+    the live settings only place it on the screen. An SCPI waveform is the record's raw codes, never clipped, and its
+    descriptor states the scale they were taken with. Another probe factor multiplies the volts.
   consequences:
   - Stopped V/div and position act as vertical zoom and pan on the captured record, with correct volts throughout.
-  - Zooming in clips the record's codes, so measurements of a clipped record report the clipped range (CLIP shows).
-  - A replay of the full 1 M-sample record takes about 3 s on the device; until it arrives the old frame shows.
+  - Zooming in clips what is drawn; measurements and SCPI waveforms have the whole captured range.
+  - A host that scales raw waveform codes with VDIV? instead of the descriptor is off once V/div was changed on a
+    stopped record.
 - id: ADR-REF-SCREEN-SNAPSHOT
   title: A reference waveform is the screen at the save, at its saved volts
   status: accepted

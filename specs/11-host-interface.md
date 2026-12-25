@@ -453,6 +453,8 @@ block fully reconstructs the calibrated waveform. This is the **only** endiannes
 needs: little-endian descriptor fields, signed 8-bit codes, `VERTICAL_GAIN = (Vdiv/25)·probe`,
 `VERTICAL_OFFSET` in probe-tip volts like the gain, `HORIZ_OFFSET` = −(trigger sample)·`HORIZ_INTERVAL`
 (25 codes/div — the DAT2 codes are the 8-bit display codes), the linear transfer above.
+A stopped record is sent as it was taken, never clipped, and its DESC states the scale it was taken with: a host
+that scales the DAT2 codes with `VDIV?` instead is off once V/div was changed on the stopped record.
 
 ---
 

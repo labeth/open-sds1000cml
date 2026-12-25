@@ -5,6 +5,7 @@ package webscope
 import (
 	"time"
 
+	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/webserver"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
@@ -62,6 +63,16 @@ func (v scales) Probe(ch int) float64 {
 		return p
 	}
 	return 1
+}
+
+// Ladder is channel ch's V/div steps behind its probe (none without a front
+// end's).
+// TRLC-LINKS: REQ-SDS-164
+func (v scales) Ladder(ch int) []hal.Step {
+	if l, ok := v.s.fe.(interface{ Ladder(ch int) []hal.Step }); ok {
+		return l.Ladder(ch)
+	}
+	return nil
 }
 
 // Inverted is the SCPI INVS shadow (none without it).
