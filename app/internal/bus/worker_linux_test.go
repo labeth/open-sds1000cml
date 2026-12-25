@@ -20,6 +20,7 @@ import (
 type workerFake struct {
 	active, remaining, writes atomic.Int32
 	sequence                  uint32
+	slow                      atomic.Int64 // ns the next register read takes
 }
 
 // TRLC-LINKS: REQ-SDS-013
@@ -27,6 +28,7 @@ func (f *workerFake) Read(plane uint8, sel uint16) (uint16, error) {
 	if plane == 3 {
 		return sel ^ 0x55, nil
 	}
+	time.Sleep(time.Duration(f.slow.Swap(0)))
 	switch sel {
 	case 0:
 		return sramcapture.FabricID, nil
@@ -425,6 +427,71 @@ func TestWorkerReplyAfterTheDeadlineIsTaken(t *testing.T) {
 	}
 	if err := <-d.WorkerLost(); err == nil {
 		t.Fatal("lost without a reason")
+	}
+}
+
+// A reply that comes seconds after the socket's own deadline is taken: each look
+// after it has a deadline ahead of it.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func TestWorkerReplyLaterThanTheSocketsDeadline(t *testing.T) {
+	d, f := workerFixture(t)
+	f.slow.Store(int64(workerFirst + time.Second))
+	from := time.Now()
+	if v, err := d.Read(1, 61); err != nil || v != 7 || time.Since(from) < workerFirst {
+		t.Fatalf("read %d, %v, after %v", v, err, time.Since(from))
+	}
+}
+
+// TestMain is the tests, or the worker process one of them starts.
+// TRLC-LINKS: REQ-SDS-001
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "--acquisition-worker" {
+		f := &workerFake{}
+		capture, err := sramcapture.New(f)
+		if err != nil {
+			os.Exit(1)
+		}
+		w := &acquisitionWorker{bus: f, capture: capture, ring: make([]byte, workerQueueEvents*32), logf: func(string, ...any) {}}
+		if w.mapReplyArea(); w.reply == nil {
+			os.Exit(1)
+		}
+		_ = w.serve(4)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// Two processes share the reply area: large replies of a worker started as the
+// application starts it are whole, one after the other, and it ends when asked.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func TestAWorkerProcessRepliesThroughTheSharedArea(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = null.Close() }()
+	d := &Dev{fd: int(null.Fd())}
+	if err := d.StartWorker(os.Args[0], t.Logf); err != nil {
+		t.Fatal(err)
+	}
+	conn := &packetConn{Conn: d.remote.conn}
+	d.remote.conn = conn
+	for _, n := range []int{65024, 512, 4096, 65024} {
+		got := make([]byte, n)
+		if err := d.PopBytesChecked(25, got); err != nil {
+			t.Fatal(err)
+		}
+		for i, v := range got {
+			if v != byte(i+17) {
+				t.Fatalf("byte %d of %d is %d", i, n, v)
+			}
+		}
+	}
+	if conn.most > 4096 {
+		t.Errorf("a packet of %d bytes", conn.most)
+	}
+	if err := d.CloseWorker(); err != nil {
+		t.Errorf("asked to end: %v", err)
 	}
 }
 

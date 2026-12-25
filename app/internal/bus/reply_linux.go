@@ -40,10 +40,19 @@ func (w *acquisitionWorker) mapReplyArea() {
 	w.reply = area
 }
 
-// mapReply maps the reply area of the shared file fd to write.
+// mapReply maps the reply area of the shared file fd to write, its memory taken at
+// once: a first write that finds the RAM file system full would end the process.
 // TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
 func mapReply(fd int) ([]byte, error) {
-	return syscall.Mmap(fd, workerStreamBytes, workerPayload, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+	area, err := syscall.Mmap(fd, workerStreamBytes, workerPayload, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Mlock(area); err != nil {
+		_ = syscall.Munmap(area)
+		return nil, err
+	}
+	return area, nil
 }
 
 // place puts the payload of the reply at hand, n bytes with its header, into the

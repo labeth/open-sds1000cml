@@ -30,6 +30,7 @@ import (
 // TRLC-LINKS: REQ-SDS-001
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "--acquisition-worker" {
+		outliveStop() // as Worker does
 		answerCalls(4)
 		os.Exit(0)
 	}
@@ -184,6 +185,23 @@ func TestALostWorkerEndsTheApplication(t *testing.T) {
 		}
 		captures(t, env)
 		return env, worker, cancel, end
+	}
+	{ // stopped by the agent, with its worker: no fault
+		env, worker, stop, done := start()
+		if err := syscall.Kill(worker, syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		captures(t, env)
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("stopped with its worker: %v", err)
+		}
+		env, _, stop, done = start()
+		if n := env.Model.Snapshot().Notice; n != "" {
+			t.Errorf("after a stop it says %q", n)
+		}
+		stop()
+		<-done
 	}
 	for _, c := range []struct {
 		name  string

@@ -107,17 +107,17 @@ func startMark(stage string) {
 func Run() int {
 	l := scopeapp.NewLog(os.Stdout, scopeapp.LogMost)
 	appLog.Store(l)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop() // last: a signal while the log is written does not end the process
 	defer l.Flush(logFlush)
 	logf("start pid=%d version=%s", os.Getpid(), buildinfo.String())
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
 
 	c, ok := newBoard(ctx)
 	if !ok {
 		return 0
 	}
 	if err := scopeapp.Run(ctx, c.acq, c.options()); err != nil {
-		logf("FATAL: %v", err)
+		l.Must("[app] FATAL: %v", err)
 		return 1
 	}
 	return 0
@@ -557,12 +557,22 @@ func startFrontEnd(calTab *cal.Table, stage func(ch int, code uint16)) *analog.F
 // and returns the process's exit code.
 // TRLC-LINKS: REQ-SDS-001
 func Worker() int {
+	outliveStop()
+	l := scopeapp.NewLog(os.Stdout, 0) // the application shortens the file; no line of the worker's waits for the disk
+	appLog.Store(l)
+	defer l.Flush(logFlush)
 	if err := bus.RunAcquisitionWorker(3, 4, logf); err != nil {
 		logf("acquisition worker: %v", err)
 		return 1
 	}
 	return 0
 }
+
+// outliveStop has the worker go on when the agent stops the application's whole
+// process group: the application halts its capture through it and then closes the
+// socket. A worker that ended first would be taken for a lost one.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-002
+func outliveStop() { signal.Ignore(syscall.SIGTERM, syscall.SIGINT) }
 
 // attachProfile attaches the scope's profile for this unit (its identity,
 // the serial read from the vendor's record) to the board, from which the

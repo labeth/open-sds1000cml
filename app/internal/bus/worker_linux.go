@@ -197,7 +197,11 @@ func (d *Dev) CloseWorker() error {
 		case c.closeErr = <-c.done:
 		case <-time.After(3 * time.Second):
 			_ = c.cmd.Process.Kill()
-			c.closeErr = <-c.done
+			select {
+			case c.closeErr = <-c.done:
+			case <-time.After(time.Second): // held in a driver: the agent ends what is left
+				c.closeErr = errors.New("bus: the worker does not end")
+			}
 		}
 		runtime.UnlockOSThread()
 	})
