@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -99,19 +100,55 @@ func withFastWrites(load func() error) (ok bool, err error) {
 		return false, fmt.Errorf("mmap: %w", err)
 	}
 	defer func() { _ = syscall.Munmap(m) }()
-	r := cs3Regs{m}
+	return cs3Regs{m}.withFastWrites(cs3Kept, load)
+}
+
+// cs3Kept is where a shift keeps the vendor's timing words while it runs at
+// its own. An app killed in one leaves the port at the shift's timing, which
+// nothing but a power cycle would end: the next load finds them here.
+var cs3Kept = filepath.Join(os.TempDir(), "open-dso-cs3-timing")
+
+// withFastWrites is withFastWrites on the registers r, the vendor's words kept
+// in the file at kept meanwhile.
+// TRLC-LINKS: REQ-SDS-005
+func (r cs3Regs) withFastWrites(kept string, load func() error) (ok bool, err error) {
 	vendor := r.timing()
 	fast, ok := fastWrite(vendor)
 	if !ok {
-		return false, fmt.Errorf("cs3 timing %#08x is not the vendor's", vendor)
+		old, left := leftFast(kept, vendor)
+		if !left {
+			return false, fmt.Errorf("cs3 timing %#08x is not the vendor's", vendor)
+		}
+		vendor, fast = old, vendor // a killed load's: the vendor's after this one
+	} else if err := os.WriteFile(kept, fmt.Appendf(nil, "%x %x %x %x\n", vendor.c2, vendor.c4, vendor.c5, vendor.c6), 0o600); err != nil {
+		return false, fmt.Errorf("cs3 timing not kept: %w", err)
 	}
 	if err := r.apply(fast); err != nil {
 		_ = r.apply(vendor)
 		return false, err
 	}
 	err = load()
-	if e := r.apply(vendor); e != nil && err == nil {
+	switch e := r.apply(vendor); {
+	case e == nil:
+		_ = os.Remove(kept) // one left behind names the vendor's words all the same
+	case err == nil:
 		err = e
 	}
 	return true, err
+}
+
+// leftFast is the vendor's timing kept at path when now is the one a shift
+// makes of it, left by an app that was killed in a load.
+// TRLC-LINKS: REQ-SDS-005
+func leftFast(path string, now cs3Timing) (cs3Timing, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return cs3Timing{}, false
+	}
+	var t cs3Timing
+	if _, err := fmt.Sscanf(string(b), "%x %x %x %x", &t.c2, &t.c4, &t.c5, &t.c6); err != nil {
+		return cs3Timing{}, false
+	}
+	fast, ok := fastWrite(t)
+	return t, ok && fast == now
 }
