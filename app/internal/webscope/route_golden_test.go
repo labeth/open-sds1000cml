@@ -317,7 +317,7 @@ type goldenEngine struct {
 }
 
 // TRLC-LINKS: REQ-SDS-163
-func (g *goldenEngine) LeaseDecodeView(d time.Duration) { g.notes = append(g.notes, "raw "+d.String()) }
+func (g *goldenEngine) LeaseRawTurn(d time.Duration) { g.notes = append(g.notes, "raw "+d.String()) }
 
 // TRLC-LINKS: REQ-SDS-163
 func (g *goldenEngine) LeaseSpectrumView(d time.Duration) {

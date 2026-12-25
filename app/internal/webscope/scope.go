@@ -273,7 +273,7 @@ type extensionHolder interface {
 func New(sc Engine, fe Analog, lv Levels, panel Panel, screen func() []byte, opts ...Option) *Scope {
 	s := &Scope{sc: sc, fe: fe, lv: lv, panel: panel, screen: screen}
 	o := options{Config: scopeweb.Config{
-		Frames:   frameSource{s},
+		Frames:   s.frames(),
 		Version:  buildinfo.String(),
 		Product:  "open-sds1000cml",
 		Screen:   screen,
@@ -362,20 +362,27 @@ func (s *Scope) SetSetupMemory(m webserver.Setups) { s.setups = m }
 // TRLC-LINKS: REQ-SDS-219
 func (s *Scope) Setups() (webserver.Setups, bool) { return s.setups, s.setups != nil }
 
+// frames is the engine's fan-out, with its lent records (scopeweb.FrameHolder)
+// where the engine lends them.
+// TRLC-LINKS: REQ-SDS-163
+func (s *Scope) frames() scopeweb.FrameSource {
+	if h, ok := s.sc.(scopeweb.FrameHolder); ok {
+		return lendingSource{frameSource{s}, h}
+	}
+	return frameSource{s}
+}
+
+// lendingSource is a frameSource whose engine lends its records.
+type lendingSource struct {
+	frameSource
+	scopeweb.FrameHolder
+}
+
 // frameSource is the engine's fan-out as the web scope reads it.
 type frameSource struct{ s *Scope }
 
 // TRLC-LINKS: REQ-SDS-163
 func (f frameSource) WithFrame(fn func(*sample.Frame)) { f.s.sc.WithFrame(fn) }
-
-// Hold is the engine's (scopeweb.FrameHolder); none without it.
-// TRLC-LINKS: REQ-SDS-163
-func (f frameSource) Hold(want func(*sample.Frame) bool) (*sample.Frame, func()) {
-	if h, ok := f.s.sc.(scopeweb.FrameHolder); ok {
-		return h.Hold(want)
-	}
-	return nil, nil
-}
 
 // WaitNext parks until a frame after since has published, or timeout.
 // TRLC-LINKS: REQ-SDS-163

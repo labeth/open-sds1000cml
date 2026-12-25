@@ -11,6 +11,7 @@ import (
 	"github.com/labeth/open-dso-core/engine/fanout"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/scopeapp"
+	"github.com/labeth/open-dso-core/scopeweb"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
@@ -33,6 +34,12 @@ func (s scopeSource) WithFrame(fn func(*sample.Frame)) { s.fo.WithFrame(fn) }
 // TRLC-LINKS: REQ-SDS-164, REQ-SDS-167
 func (s scopeSource) Hold(want func(*sample.Frame) bool) (*sample.Frame, func()) {
 	return s.fo.Hold(want)
+}
+
+// HoldNext is the fan-out's: a tool's record, held as it comes.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-167
+func (s scopeSource) HoldNext(want func(*sample.Frame) bool, timeout time.Duration) (*sample.Frame, func()) {
+	return s.fo.HoldNext(want, timeout)
 }
 
 // WaitNextFrame lets the web layer park a long-poll until the fan-out
@@ -79,6 +86,9 @@ type webEngine struct {
 	cmds [cmdNotes]engine.CmdNote
 	head int
 }
+
+// A page is lent the records, in turns of its tools' own.
+var _ scopeweb.FrameHolder = (*webEngine)(nil)
 
 // maskFails is the software mask test's failure ring.
 type maskFails interface {
@@ -264,13 +274,13 @@ func (w *webEngine) EndWebDecodedCapture(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// LeaseDecodeView, LeaseSpectrumView, LeaseSampleView, LeaseSearchView,
+// LeaseRawTurn, LeaseSpectrumView, LeaseSampleView, LeaseSearchView,
 // LeaseBusSamples and LeaseViewWindow are a page's leases on the records
 // the cycle reads, the HAL scope's own.
 // TRLC-LINKS: REQ-SDS-163
-func (w *webEngine) LeaseDecodeView(d time.Duration) {
-	if x, ok := w.Engine.(interface{ LeaseDecodeView(time.Duration) }); ok {
-		x.LeaseDecodeView(d)
+func (w *webEngine) LeaseRawTurn(d time.Duration) {
+	if x, ok := w.Engine.(interface{ LeaseRawTurn(string, time.Duration) }); ok {
+		x.LeaseRawTurn("web", d)
 	}
 }
 

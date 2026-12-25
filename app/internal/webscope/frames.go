@@ -80,7 +80,7 @@ func (v scales) Position() (posFrac float64, running, single bool) {
 	return st.TrigPosFrac, st.Running, st.Single
 }
 
-// leases are the engine's frame leases: raw (decode view), spectrum,
+// leases are the engine's frame leases: raw (a tool's records, in turns), spectrum,
 // samples, search, or the web's view window.
 type leases struct{ s *Scope }
 
@@ -89,8 +89,8 @@ type leases struct{ s *Scope }
 func (l leases) Lease(n webserver.Need) bool {
 	switch n.Kind {
 	case webserver.NeedRaw:
-		if sc, ok := l.s.sc.(interface{ LeaseDecodeView(time.Duration) }); ok {
-			sc.LeaseDecodeView(n.Hold)
+		if sc, ok := l.s.sc.(interface{ LeaseRawTurn(time.Duration) }); ok {
+			sc.LeaseRawTurn(n.Hold)
 			return true
 		}
 	case webserver.NeedSpectrum:
