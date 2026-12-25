@@ -22,12 +22,12 @@ const (
 // works on, while a page, a picture and a SCPI program are served. The lines
 // under the records are what TestTheScopeLivesInItsMemory measures, rounded
 // up. What the collector has not freed yet comes on top: the worst sum and that
-// have to stay within appMemoryLimit. Work that needs more than its line (a
-// super-resolution of a whole record) has no place here.
+// have to stay within appMemoryLimit. A super-resolution stacks short records,
+// whose decode is little beside it.
 var memoryTable = []memoryUse{
 	{"the long records", recordSlots * recordSamples * bytesPerSample},
 	{"the program at rest: tables, screen, short frames", 4 << 20},
-	{"a decode's edges, spans and packets, or a bus search's", 7 << 20},
+	{"a decode's edges, spans and packets, a bus search's, or a super-resolution", 7 << 20},
 	{"a picture drawn for a page or a program", 3 << 20},
 	{"a SCPI waveform", 3 << 20},
 	{"the pages' replies on their way", 2 << 20},

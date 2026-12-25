@@ -82,6 +82,8 @@ budget:
   # and one a bus search or a page works on.
   record_slots: 3
   record_slot: 2097152  # the samples of the whole SRAM: 2 channels of 1 M, or one of 2 M
+  depth_caps:
+    superres_bins: 65536   # 5 MB of accumulators
 
 # This firmware loads its own FPGA images.
 stage: 2
