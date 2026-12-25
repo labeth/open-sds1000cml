@@ -7,15 +7,42 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"os"
+	"os/exec"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/labeth/open-dso-core/framecalc"
 	scope "github.com/labeth/open-sds1000cml/app"
 )
+
+// measuredExactly runs test t in a process of its own whose collector stops the
+// program while it marks, and reports whether this is that process. Marking
+// beside the program counts all that is allocated meanwhile as reachable: on a
+// loaded computer garbage by the megabyte.
+func measuredExactly(t *testing.T) bool {
+	t.Helper()
+	const exact = "gcstoptheworld=1"
+	if strings.Contains(os.Getenv("GODEBUG"), exact) {
+		return true
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.timeout=0")
+	cmd.Env = append(os.Environ(), "GODEBUG="+exact)
+	out, err := cmd.CombinedOutput()
+	for line := range strings.Lines(string(out)) {
+		if strings.Contains(line, "_test.go:") {
+			t.Log(strings.TrimSpace(line))
+		}
+	}
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
+		t.Errorf("measured in a process of its own: %v", err)
+	}
+	return false
+}
 
 // peakLive is the most memory reachable while fn runs, in bytes, by collection
 // after collection.
@@ -32,7 +59,7 @@ func peakLive(fn func()) uint64 {
 			case <-stop:
 				peak <- most
 				return
-			case <-time.After(20 * time.Millisecond):
+			case <-time.After(5 * time.Millisecond):
 			}
 		}
 	}()
@@ -58,6 +85,9 @@ func (r *recordRig) drain(path string) {
 // table allows for.
 // TRLC-LINKS: REQ-SDS-164
 func TestTheScopeLivesInItsMemory(t *testing.T) {
+	if !measuredExactly(t) {
+		return
+	}
 	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	r := newRecordRig(t, sine)
 	auto := func() {
@@ -96,6 +126,9 @@ func TestTheScopeLivesInItsMemory(t *testing.T) {
 // change every 10 ns: the most edges a record can have a decoder keep.
 // TRLC-LINKS: REQ-SDS-164
 func TestTheViewsLiveInTheirMemory(t *testing.T) {
+	if !measuredExactly(t) {
+		return
+	}
 	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	r := newRecordRig(t, func(_ uint32, ns float64) float64 {
 		if math.Mod(math.Abs(ns), 20) < 10 {

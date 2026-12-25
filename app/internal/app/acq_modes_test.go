@@ -134,7 +134,8 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 				t.Errorf("%s: the status has mode %d for the average", name, m)
 			}
 			told(name + " averaged")
-			r.stop()
+			r.Model.SetRunning(false) // an average stays shown: no other capture has to come
+			r.after(r.seq()-1, "stopped average", whole)
 			told(name + " averaged, stopped")
 			r.run()
 			if now := peak(); now > was-.1 {
