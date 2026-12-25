@@ -244,20 +244,14 @@ func (c *InterleaveCalibration) buildTables() {
 		for ch := range 2 {
 			for mode := range 2 {
 				for phase := range 5 {
-					for v := range 256 {
-						corrected := float64(v) - c.Offset[ch][phase] - c.slope[ch][phase]*(float64(v)-128)
-						if mode == 1 && c.GainVdiv[ch] > 0 {
-							corrected = 128 + (corrected-128-c.GainOffset[ch][phase])/c.Gain[ch][phase]
-						}
-						corrected = math.Round(corrected * 256)
-						if corrected < 0 {
-							corrected = 0
-						}
-						if corrected > 65535 {
-							corrected = 65535
-						}
-						c.table[ch][mode][phase][v] = uint16(corrected)
+					// a line in the code: its value at code 0 and its step
+					step := 1 - c.slope[ch][phase]
+					zero := 128*c.slope[ch][phase] - c.Offset[ch][phase]
+					if mode == 1 && c.GainVdiv[ch] > 0 {
+						g := c.Gain[ch][phase]
+						step, zero = step/g, 128+(zero-128-c.GainOffset[ch][phase])/g
 					}
+					coreTable(&c.table[ch][mode][phase], zero, step)
 					// Clipped samples neither vote nor change.
 					c.table[ch][mode][phase][0] = 0
 					c.table[ch][mode][phase][255] = 255 << 8
@@ -265,6 +259,19 @@ func (c *InterleaveCalibration) buildTables() {
 			}
 		}
 		c.tableReady = true
+	}
+}
+
+// coreTable makes a core's table: code v is zero + v·step codes, as a Q8.8 word
+// rounded and held within its range. In integers of 2^-40 codes, added up: the
+// float rounding of 5120 words took this ARM longer than the additions do.
+// TRLC-LINKS: REQ-SDS-016
+func coreTable(t *[256]uint16, zero, step float64) {
+	const frac = 40
+	at, by := int64(zero*(1<<frac))+1<<(frac-9), int64(step*(1<<frac))
+	for v := range t {
+		t[v] = uint16(min(max(at>>(frac-8), 0), math.MaxUint16)) //nolint:gosec // G115: held within a word
+		at += by
 	}
 }
 
