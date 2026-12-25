@@ -32,7 +32,10 @@
     "neg_width_s",
     "packets",
     "packets.text",
-    "pos_width_s"
+    "pos_width_s",
+    "vmean",
+    "vrms",
+    "vrms_ac"
   ],
   "reported": {
     "fmeas.ch1.duty": {
