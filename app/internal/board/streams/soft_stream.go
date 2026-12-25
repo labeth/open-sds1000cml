@@ -577,6 +577,10 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		if err := pump(); err != nil {
 			return err
 		}
+	} else if h, ok := d.h.bus().(streamHolder); ok {
+		if err := h.HoldIsolatedStreamRing(); err != nil {
+			return err
+		}
 	}
 	err := s.startFabric(cfg, func(c sramcapture.Config) error { return d.h.memory().StartStreamRing(ctx, c, s.log, plan.pace()) },
 		func(c sramcapture.Config) error { return d.h.memory().StartStream(ctx, c, true, true, plan.pace()) }, d.h.logf)
@@ -584,6 +588,8 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		if s.pump != nil {
 			_, _ = s.pump.SetIsolatedStreamPump(false)
 			s.pump = nil
+		} else if p, ok := d.h.bus().(streamPumper); ok {
+			_, _ = p.SetIsolatedStreamPump(false) // the ring's memory
 		}
 		return err
 	}

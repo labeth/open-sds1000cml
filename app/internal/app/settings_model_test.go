@@ -3,6 +3,7 @@
 package app
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -135,6 +136,15 @@ func TestSettingsFileOverTheModel(t *testing.T) {
 	if got := saved(t, r); string(got) != string(want) {
 		t.Fatalf("loaded and saved again:\n got %s\nwant %s", got, want)
 	}
+	// An older file's length of 1 filters nothing: the first length that does takes its place.
+	older := modelRig(t)
+	if s, ok = core.LoadFile(writeTemp(t, bytes.Replace(want, []byte(`"eres_len": 15`), []byte(`"eres_len": 1`), 1)), t.Logf); !ok || s.Acq.EresLen != 1 {
+		t.Fatalf("the older file: loaded %v, a length of %d", ok, s.Acq.EresLen)
+	}
+	older.apply(s, t.Logf)
+	if got := saved(t, older); string(got) != string(want) {
+		t.Fatalf("an older file loaded and saved:\n got %s\nwant %s", got, want)
+	}
 	// A level step, source change and probe change keep the code while its volts move.
 	{
 		from := modelRig(t)
@@ -185,7 +195,7 @@ func TestPowerOnMatchesRecordedSettings(t *testing.T) {
 	of := func(st engine.Stats) set {
 		return set{st.TdivS, st.PrecisionRateHz, st.AvgCount, st.EresLen, st.AcqMode, st.TrigSource, st.Running, st.Norm, st.TrigRising, st.TrigQual}
 	}
-	want := set{Tdiv: 500e-6, Prec: 31.25e6, Avg: 16, Eres: 1, Running: true, Rise: true, Qual: engine.TrigQual{VideoNeg: true, PulseLvl: .5, SlopeLo: .2, SlopeHi: .8}}
+	want := set{Tdiv: 500e-6, Prec: 31.25e6, Avg: 16, Eres: instrument.DefaultEresLen, Running: true, Rise: true, Qual: engine.TrigQual{VideoNeg: true, PulseLvl: .5, SlopeLo: .2, SlopeHi: .8}}
 	if want != of(b) {
 		t.Fatalf("power-on: recorded %+v, model %+v", want, of(b))
 	}

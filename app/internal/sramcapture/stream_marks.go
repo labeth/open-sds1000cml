@@ -24,12 +24,18 @@ const streamMarkCapability = 0x4D01
 // StreamMarkMode chooses the directions marked.
 type StreamMarkMode struct {
 	Rise, Fall bool
+	// Peak: the stream is of bucket extremes, {max2, max1, min2, min1}, in place of
+	// averages; the marks are the same.
+	Peak bool
 }
 
 // bits is the mode's register 19 bits.
 // TRLC-LINKS: REQ-SDS-272
 func (m StreamMarkMode) bits() uint16 {
 	v := uint16(0)
+	if m.Peak {
+		v |= 4
+	}
 	if m.Rise {
 		v |= 8
 	}
@@ -111,6 +117,9 @@ func (c *Capture) SetStreamMarks(ch int, level, hyst uint8, m StreamMarkMode) er
 	return c.write(19, 1|2|m.bits())
 }
 
+// ErrMarksChanging is marks that come faster than they can be read.
+var ErrMarksChanging = errors.New("sramcapture: stream marks kept changing")
+
 // StreamMarks reads the newest marks: each count is read before and after
 // its word, and the pair read again (up to three times) when a mark came in
 // between.
@@ -132,7 +141,7 @@ func (c *Capture) StreamMarks() (StreamMarkRead, error) {
 			count, word, ok = v[3], uint32(v[1])|uint32(v[2])<<16, v[0] == v[3]
 		}
 		if !ok {
-			return r, errors.New("sramcapture: stream marks kept changing")
+			return r, ErrMarksChanging
 		}
 		if k == 0 {
 			r.RiseCount, r.RiseWord = count, word

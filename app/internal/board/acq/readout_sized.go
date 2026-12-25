@@ -105,18 +105,63 @@ func (b *Board) sizeWindows(req hal.ReadRequest, dst []*sample.Frame) (hal.ReadR
 			raw = sample.RawFullRate
 		}
 		out.Windows[i] = hal.Window{Role: w.Role, StartSample: a0, Span: a1 - a0, Want: raw}
-		*f = *RecordFrame(int(a1 - a0))
+		if err := b.recordStore(req.Store, f, int(a1-a0)); err != nil {
+			return req, nil, err
+		}
 		f.SampleS = b.armedPlan.SampleS
 		if m.SampleRateHz > 0 {
 			f.SampleS = 1 / m.SampleRateHz
 		}
 		if m.FractionBits == 8 {
 			for ch := range f.Traces {
-				f.Traces[ch].Precision = make([]uint16, a1-a0)
+				t := &f.Traces[ch]
+				if t.Absent() {
+					continue
+				}
+				if t.Precision = t.Precision[:cap(t.Precision)]; len(t.Precision) == 0 {
+					t.Precision = make([]uint16, a1-a0)
+				}
 			}
 		}
 	}
 	return out, sz, nil
+}
+
+// recordStore makes f a frame of n samples a channel, its words in the memory
+// store gives for them (hal.ReadRequest.Store), its own where it gives none.
+// The precision words are empty, with room for the conditioning's. In store's
+// memory a record of the one-channel mode has the channel shown alone: nothing
+// is held for the other one (sample.Trace.Absent).
+// TRLC-LINKS: REQ-SDS-007, REQ-SDS-010, REQ-SDS-040
+func (b *Board) recordStore(store func(int) (sample.Hold, error), f *sample.Frame, n int) error {
+	in := []int{0, 1} // the channels store holds
+	if b.rec.Quad {
+		in = []int{b.armedQuadCh()}
+	}
+	var h sample.Hold
+	if store != nil {
+		var err error
+		if h, err = store(n * len(in)); err != nil {
+			return err
+		}
+	}
+	if !h.Held() {
+		*f = *RecordFrame(n)
+		return nil
+	}
+	*f = *RecordFrame(0)
+	f.Store = h
+	codes, words := h.Memory()
+	for i, ch := range in {
+		t := &f.Traces[ch]
+		t.Codes8, t.Precision = codes[i*n:(i+1)*n:(i+1)*n], words[i*n:i*n:(i+1)*n]
+	}
+	for ch := range f.Traces {
+		if f.Traces[ch].Valid = n; len(f.Traces[ch].Codes8) != n {
+			f.Traces[ch].Codes8, f.Traces[ch].Unread = nil, true // the channel the record does not hold
+		}
+	}
+	return nil
 }
 
 // fabricEnvelope reports a peak-pairs window w of record m that the
@@ -185,13 +230,15 @@ func (b *Board) finishSized(sz []sized, dst []*sample.Frame) {
 		n := int(s.w.Span)
 		for ch := range f.Traces {
 			t := &f.Traces[ch]
+			if t.Valid = n; t.Absent() {
+				continue
+			}
 			copy(t.Codes8, t.Codes8[s.skip:s.skip+n])
 			t.Codes8 = t.Codes8[:n]
 			if t.Precision != nil {
 				copy(t.Precision, t.Precision[s.skip:s.skip+n])
 				t.Precision = t.Precision[:n]
 			}
-			t.Valid = n
 		}
 		b.stateFrame(f, s)
 		f.Traces = keepChannels(f.Traces, s.w.Channels)
@@ -221,7 +268,7 @@ func (b *Board) stateFrame(f *sample.Frame, s sized) {
 	}
 	f.Content = content
 	f.Flags.Set(sample.Ordered, true)
-	f.Flags.Set(sample.Precision, f.Traces[0].Precision != nil)
+	f.Flags.Set(sample.Precision, slices.ContainsFunc(f.Traces, func(t sample.Trace) bool { return t.Precision != nil }))
 	f.SampleS = p.SampleS * float64(s.bucket) / half
 	f.CaptureS = p.SampleS / float64(max(p.AcqDecim, 1))
 	f.AcqDecim = max(p.AcqDecim, 1)
@@ -257,6 +304,9 @@ func pick(f *sample.Frame, bucket int) int {
 	n := (f.Len() + bucket - 1) / bucket
 	for ch := range f.Traces {
 		t := &f.Traces[ch]
+		if t.Absent() {
+			continue
+		}
 		for i := range n {
 			t.Codes8[i] = t.Codes8[i*bucket]
 			if t.Precision != nil {
@@ -280,6 +330,9 @@ func peakPairs(f *sample.Frame, bucket int) int {
 	pairs := (n + bucket - 1) / bucket
 	for ch := range f.Traces {
 		t := &f.Traces[ch]
+		if t.Absent() {
+			continue
+		}
 		c := t.Codes8
 		if bucket < 2 { // a pair a sample: the pairs need room of their own
 			c = append(make([]uint8, 0, 2*pairs), c[:n]...)[:2*pairs]

@@ -97,6 +97,19 @@ func PlanPrecisionSRAM(tdiv float64, log uint8) SRAMPlan {
 	return p
 }
 
+// precisionPlan is the record of precision words at hz samples a second or the
+// next slower rate the fabric decimates to, and slower still where the screen
+// does not fit the memory at it.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-036
+func precisionPlan(tdiv, hz float64) SRAMPlan {
+	log := uint8(min(max(math.Ceil(math.Log2(500e6/hz)-1e-9), 4), 20))
+	p := PlanPrecisionSRAM(tdiv, log)
+	for p.Log < 20 && 10*tdiv > float64(p.Samples)*p.SampleS {
+		p = PlanPrecisionSRAM(tdiv, p.Log+1)
+	}
+	return p
+}
+
 // SecondLevel is the code SPI's data line or I2C's SDA is sliced at: its
 // own threshold when planned (serialPlanParams), else the first line's.
 // TRLC-LINKS: REQ-SDS-013

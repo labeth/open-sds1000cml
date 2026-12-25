@@ -40,17 +40,18 @@ func (s *Scope) frameTemplate(cfg engine.FPGAStackRequest, points int, tolerance
 			return
 		}
 		codes, fine := t.Codes8, t.Precision
-		sig = make([]float64, f.Len())
+		a, b, at := superres.TemplateStretch(f.Len(), f.TriggerAt)
+		sig = make([]float64, b-a)
 		if len(fine) >= f.Len() { // the record's kind once, not a sample
-			for i, v := range fine[:len(sig)] {
+			for i, v := range fine[a:b] {
 				sig[i] = float64(v) * (1.0 / 256) // exact: a power of two
 			}
 		} else {
-			for i, v := range codes[:len(sig)] {
+			for i, v := range codes[a:b] {
 				sig[i] = float64(v)
 			}
 		}
-		sampleS, edgeX = f.SampleS, f.TriggerAt
+		sampleS, edgeX = f.SampleS, at
 	})
 	if sig == nil {
 		return superres.FPGATemplate{}, errors.New("no frame to take a template from")

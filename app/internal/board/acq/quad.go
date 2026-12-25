@@ -334,7 +334,8 @@ func (q *quadEstimator) observe(ch int, scale float64, x []uint16) {
 	q.ready = true
 }
 
-// quadMerge writes channel ch's merged Q8.8 words x into out, the
+// quadMerge writes channel ch's merged Q8.8 words x into out, which may be
+// x, the
 // other path's half brought to ch's own path: its gain (ratio, the CH2
 // path's over the CH1 path's) about quadMidCode, then its timing
 // (quadSkewNs) from its neighbours' slope; its offset (delta, the CH2
@@ -427,40 +428,144 @@ var quadSlope = func() (c [8]float64) {
 }()
 
 // quadLanes writes merged codes x of channel ch into Q8.8 words q with
-// each converter path's interleave calibration applied: the codes split
-// into the CH1 path's (even) and the CH2 path's (odd) 500 MS/s halves,
-// each corrected as its converter's record is, at ch's range. False: no
-// calibration, or it does not apply to this window (too short, its phase
-// unmatched), and q holds the codes as they are.
+// each converter path's interleave calibration applied: the CH1 path's codes
+// (even) and the CH2 path's (odd) are 500 MS/s records, each corrected as its
+// converter's record is (InterleaveCalibration.Apply), at ch's range. They are
+// corrected where they lie: a record of 2 M samples has no room for halves of
+// its own. False: no calibration, or it does not apply to this window (too
+// short, its phase unmatched), and q holds the codes as they are.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
 func (b *Board) quadLanes(ch int, x []uint8, q []uint16) bool {
 	c := &b.cond
-	half := len(x) / 2
-	if c.cal != nil && half > 0 {
-		c.quadPathsQ = core.QBuffer(c.quadPathsQ, 2*half) // a deep record's is let go under live frames again
-		if n := cap(c.quadPathsQ); cap(c.quadPaths) != n {
-			c.quadPaths = make([]uint8, n)
-		}
-		e, o := c.quadPaths[:half], c.quadPaths[half:2*half]
-		qe, qo := c.quadPathsQ[:half], c.quadPathsQ[half:2*half]
-		for k := range half {
-			e[k], o[k] = x[2*k], x[2*k+1]
-		}
-		s := c.scale[ch&1]
-		if c.cal.Apply(e, o, qe, qo, [2]float64{s, s}, fullRateS) {
-			for k := range half {
-				q[2*k], q[2*k+1] = qe[k], qo[k]
-			}
-			for k := 2 * half; k < len(x); k++ {
-				q[k] = uint16(x[k]) << 8
-			}
-			return true
-		}
+	q = q[:len(x)]
+	if c.cal != nil && c.cal.applyLanes(x, q, c.scale[ch&1], b.beat) {
+		return true
 	}
 	for k, v := range x {
 		q[k] = uint16(v) << 8
 	}
 	return false
+}
+
+// applyLanes is Apply on the two paths' records interleaved in x, both at a
+// scale, into q; the codes stay. false: q is as it was.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func (c *InterleaveCalibration) applyLanes(x []uint8, q []uint16, scale float64, beat func()) bool {
+	half := len(x) / 2
+	if half < 2000 {
+		return false
+	}
+	sums, count := laneSums(x[:2*half])
+	rotation, found := c.rotationOf(sums, count, half)
+	if !found {
+		return false
+	}
+	c.buildTables()
+	beat()
+	correctLanes(x, q, c.tableAt(0, scale), c.tableAt(1, scale), rotation%5)
+	if len(x)&1 == 1 { // of no pair
+		q[len(x)-1] = uint16(x[len(x)-1]) << 8
+	}
+	for path := range 2 {
+		if c.TimingVdiv[path] > 0 && scale == c.TimingVdiv[path] {
+			beat()
+			correctLaneAperture(q[path:2*half], c.TimingNs[path], rotation)
+		}
+	}
+	return true
+}
+
+// laneSums is phaseSums of both paths' codes, the even and the odd of x.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+//
+//go:noinline
+func laneSums(x []uint8) (sums [2][5]uint32, count [2][5]int) {
+	var s, clips [10]uint32
+	turns := 0
+	for len(x) >= 10 {
+		t := (*[10]uint8)(x)
+		railed := false
+		for k, v := range t {
+			s[k] += uint32(v)
+			railed = railed || v-1 >= 254
+		}
+		if railed { // taken back, which is rare
+			for k, v := range t {
+				if v-1 >= 254 {
+					clips[k]++
+					s[k] -= uint32(v)
+				}
+			}
+		}
+		turns++
+		x = x[10:]
+	}
+	for k := range s {
+		sums[k&1][k>>1], count[k&1][k>>1] = s[k], turns-int(clips[k])
+	}
+	for k, v := range x {
+		if v-1 < 254 {
+			sums[k&1][k>>1] += uint32(v)
+			count[k&1][k>>1]++
+		}
+	}
+	return sums, count
+}
+
+// correctLanes is correctPhases of both paths' codes x, even by table t0 and
+// odd by t1, into q; the codes stay.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+//
+//go:noinline
+func correctLanes(x []uint8, q []uint16, t0, t1 *[5][256]uint16, rot int) {
+	var t [10]*[256]uint16
+	for k := range 5 {
+		t[2*k], t[2*k+1] = &t0[(rot+k)%5], &t1[(rot+k)%5]
+	}
+	n := len(x) &^ 1
+	xs, qs := x[:n], q[:n]
+	for len(xs) >= 10 && len(qs) >= 10 {
+		a, d := (*[10]uint8)(xs), (*[10]uint16)(qs)
+		d[0], d[1], d[2], d[3], d[4] = t[0][a[0]], t[1][a[1]], t[2][a[2]], t[3][a[3]], t[4][a[4]]
+		d[5], d[6], d[7], d[8], d[9] = t[5][a[5]], t[6][a[6]], t[7][a[7]], t[8][a[8]], t[9][a[9]]
+		xs, qs = xs[10:], qs[10:]
+	}
+	for k := range xs {
+		qs[k] = t[k][xs[k]]
+	}
+}
+
+// correctLaneAperture is correctAperture of the path whose words are the even
+// ones of q.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func correctLaneAperture(q []uint16, delayNs [5]float64, rotation int) {
+	n := (len(q) + 1) / 2
+	if n < 5 {
+		return
+	}
+	var half [5]float64
+	for k, d := range delayNs {
+		half[k] = d / 2
+	}
+	ph := (2 + rotation) % 5
+	prev2, prev1 := float64(q[0]), float64(q[2])
+	for i := 4; i < 2*(n-2); i += 2 {
+		current := float64(q[i])
+		derivative := (prev2 - 8*prev1 + 8*float64(q[i+2]) - float64(q[i+4])) / 12
+		corrected := math.Round(current + half[ph]*derivative)
+		switch {
+		case corrected <= 0:
+			q[i] = 0
+		case corrected >= 65535:
+			q[i] = 65535
+		default:
+			q[i] = uint16(corrected)
+		}
+		prev2, prev1 = prev1, current
+		if ph++; ph == 5 {
+			ph = 0
+		}
+	}
 }
 
 // conditionQuad conditions a frame of the one-channel mode: an envelope's
@@ -484,21 +589,23 @@ func (b *Board) conditionQuad(role sample.Role, bucket uint32, f *sample.Frame) 
 		return
 	}
 	shown := core.QBuffer(f.Precision(ch), n)
-	idle := core.QBuffer(f.Precision(1-ch), n)
-	c.quadQ = core.QBuffer(c.quadQ, n)
-	lanes := b.quadLanes(ch, f.Codes8(ch)[:n], c.quadQ)
+	lanes := b.quadLanes(ch, f.Codes8(ch)[:n], shown)
 	if role == sample.Main {
-		c.quad.observe(ch, c.scale[ch], c.quadQ)
+		c.quad.observe(ch, c.scale[ch], shown)
 	}
 	b.beat()
-	quadMerge(ch, c.quadQ, shown, c.quad.gain(), c.quad.delta, c.quad.ready, b.beat)
+	quadMerge(ch, shown, shown, c.quad.gain(), c.quad.delta, c.quad.ready, b.beat)
 	// the codes the screen, measurements and readout take are the merged
 	// words rounded, as a two-channel record's calibration leaves them
 	dsp.RoundQ8(f.Codes8(ch)[:n], shown)
-	for k := range idle {
-		idle[k] = quadIdle << 8
+	f.Traces[ch].Precision = shown
+	if !f.Traces[1-ch].Absent() {
+		idle := core.QBuffer(f.Precision(1-ch), n)
+		for k := range idle {
+			idle[k] = quadIdle << 8
+		}
+		f.Traces[1-ch].Precision = idle
 	}
-	f.Traces[ch].Precision, f.Traces[1-ch].Precision = shown, idle
 	f.Cond.Filter = c.quad.caption()
 	if !lanes {
 		f.Cond.Filter += "; interleave calibration bypassed"

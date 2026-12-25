@@ -98,7 +98,9 @@ func testDefaultSetupLevelFromAClippedTrace(t *testing.T) {
 			t.Fatalf("the level is %.3f V before the inputs have settled", v)
 		}
 		put(line)
-		r.show(t, 600*time.Millisecond)
+		for t0 := time.Now(); r.level() == 0 && time.Since(t0) < time.Minute; { // a loaded computer's captures come late
+			r.pc.OnFrame(r.frame(t))
+		}
 		if v := r.level(); math.Abs(v-1.65) > .1 {
 			t.Errorf("the level is %.3f V, want 1.65", v)
 		}

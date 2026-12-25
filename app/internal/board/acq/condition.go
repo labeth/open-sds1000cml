@@ -25,26 +25,17 @@ import (
 // only).
 type condState struct {
 	cal   *InterleaveCalibration
+	told  coresTold  // what the log knows of cal's cores
 	scale [2]float64 // each channel's converter range the record was taken at, V/div at the BNC
-	// scratch is the precision filter's working buffer, kept between frames
-	// and lent to the owner's own filters (ConditionScratch): one
+	// scratch is lent to the owner's own filters (ConditionScratch) and kept
+	// between frames: one
 	// megabyte-scale buffer, not one per step.
-	scratch []uint16
-	viewQ   []uint16 // a view window's Q8.8 scratch
-	// the precision filter's noise gain and bandwidth, for the decimation
-	// respDecim
-	respDecim uint32
-	respGain  float64
-	respBW    float64
+	scratch   []uint16
+	viewQ     []uint16 // a view window's Q8.8 scratch
 	observe   func(c1, c2 []uint8)
 	armedPick bool // the armed capture's decimation picks
 	quad      quadEstimator
-	// the one-channel mode's scratch: the record's codes split into its
-	// two converter paths, their calibrated Q8.8 words, the merged words
-	quadPaths  []uint8
-	quadPathsQ []uint16
-	quadQ      []uint16
-	quadEnvQ   []uint16 // an envelope's paths' corrected extremes
+	quadEnvQ  []uint16 // a one-channel envelope's paths' corrected extremes
 }
 
 // SetInterleaveCalibration attaches the converters' calibration (nil:
@@ -68,7 +59,12 @@ func (b *Board) InterleaveCalibration() *InterleaveCalibration { return b.cond.c
 // SetRecordScale names each channel's converter range (V/div at the BNC)
 // the record to read was taken at, which picks its calibration. OWNER.
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-040
-func (b *Board) SetRecordScale(vdiv [2]float64) { b.cond.scale = vdiv }
+func (b *Board) SetRecordScale(vdiv [2]float64) {
+	if vdiv != b.cond.scale && b.cond.cal != nil {
+		b.cond.cal.lookAgain()
+	}
+	b.cond.scale = vdiv
+}
 
 // SetRawObserver hears the raw codes of each full-rate main window read,
 // before any conditioning: the converters' health watches them. OWNER.
@@ -110,7 +106,7 @@ func fullRate(m sramcapture.Metadata, bucket uint32) bool {
 }
 
 // conditionMain conditions the screen's window: a decimated record's
-// precision filter, then an envelope's converter offsets and time order or
+// words rounded to codes, then an envelope's converter offsets and time order or
 // a full-rate record's interleave calibration. Precision words a
 // calibration writes take the frame's precision storage (a slice of its
 // capacity, empty, stands for none); storage it did not fill is dropped.
@@ -145,19 +141,11 @@ func (b *Board) conditionMain(m sramcapture.Metadata, bucket uint32, f *sample.F
 		dsp.RoundQ8(f.Codes8(0)[:n], f.Precision(0)[:n])
 		dsp.RoundQ8(f.Codes8(1)[:n], f.Precision(1)[:n])
 	} else if full && bucket == 0 {
-		c.scratch = core.QBuffer(c.scratch, n)
-		dsp.ConditionQ8(f.Precision(0), c.scratch)
-		b.beat() // a channel of a whole record is a step of its own
-		dsp.ConditionQ8(f.Precision(1), c.scratch)
-		f.Cond.Guard = dsp.PrecisionGuard
-		if c.respDecim != m.Decimation {
-			c.respGain, c.respBW = dsp.PrecisionLimits(int(m.Decimation))
-			c.respDecim = m.Decimation
-		}
-		f.Cond.NoiseGain = c.respGain
-		f.Cond.PassbandHz = .075 / f.SampleS
-		f.Cond.BandwidthHz = c.respBW / f.SampleS
-		f.Cond.Filter = "CIC3 + compensated FIR"
+		// The CIC3 alone: the FIR that flattens its passband overshoots each
+		// edge, so its droop stays and the spectrum divides it out.
+		f.Cond.NoiseGain, f.Cond.DroopHz = dsp.CIC3NoiseGain(int(m.Decimation)), 1/f.SampleS
+		f.Cond.PassbandHz, f.Cond.BandwidthHz = dsp.CIC3Passband/f.SampleS, dsp.CIC3Bandwidth/f.SampleS
+		f.Cond.Filter = "CIC3"
 		dsp.RoundQ8(f.Codes8(0)[:n], f.Precision(0)[:n])
 		dsp.RoundQ8(f.Codes8(1)[:n], f.Precision(1)[:n])
 	}

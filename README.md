@@ -143,9 +143,9 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   line under the web page's plot name them ("ADC fault: converter E2 not converting - restart the scope") and
   `/api/status` carries `adc_fault`; `adc_recoveries` counts the ones brought back.
 * **Precision samples.** At slow timebases the FPGA decimates by a power of two, ×16 to ×1,048,576,
-  through a CIC filter. The ARM applies a 63-tap compensation filter and keeps 16-bit samples, so a
-  slow record gains resolution instead of aliasing. The UI shows the resulting bandwidth and bit
-  gain. The precision filter, the rounding to codes, the extremes of a record and of each drawn
+  through a CIC filter, 3 dB down at 0.262 of the resulting sample rate, whose steps do not overshoot.
+  It keeps 16-bit samples, so a slow record gains resolution instead of aliasing. The UI shows the
+  resulting bandwidth and bit gain, and spectra are corrected for the filter's droop. The rounding to codes, the extremes of a record and of each drawn
   column and the interleave correction run on the CPU's NEON unit.
 * **Modes:** normal. Average, enhanced resolution (ERES) and precision can be chosen too, but in this
   version they do not yet change the record: it is the one normal mode takes.

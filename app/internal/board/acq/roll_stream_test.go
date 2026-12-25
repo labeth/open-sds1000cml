@@ -214,4 +214,7 @@ func TestRollStreamOnTheStreamImage(t *testing.T) {
 	if plan, _ = b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 100e-3, Mode: hal.RollMode}); plan.Content.Has(sample.PeakPairs) {
 		t.Fatal("the preference off still streams")
 	}
+	if plan, _ = b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 100e-3, Mode: hal.RollMode, Peaks: true}); !plan.Content.Has(sample.PeakPairs) {
+		t.Fatal("peak detect rolls without extremes, the preference being off")
+	}
 }

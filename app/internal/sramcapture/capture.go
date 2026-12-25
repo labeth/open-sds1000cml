@@ -214,6 +214,9 @@ type Metadata struct {
 	// that channel's samples 1 ns apart, the CH1 path's on the even
 	// nanoseconds (SamplesPerWord 4).
 	Quad bool `json:"quad,omitempty"`
+	// Peaks: a peak detect record, set by the board: no SRAM holds it, and a word is
+	// a bucket's extremes, {max2, max1, min2, min1}.
+	Peaks bool `json:"peaks,omitempty"`
 }
 
 // New is a capture on b once the fabric proves to be the SRAM image: its

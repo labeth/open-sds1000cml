@@ -42,6 +42,7 @@ type planPart struct {
 	quad    bool
 	quadCh  uint8
 	sampleS float64
+	peaks   bool // the stream's extremes, not a record of the SRAM (peak_capture.go)
 }
 
 // Configure stages plan p: its decimation, its words around the trigger
@@ -232,7 +233,7 @@ func (a *acquirerFacet) Arm() error {
 		return hal.Refuse("acquisition", "no SRAM capture fabric")
 	}
 	b.followACLevel()
-	commit := b.stopped || b.stageGen != b.armedGen
+	settle, commit := b.stopped, b.stopped || b.stageGen != b.armedGen
 	b.quadFrontEnd(b.planned.quad, int(b.planned.quadCh))
 	b.scaleBuf = [2]sample.Scale{b.levelScale(0), b.levelScale(1)}
 	b.armedScale = b.scaleBuf[:]
@@ -241,12 +242,19 @@ func (a *acquirerFacet) Arm() error {
 		if err != nil {
 			return err
 		}
-		commit = commit || applied
+		commit, settle = commit || applied, settle || applied
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), armTimeout)
 	cfg := b.staged()
-	err := b.mem.Arm(ctx, *cfg)
-	cancel()
+	var err error
+	if b.planned.peaks {
+		b.armedPlan = b.plan
+		err = b.peakArm(settle)
+	} else {
+		b.peakOff()
+		ctx, cancel := context.WithTimeout(context.Background(), armTimeout)
+		err = b.mem.Arm(ctx, *cfg)
+		cancel()
+	}
 	b.count(func(d *boardDiag) { d.Arms++ })
 	if err != nil {
 		b.state = hal.Idle
@@ -276,7 +284,11 @@ func (a *acquirerFacet) Wait(ctx context.Context, timeout time.Duration) (hal.St
 	b := (*Board)(a)
 	deadline := time.Now().Add(timeout)
 	for {
-		m, err := b.mem.Poll()
+		poll, status := b.mem.Poll, b.mem.Status
+		if b.pk.armed {
+			poll = b.peakLook
+		}
+		m, err := poll()
 		if err != nil {
 			return hal.Status{}, err
 		}
@@ -284,8 +296,10 @@ func (a *acquirerFacet) Wait(ctx context.Context, timeout time.Duration) (hal.St
 			return hal.Status{Triggered: m.Triggered}, ErrDataFault
 		}
 		if m.Frozen && m.Ready {
-			m, err = b.mem.Status()
-			m = b.quadRecord(m)
+			if !m.Peaks {
+				m, err = status()
+				m = b.quadRecord(m)
+			}
 			b.rec = m
 			if err != nil {
 				return hal.Status{}, err
@@ -333,6 +347,10 @@ func (a *acquirerFacet) Force() error {
 	ctx, cancel := context.WithTimeout(context.Background(), forceTimeout)
 	defer cancel()
 	b.count(func(d *boardDiag) { d.Forces++ })
+	if b.pk.armed { // its next look takes the words there are
+		b.forced = true
+		return nil
+	}
 	if err := b.mem.Force(ctx); err != nil {
 		return err
 	}
@@ -350,6 +368,10 @@ func (a *acquirerFacet) Stop() error {
 	b.stopped = true
 	if b.state != hal.Ready {
 		b.state = hal.Idle
+	}
+	if b.pk.ring != nil {
+		b.peakOff()
+		return nil
 	}
 	return b.mem.Halt(ctx)
 }
@@ -370,6 +392,7 @@ func (b *Board) Record() sramcapture.Metadata { return b.rec }
 // point. OWNER.
 // TRLC-LINKS: REQ-SDS-008
 func (b *Board) ReleaseCapture() {
+	b.peakOff()
 	if b.state == hal.Armed {
 		b.state = hal.Idle
 	}

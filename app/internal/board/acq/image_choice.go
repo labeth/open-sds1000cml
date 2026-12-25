@@ -41,6 +41,9 @@ func (b *Board) chooseImage(t hal.TriggerSpec, keep, keepFast bool) string {
 		}
 		return ImageGeneral
 	}
+	if b.planned.peaks {
+		return have(ImageStream) // the plan it is staged with: an edge
+	}
 	if len(t.Stages) == 0 {
 		return ImageGeneral
 	}

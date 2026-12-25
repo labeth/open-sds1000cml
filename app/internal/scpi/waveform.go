@@ -19,8 +19,14 @@ func (h *Handler) waveform(c *core.Call, ch int, sel string) error {
 	if sel != "DAT2" && sel != "DESC" && sel != "ALL" {
 		return c.Error(core.ErrHeader)
 	}
-	var payload []byte
-	var ok, off bool
+	var ok, off, sent bool
+	reply := func(size int, payload func(dst []byte) []byte) {
+		head := fmt.Sprintf("C%d:WF ALL,", ch+1)
+		c.RawInto(len(head)+12+size, func(dst []byte) []byte {
+			return append(payload(wave.AppendBlock9(dst, head, size)), '\n')
+		})
+		sent = true
+	}
 	h.sc.WithFrame(func(f *sample.Frame) {
 		if f == nil || f.Len() == 0 {
 			return
@@ -31,9 +37,12 @@ func (h *Handler) waveform(c *core.Call, ch int, sel string) error {
 		}
 		switch sel {
 		case "DESC":
-			payload = h.wavedesc(ch, f)
+			d := h.wavedesc(ch, f)
+			reply(len(d), func(dst []byte) []byte { return append(dst, d...) })
 		default: // DAT2 (ALL treated as DAT2 for v1)
-			payload = h.dat2(ch, f)
+			if n, codes := h.dat2(ch, f); codes != nil {
+				reply(n, codes)
+			}
 		}
 	})
 	if off {
@@ -42,12 +51,11 @@ func (h *Handler) waveform(c *core.Call, ch int, sel string) error {
 		// it, and a line of zeros would be taken for a signal.
 		return c.Error(core.ErrSettingsConflict)
 	}
-	if !ok || payload == nil {
+	if !ok || !sent {
 		// FP beyond the record: the factory firmware CRASHES here — we
 		// reject instead (spec 11 §3.5 trap).
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	c.Raw(append(wave.Block9(fmt.Sprintf("C%d:WF ALL,", ch+1), payload), '\n'))
 	return nil
 }
 
@@ -57,13 +65,14 @@ func (h *Handler) window() wave.Window {
 	return wave.Window{First: h.wfFP, Sparse: h.wfSP, Points: h.wfNP}
 }
 
-// dat2 extracts the (sparsed, windowed) 8-bit codes as signed bytes about
+// dat2 is how many (sparsed, windowed) 8-bit codes there are and what appends
+// them, nil for a window beyond the record: signed bytes about
 // the grid centre: COMM_TYPE 0 is a signed byte, and LeCroy/Siglent hosts
 // read volts = code·gain − offset with codes above 127 taken as negative.
 // Deep-frame scale (centred 128); roll-ring codes are half-scale and must
 // be rescaled before export (spec 11 §4 code-scale trap).
 // TRLC-LINKS: REQ-SDS-024
-func (h *Handler) dat2(ch int, f *sample.Frame) []byte {
+func (h *Handler) dat2(ch int, f *sample.Frame) (n int, codes func(dst []byte) []byte) {
 	var sig []uint8
 	if t := acq.TraceOf(f, ch); t != nil {
 		sig = t.Codes8
@@ -72,21 +81,22 @@ func (h *Handler) dat2(ch int, f *sample.Frame) []byte {
 	sig = sig[:max(min(f.Len(), len(sig)), 0)]
 	first, step, n, ok := h.window().Span(len(sig))
 	if !ok {
-		return nil // reject at readout time; never index past the record
+		return 0, nil // reject at readout time; never index past the record
 	}
 	if !acq.HalfScale(f) {
-		return wave.Signed8(sig, first, step, n)
+		return n, func(dst []byte) []byte { return wave.AppendSigned8(dst, sig, first, step, n) }
 	}
-	out := make([]byte, n)
-	for i := range out {
-		v := sig[first+i*step]
-		// Legacy roll FIFO codes are half-scale, so a roll deviation d
-		// represents 2·d deep codes. Double the deviation (clamped) so it
-		// reads correctly under the DESC's Vdiv/25 gain (spec 11 §4). No
-		// current engine path makes half-scale frames.
-		out[i] = uint8(min(max(128+(int(v)-128)*2, 0), 255)) ^ 0x80
+	return n, func(dst []byte) []byte {
+		for i := range n {
+			v := sig[first+i*step]
+			// Legacy roll FIFO codes are half-scale, so a roll deviation d
+			// represents 2·d deep codes. Double the deviation (clamped) so it
+			// reads correctly under the DESC's Vdiv/25 gain (spec 11 §4). No
+			// current engine path makes half-scale frames.
+			dst = append(dst, uint8(min(max(128+(int(v)-128)*2, 0), 255))^0x80)
+		}
+		return dst
 	}
-	return out
 }
 
 // gain is the offset and the volts a code, at the probe tip, that frame f's
