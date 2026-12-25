@@ -22,7 +22,16 @@ import (
 // with the state the two goroutines share behind a lock.
 type panelScope struct {
 	*fakeScope
-	mu sync.Mutex
+	mu     sync.Mutex
+	forced int
+}
+
+// ForceTrigger counts the forced captures, as the scope's own engine has them.
+// TRLC-LINKS: REQ-SDS-135
+func (p *panelScope) ForceTrigger() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.forced++
 }
 
 // TRLC-LINKS: REQ-SDS-135
@@ -130,6 +139,12 @@ func TestPanelRemoteEndToEnd(t *testing.T) {
 	_, out = httpCall(t, s, "POST", "/api/sheets/action", map[string]any{"row": "trig.force"})
 	if out["ok"] != true {
 		t.Fatalf("force: %v", out)
+	}
+	ps.mu.Lock()
+	forced := ps.forced
+	ps.mu.Unlock()
+	if forced != 1 {
+		t.Fatalf("%d captures forced, want 1", forced)
 	}
 	_, out = httpCall(t, s, "POST", "/api/panel", map[string]any{"type": map[string]any{"text": "1V"}})
 	if out["ok"] != false || !strings.Contains(jsonAt[string](t, out, "error"), "nothing to type into") {
