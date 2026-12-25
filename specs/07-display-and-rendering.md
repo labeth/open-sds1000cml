@@ -152,7 +152,7 @@ so a governor looks every 250 ms at the engine's frame rate, the pictures drawn 
 - the panel gets a picture per refresh; while it falls behind the
   engine's frames on a busy core, each capture waits for the display to take the last frame, at
   most 50 ms;
-- a web page gets a frame every 40 ms at most, and on a busy core one for every five pictures, every
+- a web page gets a frame every 40 ms at most, and on a busy core one for every three pictures, every
   125 ms at least; for 500 ms after a setting the page sent, twice as many.
 
 While the picture is drawn the loop holds the owner's quiet lock, which keeps the drawing out of a

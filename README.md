@@ -173,7 +173,7 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 * **The LCD, the acquisition and the web page share one core, the LCD first.** The panel refreshes at
   52 Hz, so the LCD draws at most 52 pictures a second: as many as the core allows, a new spectrum
   in each, the acquisition slowed (never under 20 frames a second) only while the LCD falls behind
-  it. A web page gets at most 25 frames a second, and on a busy core one for every five LCD
+  it. A web page gets at most 25 frames a second, and on a busy core one for every three LCD
   pictures (never under 8 a second; twice that for half a second after a setting made on the page), so
   an open page leaves the LCD nine tenths of its pictures. While a tool on
   the page collects raw captures (super-resolution, the eye), the page's picture drops to 5 a

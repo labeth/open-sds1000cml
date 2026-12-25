@@ -548,7 +548,7 @@ architecture:
     owner: FU-APP-SRAMCAPTURE
   - id: IF-FRAME
     name: Binary waveform transport
-    protocol: HTTP long poll
+    protocol: HTTP long poll, a reply of one frame or a second of them (stream=ms)
     endpoint: /api/frame.bin
     owner: FU-APP-WEB
   - id: IF-HTTP
