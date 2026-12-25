@@ -28,6 +28,13 @@ type Writer interface {
 	Flush() (wrote bool, err error)
 }
 
+// Reverter is a Writer that gives up what it could not write (*analog.FrontEnd):
+// its settings are those the hardware has again. changed: the user had asked
+// for others.
+type Reverter interface {
+	Revert() (changed bool)
+}
+
 // Trimmer is a front end whose calibration carries a digital gain trim per
 // channel and range (*analog.FrontEnd, from the calibration file): the
 // factor a reading's nominal volts are off by, at vdiv volts/div at the BNC.

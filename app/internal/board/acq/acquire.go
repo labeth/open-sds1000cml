@@ -233,18 +233,19 @@ func (a *acquirerFacet) Arm() error {
 		return hal.Refuse("acquisition", "no SRAM capture fabric")
 	}
 	b.followACLevel()
-	settle, commit := b.stopped, b.stopped || b.stageGen != b.armedGen
+	commit := b.stopped || b.stageGen != b.armedGen
 	b.quadFrontEnd(b.planned.quad, int(b.planned.quadCh))
 	if b.frontEnd != nil {
 		applied, err := b.writeFrontEnd()
 		if err != nil {
 			return err
 		}
-		commit, settle = commit || applied, settle || applied
+		commit = commit || applied
 	}
 	// The offset DACs a range's change staged, and the level's, before the
 	// capture: written after it, they moved the trace within the record.
 	b.flushPanel()
+	settle := b.stopped || !b.movedAt.IsZero() // a peak stream runs on across an offset moved alone
 	b.settleFrontEnd()
 	b.takeRecordAt(b.armFrontEnd())
 	cfg := b.staged()

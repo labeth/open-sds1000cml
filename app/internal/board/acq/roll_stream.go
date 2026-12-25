@@ -4,6 +4,7 @@ package acq
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -364,7 +365,50 @@ func (b *Board) writeFrontEnd() (bool, error) {
 		b.movedAt = b.now()
 		b.panel.scaleGen.Add(1)
 	}
+	switch {
+	case err == nil && wrote:
+		b.feFails = 0
+		b.feDead.Store(false)
+	case err != nil:
+		b.feFails++
+		if rv, ok := b.frontEnd.FrontEnd.(Reverter); ok && (b.feDead.Load() || b.feFails >= feTries) {
+			b.giveUpFrontEnd(rv, err)
+			return true, nil
+		}
+	}
 	return wrote, err
+}
+
+// feTries is how many writes in a row the front end may refuse before the scope
+// goes on without them (two a pass: a passing failure is never told), feAgain how
+// often the one-channel routing is tried on a front end that does not answer.
+const (
+	feTries = 6
+	feAgain = time.Second
+)
+
+// giveUpFrontEnd leaves the front end as the hardware has it after its writes
+// failed for err, and notes what the user is told; captures go on, at the
+// scale the hardware has.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-015
+func (b *Board) giveUpFrontEnd(rv Reverter, err error) {
+	if rv.Revert() || !b.feDead.Load() {
+		b.feFault = hal.Refuse("the front end", fmt.Sprintf("it does not answer, so V/div and bandwidth limit stay as they were (%v)", err))
+	}
+	b.feFails, b.feTried = 0, b.now()
+	b.feDead.Store(true)
+	if b.panel.writeErr != nil {
+		b.panel.writeErr(fmt.Errorf("front end given up: %w", err))
+	}
+}
+
+// TakeFault is what the user is to be told of the front end, once. OWNER.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-015
+func (a *acquirerFacet) TakeFault() error {
+	b := (*Board)(a)
+	err := b.feFault
+	b.feFault = nil
+	return err
 }
 
 // streamScales is the volts of channels chans' Q8.8 words as the front end
