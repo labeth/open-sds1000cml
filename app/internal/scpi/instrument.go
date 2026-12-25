@@ -32,8 +32,8 @@ func (in instrument) State() core.State {
 	s := core.State{
 		TimeDivS: st.TdivS,
 		DelayS:   (st.TrigPosFrac - .5) * 10 * st.TdivS,
-		Running:  st.Running,
-		Mode:     [...]hal.AcqMode{hal.Normal, hal.Average, hal.HighRes, hal.PeakDetect, hal.HighRes}[min(max(st.AcqMode, 0), 4)],
+		Running:  st.Running, Single: st.Single, CaptureGen: st.CaptureGen,
+		Mode: [...]hal.AcqMode{hal.Normal, hal.Average, hal.HighRes, hal.PeakDetect, hal.HighRes}[min(max(st.AcqMode, 0), 4)],
 	}
 	switch {
 	case st.Single:
@@ -91,11 +91,9 @@ func (in instrument) Change(fn func(*core.State) error) error {
 		return errFixed
 	}
 	if s.TimeDivS != old.TimeDivS {
-		b, ok := h.sc.SetTdiv(s.TimeDivS)
-		if !ok {
+		if _, ok := h.sc.SetTdiv(s.TimeDivS); !ok {
 			return errFixed
 		}
-		h.pendTdiv = b.TdivS
 	}
 	if s.DelayS != old.DelayS {
 		h.sc.SetTrigPosFrac(math.Min(1, math.Max(0, .5+s.DelayS/(10*h.sc.Snapshot().TdivS))))
@@ -173,11 +171,20 @@ func (in instrument) Acquisition() core.RunState {
 	if !st.Running {
 		return core.Stopped
 	}
-	if sp, ok := in.h.sc.(interface{ SincePublish() time.Duration }); ok && st.Norm &&
-		sp.SincePublish() > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)) {
+	if st.Norm && in.SincePublish() > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)) {
 		return core.Ready
 	}
 	return core.Triggered
+}
+
+// SincePublish is how long ago the newest record came; 0 when the scope does
+// not say.
+// TRLC-LINKS: REQ-SDS-024
+func (in instrument) SincePublish() time.Duration {
+	if sp, ok := in.h.sc.(interface{ SincePublish() time.Duration }); ok {
+		return sp.SincePublish()
+	}
+	return 0
 }
 
 // Force captures now, even while NORMAL or SINGLE waits; an engine without

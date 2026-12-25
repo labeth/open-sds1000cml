@@ -8,64 +8,103 @@ import (
 	"time"
 
 	inst "github.com/labeth/open-dso-core/instrument"
+	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-sds1000cml/app/internal/board"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
 
-// slowScope applies a timebase only when the test lets it, as the engine's
-// band switch does seconds later.
-type slowScope struct {
+// genScope is a scope whose settings are the wanted ones at once and whose
+// records come when the test captures, each naming its settings.
+type genScope struct {
 	fakeScope
-	mu      sync.Mutex
-	pending float64
+	mu    sync.Mutex
+	since time.Time
 }
 
 // TRLC-LINKS: REQ-SDS-024
-func (s *slowScope) SetTdiv(t float64) (inst.Timebase, bool) {
+func (s *genScope) SetTdiv(t float64) (inst.Timebase, bool) {
 	b, ok := engine.PlanTdiv(t)
 	if ok {
 		s.mu.Lock()
-		s.pending = b.TdivS
+		s.stats.TdivS = b.TdivS
+		s.stats.CaptureGen++
 		s.mu.Unlock()
 	}
 	return b.Timebase(), ok
 }
 
 // TRLC-LINKS: REQ-SDS-024
-func (s *slowScope) Snapshot() engine.Stats {
+func (s *genScope) Snapshot() engine.Stats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.stats
 }
 
 // TRLC-LINKS: REQ-SDS-024
-func (s *slowScope) apply() {
+func (s *genScope) WithFrame(fn func(*sample.Frame)) {
 	s.mu.Lock()
-	s.stats.TdivS = s.pending
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	fn(asPublished(s.frame))
 }
 
-// TDIV? answers the set timebase while the engine still switches to it, and
-// *OPC? waits for the switch (not the old value for 3 s and an *OPC? that
-// answers at once).
+// SincePublish is since the last capture.
 // TRLC-LINKS: REQ-SDS-024
-func TestTdivPendingAndOpc(t *testing.T) {
-	sc := &slowScope{}
-	sc.stats.TdivS = 5e-9
-	h := New(sc, nil, nil, nil, nil, t.Logf)
-	h.HandleLine([]byte("TDIV 10S"))
-	if got := string(h.HandleLine([]byte("TDIV?"))); got != "TDIV 1.00E+01s\n" {
-		t.Fatalf("TDIV? while switching: %q", got)
+func (s *genScope) SincePublish() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.since)
+}
+
+// capture publishes a record of n points taken with the settings of now.
+// TRLC-LINKS: REQ-SDS-024
+func (s *genScope) capture(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.since = time.Now()
+	s.frame = &sample.Frame{CaptureGen: s.stats.CaptureGen, SampleS: 1e-6, WinPoints: n,
+		Traces: []sample.Trace{{Ch: 0, Codes8: make([]uint8, n), Valid: n}, {Ch: 1, Codes8: make([]uint8, n), Valid: n}}}
+}
+
+// TDIV? answers the timebase as it is, whoever set it last: a host's TDIV or
+// the TIME knob turned after it, and after *RST.
+// TRLC-LINKS: REQ-SDS-024
+func TestTdivQueryFollowsThePanel(t *testing.T) {
+	for _, set := range []string{"TDIV 1MS", "*RST"} {
+		sc := &genScope{}
+		h := New(sc, nil, nil, nil, nil, t.Logf)
+		h.HandleLine([]byte(set))
+		sc.SetTdiv(2e-3) // the panel's knob
+		if got := string(h.HandleLine([]byte("TDIV?"))); got != "TDIV 2.00E-03s\n" {
+			t.Errorf("%s, then the knob to 2 ms: TDIV? = %q", set, got)
+		}
 	}
-	go func() { time.Sleep(80 * time.Millisecond); sc.apply() }()
-	t0 := time.Now()
-	if got := string(h.HandleLine([]byte("*OPC?"))); got != "1\n" {
-		t.Fatalf("*OPC? %q", got)
+}
+
+// *OPC? answers once a record of the settings set before it is there, so
+// what is read next is of them; a stopped scope answers at once.
+// TRLC-LINKS: REQ-SDS-024
+func TestOPCWaitsForTheRecordOfTheSettings(t *testing.T) {
+	sc := &genScope{}
+	sc.stats.Running, sc.stats.CaptureGen = true, 1
+	sc.capture(100)
+	fe := &fakeFE{fs: &sc.fakeScope, probe: [2]float64{1, 1}}
+	h := New(sc, fe, board.New(&sc.fakeScope, fe), nil, nil, t.Logf)
+	go func() {
+		for sc.Snapshot().TdivS != 1e-3 {
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(80 * time.Millisecond)
+		sc.capture(200)
+	}()
+	if got := string(h.HandleLine([]byte("TDIV 1MS;*OPC?;SANU?"))); got != "1\nSANU 200\n" {
+		t.Errorf("after *OPC? the record is the one before the setting: %q", got)
 	}
-	if time.Since(t0) < 60*time.Millisecond {
-		t.Fatal("*OPC? did not wait for the timebase")
-	}
-	if got := string(h.HandleLine([]byte("TDIV?"))); got != "TDIV 1.00E+01s\n" {
-		t.Fatalf("TDIV? after the switch: %q", got)
+	sc.mu.Lock()
+	sc.stats.Running = false
+	sc.mu.Unlock()
+	at := time.Now()
+	if got := string(h.HandleLine([]byte("TDIV 2MS;*OPC?"))); got != "1\n" || time.Since(at) > 2*time.Second {
+		t.Errorf("stopped: %q after %v", got, time.Since(at))
 	}
 }
 

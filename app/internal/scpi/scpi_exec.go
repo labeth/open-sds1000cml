@@ -39,7 +39,7 @@ func (h *Handler) dialect() core.Dialect {
 		},
 		Save:   func(c *core.Call, n int) error { return h.setup(c, "*SAV", n) },
 		Recall: func(c *core.Call, n int) error { return h.setup(c, "*RCL", n) },
-		Wait:   h.settle,
+		Wait:   core.WaitCapture,
 	}
 	d.Commands = append(d.Commands, commons.Commands(
 		"*IDN?", "*RST", "*SAV", "*RCL", "*WAI", "*CLS", "*OPC", "*ESE", "*SRE", "*OPC?", "*STB?", "*ESR?", "*TST?")...)
@@ -84,7 +84,7 @@ func (h *Handler) dialect() core.Dialect {
 		cmd{Pattern: "XYDS?", Handler: h.onOff("XYDS", func() bool { return h.disp != nil && h.disp.ViewXY() })},
 		cmd{Pattern: "TDIV", Handler: h.setTdiv},
 		cmd{Pattern: "TDIV?", Handler: func(c *core.Call) error {
-			c.Reply("TDIV", sciS(h.tdivNow(h.sc.Snapshot())))
+			c.Reply("TDIV", sciS(h.sc.Snapshot().TdivS))
 			return nil
 		}},
 		cmd{Pattern: "TRDL", Handler: h.setTRDL},
@@ -286,7 +286,6 @@ func (h *Handler) reset(c *core.Call) {
 	}); ok {
 		c.Unlocked(func() { p.InjectButtonWait("defaultsetup", 5*time.Second) })
 	}
-	h.pendTdiv = 500e-6
 }
 
 // setup runs *SAV/*RCL: an error for anything the setup memory cannot do,
@@ -378,11 +377,9 @@ func (h *Handler) setTdiv(c *core.Call) error {
 	if err != nil {
 		return c.Error(core.ErrHeader)
 	}
-	b, ok := h.sc.SetTdiv(v)
-	if !ok {
+	if _, ok := h.sc.SetTdiv(v); !ok {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	h.pendTdiv = b.TdivS
 	return nil
 }
 
