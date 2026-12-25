@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/labeth/open-dso-core/hal/simboard"
+	"github.com/labeth/open-dso-core/scopeapp"
 	"github.com/labeth/open-dso-core/simdemo/demotest"
 	scope "github.com/labeth/open-sds1000cml/app"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
@@ -19,9 +20,11 @@ func TestPageLeavesTheLCDItsPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := deviceComposition(t)
-	c.acq.Tuning().Defaults(acq.DefaultArmSettle, true, true) // as on the unit (wireBoard)
 	demotest.PageShare(t, simboard.Config{
 		Profile: prof, CodesPerDiv: 25, Depth: 20480, RecordDepth: 20480, RecordScreens: 4,
-	}, c.options())
+	}, func(t *testing.T) scopeapp.Options {
+		c := deviceComposition(t)
+		c.acq.Tuning().Defaults(acq.DefaultArmSettle, true, true) // as on the unit (wireBoard)
+		return c.options()
+	})
 }

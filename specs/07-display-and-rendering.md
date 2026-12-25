@@ -149,12 +149,11 @@ images, 120 ms on the boot image) and puts up at most one picture per panel refr
 renderer shares the single ARM core with the acquisition owner, the panel worker and the web server,
 so a governor looks every 250 ms at the engine's frame rate, the pictures drawn and the core's load:
 
-- without a web page watching, the panel gets a picture per refresh; while it falls behind the
+- the panel gets a picture per refresh; while it falls behind the
   engine's frames on a busy core, each capture waits for the display to take the last frame, at
   most 50 ms;
-- with a web page watching, and the engine under 61 frames a second on a busy core, the time between
-  pictures grows in 2 ms steps, to 50 ms at most; after that a computed spectrum is kept for up to
-  50 ms. With room again (64 frames a second, or the core less than 85 % busy) both come back.
+- a web page gets a frame every 40 ms at most, and on a busy core one for every five pictures, every
+  125 ms at least; for 500 ms after a setting the page sent, twice as many.
 
 While the picture is drawn the loop holds the owner's quiet lock, which keeps the drawing out of a
 record's read. While the engine loads an image or a full record, and while AUTO searches, the loop
