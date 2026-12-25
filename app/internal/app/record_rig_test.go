@@ -23,6 +23,7 @@ import (
 	scope "github.com/labeth/open-sds1000cml/app"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
+	"github.com/labeth/open-sds1000cml/app/internal/bus"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
@@ -200,8 +201,14 @@ type recordRig struct {
 func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *recordRig {
 	t.Helper()
 	m := &sram{signal: signal}
-	b := acq.New(acq.Config{Memory: m, Panel: nullBus{}})
-	b.SetImages(rigImages{m: m})
+	return rigOn(t, m, nullBus{}, rigImages{m: m})
+}
+
+// rigOn is newRecordRig on the fabric m, the bus p and the images im.
+func rigOn(t *testing.T, m acq.Memory, p bus.Bus, im acq.ImageSwitcher) *recordRig {
+	t.Helper()
+	b := acq.New(acq.Config{Memory: m, Panel: p})
+	b.SetImages(im)
 	c := &composition{acq: b, codes: board.NewModelCodes(nil)}
 	c.fe = analog.New(nullSPI{}, func(time.Duration) {}, nil)
 	c.fe.OnOffset(func(ch int, code uint16) {

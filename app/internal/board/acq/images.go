@@ -268,6 +268,7 @@ func (b *Board) loadFresh(image string) error {
 	if b.images == nil {
 		return hal.Refuse("FPGA image", "no image loader is attached")
 	}
+	b.peakOff()
 	ctx, cancel := context.WithTimeout(context.Background(), haltTimeout)
 	err := b.mem.Halt(ctx)
 	cancel()

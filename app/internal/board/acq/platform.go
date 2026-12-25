@@ -48,6 +48,7 @@ func (p *platformFacet) Service() {
 		b.panel.flushLamps()
 		return
 	}
+	b.peakRest()
 	if (b.state != hal.Armed || b.streaming()) && b.frontEnd != nil {
 		wrote, err := b.writeFrontEnd()
 		if err != nil && b.panel.writeErr != nil {

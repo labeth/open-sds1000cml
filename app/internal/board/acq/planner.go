@@ -70,7 +70,13 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	}
 	if p.Log != 0 {
 		if r.Mode == hal.PeakDetect {
-			return hal.Plan{}, hal.Refuse(hal.ModeRefusal, noPeakDetect)
+			if why := b.peakDetectWhy(trig); why != "" {
+				return hal.Plan{}, hal.Refuse(hal.ModeRefusal, why)
+			}
+			if plan = peakPlan(r); r.Depth > plan.Depth || slices.ContainsFunc(r.Need, func(f hal.Feature) bool { return f.Accepts&plan.Content == 0 || f.MinDepth > plan.Depth }) {
+				return hal.Plan{}, hal.Refuse(hal.ModeRefusal, "a tool that runs needs samples, not extremes")
+			}
+			return plan, nil
 		}
 		plan.Content = sample.ContentSetOf(sample.RawDecimated, sample.PeakPairs)
 		caps := b.trig.caps
@@ -125,6 +131,10 @@ func planConfig(p hal.Plan) (planPart, error) {
 		return pp, hal.Refuse("decimation", "the fabric decimates by powers of two")
 	}
 	log := bits.TrailingZeros(uint(p.AcqDecim))
+	peaks := p.Mode == hal.PeakDetect && log != 0
+	if peaks {
+		log++ // two samples a bucket
+	}
 	if log != 0 && (log < 4 || log > 20) {
 		return pp, hal.Refuse("decimation", "the fabric decimates by 16 to 2^20")
 	}
@@ -139,7 +149,8 @@ func planConfig(p hal.Plan) (planPart, error) {
 	if pp.quad {
 		pp.quadCh = uint8(p.Request.Channels[0]) //nolint:gosec // G115: quadPlan takes channel 0 or 1
 	}
-	shift := BoolInt(log == 0) + BoolInt(pp.quad)
+	pp.peaks = peaks
+	shift := BoolInt(log == 0 || peaks) + BoolInt(pp.quad)
 	pp.perWord, pp.shift = 1<<shift, uint8(shift)          //nolint:gosec // G115: 0..2
 	pp.words = uint32((p.Depth + pp.perWord - 1) >> shift) //nolint:gosec // G115: the plan's samples fit the SRAM
 	if pp.words == 0 || pp.words > sramcapture.Words {

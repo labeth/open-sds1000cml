@@ -71,6 +71,8 @@ type Board struct {
 	cond       condState
 	stream     streamState
 	roll       rollState
+	pk         peakCapture // the stream triggered peak detect captures from (peak_capture.go)
+	pkRoom     peakRoom    // and the memory for it
 	peak       peakState   // the roll stream on the stream image (roll_stream.go)
 	rollStream atomic.Bool // roll streams peak pairs on the stream image (SetRollStream)
 	quadOff    atomic.Bool // the one-channel 1 GS/s mode is off (SetOneChannelMode)

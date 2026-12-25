@@ -108,9 +108,8 @@ func (r *sharedRing) hold() ([]byte, error) {
 	if r.held {
 		return r.b.buf, nil
 	}
-	need := len(r.b.buf) - r.keep
-	if room, ok := r.room(); ok && room < need+ringSpare {
-		return nil, fmt.Errorf("a stream needs %d MB of memory, and the scope has %d MB to spare", (need+ringSpare)>>20, room>>20)
+	if err := roomFor(len(r.b.buf)-r.keep, r.room); err != nil {
+		return nil, err
 	}
 	if err := r.pin(r.keep, len(r.b.buf)); err != nil {
 		_ = r.drop()
@@ -119,6 +118,19 @@ func (r *sharedRing) hold() ([]byte, error) {
 	r.held = true
 	return r.b.buf, nil
 }
+
+// roomFor is an error when room has not need bytes and ringSpare more.
+// TRLC-LINKS: REQ-SDS-035
+func roomFor(need int, room func() (int, bool)) error {
+	if have, ok := room(); ok && have < need+ringSpare {
+		return fmt.Errorf("a stream needs %d MB of memory, and the scope has %d MB to spare", (need+ringSpare)>>20, have>>20)
+	}
+	return nil
+}
+
+// RingRoom is an error when the scope has not the memory that a stream takes. ANY.
+// TRLC-LINKS: REQ-SDS-035
+func RingRoom() error { return roomFor(workerStreamBytes-keepRing, memoryRoom) }
 
 // kept is the part of the ring that is always there.
 // TRLC-LINKS: REQ-SDS-033, REQ-SDS-035
