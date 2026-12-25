@@ -98,8 +98,13 @@ func bigAllocs() map[[32]uintptr]int64 {
 	}
 	out := map[[32]uintptr]int64{}
 	for i := range recs {
-		// a slot made at its first use is no allocation of a capture's
-		if r := &recs[i]; r.AllocObjects > 0 && r.AllocBytes/r.AllocObjects >= recordSized && !strings.Contains(where(r.Stack0), "sample.(*Slots).Take:") {
+		r := &recs[i]
+		if r.AllocObjects == 0 || r.AllocBytes/r.AllocObjects < recordSized {
+			continue
+		}
+		// a slot made at its first use is no allocation of a capture's, and
+		// the list above, long after many tests, none of the scope's
+		if at := where(r.Stack0); !strings.Contains(at, "sample.(*Slots).Take:") && !strings.Contains(at, "app.bigAllocs:") {
 			out[r.Stack0] += r.AllocObjects
 		}
 	}
