@@ -830,7 +830,8 @@ requirements:
     require independently identified device evidence.
 - id: REQ-SDS-037
   title: Precision compensation
-  text: The instrument shall preserve Q8.8 fractions and record boundaries during FIR conditioning.
+  text: The instrument shall show a decimated record by its CIC3 alone, 3 dB down at 0.262 of its output rate, so that
+    no step leaves its levels, and preserve its Q8.8 fractions and record boundaries.
   status: implemented
   realizes:
   - CAP-SDS-ENHANCED-RESOLUTION
@@ -839,17 +840,12 @@ requirements:
   - CODE-APP-INTERNAL-BOARD-ACQ-READOUT-GO
   appliesTo:
   - core::FU-DSO-DSP
-  notes: The 63-tap symmetric Q22 FIR retains the first and last 31 samples unchanged, rounds and saturates the
-    interior to uint16, and leaves short records unchanged. Scratch must have sufficient length and must not alias
-    input; these are caller preconditions, not validated guards. The generic Go and ARM assembly paths are distinct
-    execution targets. Generated coefficients remain unmodified.
+  notes: The board conditions no record; core's spectra divide the CIC3's droop out (core REQ-DSO-037).
   verificationMethods:
   - inspection
   - test
-  verificationCriteria: Run direct-convolution, exact fractional DC, alternating-sample rejection and centered passband
-    tests on the host. Check the committed quantized coefficients and sampled frequency response separately. Cross-compile
-    the ARM test binary, but do not infer ARM execution, target throughput or physical ADC performance from compilation
-    or host tests.
+  verificationCriteria: Take a clean step through every acquisition mode of the application, live and stopped, at
+    full-rate and decimated timebases; none may leave its levels by more than a code.
 - id: REQ-SDS-038
   title: ADC lane mapping
   text: The instrument shall map eighty sampled lanes into the declared ten logical ADC bytes.

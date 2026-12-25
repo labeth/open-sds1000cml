@@ -191,3 +191,57 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 		t.Errorf("said %d times: %q", len(said), said)
 	}
 }
+
+// A clean step stays between its levels in every mode, live and stopped, at the
+// timebases whose records are decimated too: what overshoots there would be
+// taken for ringing in the circuit. The head's bandwidth is what the record was
+// left with.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-010
+func TestTheAcquisitionModesDoNotOvershoot(t *testing.T) {
+	const half = 50.0
+	r := newRecordRig(t, func(_ uint32, ns float64) float64 { return math.Copysign(half, math.Sin(2*math.Pi*ns/1e6)) })
+	for _, tdiv := range []float64{20e-6, 100e-6, 500e-6, 2e-3} {
+		for _, m := range []struct {
+			set  func(*instrument.State)
+			done string // what the record's conditions name
+			stop bool
+		}{
+			{func(s *instrument.State) { s.Mode, s.Averages = hal.Average, 4 }, "average 4/4", false},
+			{func(s *instrument.State) { s.Mode, s.EresLen = hal.HighRes, 3 }, "ERES 3-point", false},
+			{func(s *instrument.State) { s.Mode, s.EresLen = hal.HighRes, 63 }, "ERES 63-point", false},
+			{func(s *instrument.State) { s.Mode, s.EresLen = hal.HighRes, 3 }, "ERES 3-point", true},
+			{func(s *instrument.State) { s.Mode, s.Precision, s.PrecisionRateHz = hal.HighRes, true, 7.8125e6 }, "", false},
+			{func(s *instrument.State) { s.Mode, s.Precision, s.PrecisionRateHz = hal.HighRes, true, 7.8125e6 }, "CIC3", true},
+			{func(s *instrument.State) { s.Mode = hal.Normal }, "", true},
+		} {
+			r.set(func(s *instrument.State) {
+				s.TimeDivS, s.DelayS, s.Channels[1].On, s.Precision, s.Running = tdiv, 0, true, false, true
+				m.set(s)
+			})
+			after := r.seq() + 2
+			if m.stop {
+				r.run()
+				r.stop()
+				after = r.seq() - 1
+			}
+			what := fmt.Sprintf("%q at %g s/div, stopped %v", m.done, tdiv, m.stop)
+			r.after(after, what, func(f *sample.Frame) bool {
+				if f.Snapshot.TdivS != tdiv || !strings.Contains(f.Cond.Filter, m.done) || m.stop && !whole(f) {
+					return false
+				}
+				codes := f.Codes8(0)[:f.Len()]
+				lo, hi := float64(slices.Min(codes))-128, float64(slices.Max(codes))-128
+				if q := f.Precision(0); len(q) >= f.Len() {
+					lo, hi = float64(slices.Min(q[:f.Len()]))/256-128, float64(slices.Max(q[:f.Len()]))/256-128
+				}
+				if hi > half+1 || lo < -half-1 {
+					t.Errorf("%s: a step between %g and %g codes comes out from %.2f to %.2f", what, -half, half, lo, hi)
+				}
+				if f.AcqDecim > 1 && f.Content != sample.PeakPairs && (f.Cond.BandwidthHz <= 0 || f.Cond.BandwidthHz > .5/f.SampleS) {
+					t.Errorf("%s: a bandwidth of %g Hz left at %g S/s", what, f.Cond.BandwidthHz, 1/f.SampleS)
+				}
+				return true
+			})
+		}
+	}
+}
