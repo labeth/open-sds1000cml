@@ -339,6 +339,7 @@ func (c *composition) options() scopeapp.Options {
 		// The default collector lets the heap reach twice the live set; near
 		// a soft limit it works harder instead.
 		MemoryLimit: appMemoryLimit,
+		GCPercent:   gcPercent,
 		Defaults:    board.PowerOn,
 		OnModel:     c.attach,
 		// The fabric compares no mask: the mask test runs in software on

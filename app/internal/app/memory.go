@@ -33,6 +33,11 @@ var memoryTable = []memoryUse{
 	{"the pages' replies on their way", 2 << 20},
 }
 
+// gcPercent is the garbage the heap may gather before a collection, in percent
+// of what is live: the worst sum with it stays within appMemoryLimit. The
+// runtime's own 100 lets the heap double for nothing.
+const gcPercent = 50
+
 // worstMemory is the table's sum.
 // TRLC-LINKS: REQ-SDS-164
 func worstMemory() (sum int) {

@@ -90,9 +90,12 @@ func TestTheScopeLivesInItsMemory(t *testing.T) {
 }
 
 // The memory table is the profile's: its deepest record fits a memory, and the
-// worst sum leaves the collector at least a third of itself within the limit.
+// worst sum with the garbage the collector lets lie is within the limit.
 // TRLC-LINKS: REQ-SDS-164
 func TestTheMemoryTableIsTheProfiles(t *testing.T) {
+	if o := deviceComposition(t).options(); o.GCPercent != gcPercent || o.MemoryLimit != appMemoryLimit {
+		t.Errorf("the app runs with %d%% garbage and a limit of %d", o.GCPercent, o.MemoryLimit)
+	}
 	p, err := scope.Profile(scope.Identity())
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +107,7 @@ func TestTheMemoryTableIsTheProfiles(t *testing.T) {
 	if deepest := 2 * p.MaxDepth; deepest > recordSamples {
 		t.Errorf("a record of %d samples does not fit %d", deepest, recordSamples)
 	}
-	if w := worstMemory(); w+w/3 > appMemoryLimit {
-		t.Errorf("%d bytes at the worst leave the collector %d of %d", w, appMemoryLimit-w, appMemoryLimit)
+	if w := worstMemory(); w+w*gcPercent/100 > appMemoryLimit {
+		t.Errorf("%d bytes at the worst and %d%% of garbage are over %d", w, gcPercent, appMemoryLimit)
 	}
 }
