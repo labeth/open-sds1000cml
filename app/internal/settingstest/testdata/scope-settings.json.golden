@@ -46,7 +46,7 @@
     "precision_rate_hz": 15625000,
     "mode": 1,
     "avg_count": 64,
-    "eres_len": 1,
+    "eres_len": 15,
     "mem_depth": 16384
   },
   "decode": {

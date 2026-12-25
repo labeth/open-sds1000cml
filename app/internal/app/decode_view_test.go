@@ -66,7 +66,7 @@ func TestTheDecodeFollowsTheView(t *testing.T) {
 		if !view || !trigger {
 			t.Errorf("view at %g %%: %d packets, at the view %v, at the trigger %v; %q", pan, len(bus.Marks), view, trigger, bus.Caption)
 		}
-		if c := bus.Caption; !strings.Contains(c, "around the view") || !strings.Contains(c, "the record is 2.1") {
+		if c := bus.Caption; !strings.HasSuffix(c, "ms of 2.1ms") { // of the record's
 			t.Errorf("view at %g %%: the list says %q", pan, c)
 		}
 	}
