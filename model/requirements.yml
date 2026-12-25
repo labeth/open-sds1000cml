@@ -2504,8 +2504,8 @@ requirements:
     and export limitations. The browser shows the loading indicator from status busy fields and polls status
     fast while busy or right after a control change. Raw feeds request a lease explicitly (lease=raw for eye and
     super-resolution, lease=spectrum for the FFT and spectrogram - the scope's own spectrum frames, given back
-    with end=1 when the view is left); mask and zone building use the live ordered frames. A tool's raw record that is dear to
-    read comes in turns, an eighth of the time, with the scope's own pictures between.
+    with end=1 when the view is left); mask and zone building use the live ordered frames. A tool gets one raw record for
+    each time it asks, dear ones an eighth of the time, with the scope's own pictures between.
 - id: REQ-SDS-205
   title: Precision snapshot model fitting
   text: The instrument shall fit selected browser capture windows to sinusoidal, triangular or harmonic models and
