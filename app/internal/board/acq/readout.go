@@ -215,6 +215,13 @@ type readScratch struct {
 	writers []FrameWriter
 	reads   []sramcapture.RecordRead
 	written []int
+	stretch []stretchStore
+}
+
+// stretchStore is a stretch window's samples (sizedFrame).
+type stretchStore struct {
+	codes [2][]uint8
+	q     [2][]uint16
 }
 
 // window is a read window in record words.

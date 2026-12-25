@@ -1,0 +1,195 @@
+// ENGMODEL-OWNER-UNIT: FU-APP-APP
+
+package app
+
+import (
+	"fmt"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/labeth/open-dso-core/instrument"
+	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-dso-core/webserver/wire"
+	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
+)
+
+// hashNoise is noise of standard deviation 1 that depends on the time alone:
+// every capture is the same, so that three surfaces that read three frames
+// read one signal.
+// TRLC-LINKS: REQ-SDS-164
+func hashNoise(ns float64) float64 {
+	x, sum := uint64(int64(math.Round(ns*4)))*0x9e3779b97f4a7c15, 0.0
+	for range 4 {
+		x ^= x >> 30
+		x *= 0xbf58476d1ce4e5b9
+		x ^= x >> 27
+		x *= 0x94d049bb133111eb
+		sum += float64(x>>11) / (1 << 53)
+	}
+	return (sum - 2) * math.Sqrt(3)
+}
+
+// readings are a surface's mean, RMS and AC RMS in volts; NaN: no reading.
+type readings [3]float64
+
+// surfaces are C1's readings on the page, over SCPI (which has no AC RMS) and
+// on the LCD.
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-164
+func (r *recordRig) surfaces() (page, scpi, lcd readings, vpc float64) {
+	r.t.Helper()
+	f, err := wire.DecodeFrame(ask(r.t, http.MethodGet, r.url+"/api/frame.bin?since=0&cols=2048&full=1", ""))
+	if err != nil || len(f.Traces) == 0 || f.Traces[0].Meas == nil {
+		r.t.Fatalf("the page's reply: %v, %+v", err, f.Header)
+	}
+	m := f.Traces[0].Meas
+	page = readings{m.Vmean, m.Vrms, m.VrmsAC}
+	for i, id := range []string{"mean", "rms", "acrms"} {
+		if m.Unknown(id) {
+			page[i] = math.NaN()
+		}
+	}
+	scpi[2] = math.NaN()
+	for i, name := range []string{"MEAN", "RMS"} {
+		reply := strings.TrimSpace(string(r.c.scpi.HandleLine([]byte("C1:PAVA? " + name + "\n"))))
+		scpi[i] = volts(r.t, reply[strings.LastIndex(reply, ",")+1:])
+	}
+	r.Frames.WithFrame(func(f *sample.Frame) {
+		if f != nil {
+			r.UI.OnFrame(sample.View8Frame(f)) // as the display's loop does, which a rig has none of
+		}
+	})
+	_, v := r.UI.Snapshot()
+	if v.Meas == nil {
+		r.t.Fatal("no MEASURE pane")
+	}
+	for _, row := range v.Meas.AllRows {
+		for i, name := range []string{"Vmean", "Vrms", "ACrms"} {
+			if row[0] == name {
+				lcd[i] = volts(r.t, row[1])
+			}
+		}
+	}
+	return page, scpi, lcd, math.Abs(f.Traces[0].Scale.PerCodeV) * f.Traces[0].Scale.CodesPerDiv / acq.CodesPerDiv
+}
+
+// volts is a reading as a surface writes it.
+// TRLC-LINKS: REQ-SDS-164
+func volts(t *testing.T, s string) float64 {
+	t.Helper()
+	s = strings.TrimSuffix(strings.TrimSpace(s), "V")
+	if s == "" || strings.HasPrefix(s, "*") || s == "—" {
+		return math.NaN()
+	}
+	by := 1.0
+	for unit, x := range map[string]float64{"m": 1e-3, "µ": 1e-6, "u": 1e-6} {
+		if strings.HasSuffix(s, unit) {
+			s, by = strings.TrimSuffix(s, unit), x
+		}
+	}
+	v, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(s), "\u2212", "-"), 64)
+	if err != nil {
+		t.Fatalf("reading %q: %v", s, err)
+	}
+	return v * by
+}
+
+// The mean and the RMS of a running scope are those of its record's samples on
+// the page, over SCPI and on the LCD alike, whether the record is read whole, as
+// an envelope or as an envelope of a decimated one; and those of the same signal
+// stopped. (Seen on the scope: a flat line of 2.07 mV RMS read 4.28 mV running.)
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-164
+func TestTheRunningRMSIsTheStoppedOne(t *testing.T) {
+	type signal struct {
+		name string
+		at   func(ns, tdiv float64) float64
+		want [3]float64 // codes; 0: what the stopped record says
+	}
+	signals := []signal{
+		{"flat noise", func(ns, _ float64) float64 { return 3 + .488*hashNoise(ns) }, [3]float64{3, 0, 0}},
+		{"noise", func(ns, _ float64) float64 { return 6 * hashNoise(ns) }, [3]float64{}},
+		{"sine", func(ns, tdiv float64) float64 { return 60 * math.Sin(2*math.Pi*ns/(.37e9*tdiv)) }, [3]float64{0, 42.43, 42.43}},
+		{"square, a fifth high", func(ns, tdiv float64) float64 {
+			if x := ns / (.37e9 * tdiv); x-math.Floor(x) < .2 {
+				return 80
+			}
+			return 0
+		}, [3]float64{16, 35.78, 32}},
+		{"offset and ripple", func(ns, tdiv float64) float64 {
+			return 50 + 5*math.Sin(2*math.Pi*ns/(.013e9*tdiv)) + .4*hashNoise(ns)
+		}, [3]float64{50, 50.1, 0}},
+	}
+	type source struct {
+		signal
+		tdiv float64
+	}
+	var now atomic.Pointer[source]
+	now.Store(&source{signals[0], 1e-6})
+	r := newRecordRigOn(t, &sram{every: true, signal: func(_ uint32, ns float64) float64 {
+		s := now.Load()
+		return s.at(ns, s.tdiv)
+	}})
+	if a := r.UI.RemoteWorkspace("measure"); !a.OK {
+		t.Fatal(a.Error)
+	}
+	v := r.UI.SettingsView()
+	v.UI.MeasAll = true
+	r.UI.ApplySettingsView(v)
+	envelopes := 0
+	for _, tdiv := range []float64{500e-9, 10e-6, 100e-6, 5e-3} {
+		for _, s := range signals {
+			now.Store(&source{s, tdiv})
+			n := r.seq()
+			r.set(func(st *instrument.State) { st.Running, st.TimeDivS = true, tdiv })
+			r.after(n+2, "live picture", func(f *sample.Frame) bool {
+				ok := f.Snapshot.TdivS == tdiv && (f.Content != sample.PeakPairs || f.Traces[0].Moments.Read != 0)
+				if ok && f.Content == sample.PeakPairs {
+					envelopes++
+				}
+				return ok
+			})
+			var page, scpi, lcd readings
+			var vpc float64
+			for end := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				page, scpi, lcd, vpc = r.surfaces()
+				if near(page, scpi, 2, .03*page[1]+.3*vpc) && near(page, lcd, 3, .03*page[1]+.3*vpc) {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatalf("%s at %g s/div: the page reads %v, SCPI %v, the LCD %v", s.name, tdiv, page, scpi, lcd)
+				}
+			}
+			n = r.seq()
+			r.set(func(st *instrument.State) { st.Running = false })
+			r.after(n, "stopped record", func(f *sample.Frame) bool { return f.Lasting })
+			still, _, _, _ := r.surfaces()
+			what := fmt.Sprintf("%s at %g s/div", s.name, tdiv)
+			for i, id := range []string{"mean", "RMS", "AC RMS"} {
+				if math.Abs(page[i]-still[i]) > max(.05*still[1], .25*vpc) || i == 2 && math.Abs(page[i]-still[i]) > max(.1*still[i], .1*vpc) {
+					t.Errorf("%s: %s %.4g codes running, %.4g stopped", what, id, page[i]/vpc, still[i]/vpc)
+				}
+				if want := s.want[i]; want != 0 && math.Abs(page[i]/vpc-want) > max(.05*want, .5) {
+					t.Errorf("%s: %s %.4g codes, want %.4g", what, id, page[i]/vpc, want)
+				}
+			}
+		}
+	}
+	if envelopes < 10 {
+		t.Errorf("only %d of the live pictures were envelopes", envelopes)
+	}
+}
+
+// near reports the first n of a and b within tol of one another, all read.
+// TRLC-LINKS: REQ-SDS-164
+func near(a, b readings, n int, tol float64) bool {
+	for i := range n {
+		if !(math.Abs(a[i]-b[i]) <= tol) {
+			return false
+		}
+	}
+	return true
+}

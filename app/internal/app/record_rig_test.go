@@ -29,6 +29,7 @@ import (
 type sram struct {
 	acq.Memory
 	signal func(id uint32, ns float64) float64
+	every  bool // a bucket's extremes are of all its samples, not of two
 	cfg    sramcapture.Config
 	at     time.Time
 	id     uint32
@@ -123,6 +124,14 @@ func (m *sram) recall(offset, count, bucket uint32, dst io.Writer) (int64, error
 			if bucket > 0 {
 				lo, hi = min(lo, hi), max(lo, hi)
 			}
+			for k := uint32(0); m.every && k < bucket; k++ {
+				a := m.code(t + float64(k)*word)
+				b := a
+				if !q {
+					b = m.code(t + (float64(k)+.5)*word)
+				}
+				lo, hi = min(lo, a, b), max(hi, a, b)
+			}
 			switch {
 			case q && bucket > 0:
 				copy(m.buf[k:], []byte{0, lo, 0, lo, 0, hi, 0, hi})
@@ -171,13 +180,20 @@ type recordRig struct {
 	*scopeapp.Env
 	t   *testing.T
 	url string
+	c   *composition
 }
 
 // newRecordRig runs the application on signal. It ends with
 // the test.
 func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *recordRig {
 	t.Helper()
-	b := acq.New(acq.Config{Memory: &sram{signal: signal}, Panel: nullBus{}})
+	return newRecordRigOn(t, &sram{signal: signal})
+}
+
+// newRecordRigOn is newRecordRig over fabric m.
+func newRecordRigOn(t *testing.T, m *sram) *recordRig {
+	t.Helper()
+	b := acq.New(acq.Config{Memory: m, Panel: nullBus{}})
 	c := &composition{acq: b, codes: board.NewModelCodes(nil)}
 	c.fe = analog.New(nullSPI{}, func(time.Duration) {}, nil)
 	c.fe.OnOffset(func(ch int, code uint16) {
@@ -219,7 +235,7 @@ func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *rec
 			t.Error(err)
 		}
 	})
-	return &recordRig{Env: env, t: t, url: srv.URL}
+	return &recordRig{Env: env, t: t, url: srv.URL, c: c}
 }
 
 // set changes the instrument's state.
