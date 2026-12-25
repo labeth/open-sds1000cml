@@ -176,6 +176,7 @@ func TestACaptureAllocatesNoRecord(t *testing.T) {
 				r.stop()
 			}},
 		}
+		sample.FlatLine(1 << 20) // made once for all, as long as the longest record a search of Auto meets
 		for _, s := range steps { // warm
 			s.do()
 		}

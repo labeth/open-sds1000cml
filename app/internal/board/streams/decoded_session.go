@@ -246,7 +246,6 @@ func (h *boardHost) freshStreamImage(image string) error {
 	if !h.reload || !h.hasImages() || !h.hasImage(image) {
 		return nil
 	}
-	h.reload = false
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	err := h.b.Memory().Halt(ctx)
 	cancel()
@@ -257,6 +256,7 @@ func (h *boardHost) freshStreamImage(image string) error {
 	if h.b.LoadedImage() != image {
 		return errors.New("the " + image + " image did not load")
 	}
+	h.reload = false // loaded: a load that failed is tried at the next start
 	return nil
 }
 

@@ -93,7 +93,10 @@ func (ts *trigState) stagedPart() *trigPart { return &ts.parts[ts.cur] }
 // levelScale is channel ch's record codes in volts at the probe tip: the
 // front end's V/div and offset as the next Arm leaves them, or without a front end (no SPI to it, the
 // register path, the engine's tests) a nominal 1 V/div without offset, so
-// levels the owner converted the same way come back as the codes they were.
+// levels the owner converted the same way come back as the codes they were. The
+// volts a code are the converter's, whatever zoom the step is drawn at
+// (frontEndFacet.codesPerDiv): the record states them, and the levels, bands
+// and zones the fabric compares are placed with them.
 // TRLC-LINKS: REQ-SDS-011
 func (b *Board) levelScale(ch int) sample.Scale {
 	if b.frontEnd != nil {

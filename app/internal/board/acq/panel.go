@@ -49,6 +49,9 @@ type panelPort struct {
 	// the data captured across one.
 	scaleGen atomic.Uint64
 
+	// moved: a flush wrote an offset or level DAC since Arm last looked.
+	moved bool
+
 	// lampLag hears how long a lamp word waited for its flush.
 	lampLag func(time.Duration)
 	// writeErr hears a failed write.
@@ -88,10 +91,28 @@ func (p *panelPort) stageLevel(code uint16) {
 }
 
 // TRLC-LINKS: REQ-SDS-001
-func (p *panelPort) w3(sel, val uint16) {
-	if err := p.bus.Write(bus.PlaneCS3, sel, val); err != nil && p.writeErr != nil {
+func (p *panelPort) w3(sel, val uint16) bool {
+	err := p.bus.Write(bus.PlaneCS3, sel, val)
+	if err != nil && p.writeErr != nil {
 		p.writeErr(err)
 	}
+	return err == nil
+}
+
+// pair writes a DAC's low byte, then its high byte, which latches both; the
+// high byte is not written after a low one that failed.
+// TRLC-LINKS: REQ-SDS-001
+func (p *panelPort) pair(lo, hi, code uint16) bool {
+	return p.w3(lo, code&0xff) && p.w3(hi, code>>8)
+}
+
+// again stages anew what a flush could not write, unless something newer was
+// staged meanwhile: the code kept is then that one.
+// TRLC-LINKS: REQ-SDS-001
+func (p *panelPort) again(dirty *bool) {
+	p.mu.Lock()
+	*dirty = true
+	p.mu.Unlock()
 }
 
 // flushLamps writes a staged lamp word: the latch strobe is one indivisible
@@ -108,16 +129,18 @@ func (p *panelPort) flushLamps() {
 	if p.lampLag != nil {
 		p.lampLag(time.Since(at))
 	}
-	p.w3(cs3LEDStrobe, 0)
-	p.w3(cs3LEDHi, word>>8)
-	p.w3(cs3LEDLo, word&0xff)
-	p.w3(cs3LEDStrobe, 1)
+	ok := p.w3(cs3LEDStrobe, 0)
+	ok = p.w3(cs3LEDHi, word>>8) && ok
+	ok = p.w3(cs3LEDLo, word&0xff) && ok
+	if ok = p.w3(cs3LEDStrobe, 1) && ok; !ok {
+		p.again(&p.ledDirty)
+	}
 }
 
 // flush writes everything staged, in order: the lamps, the offset DACs (low
 // byte, then the self-latching high byte), then the trigger level quad (both
 // lanes the same code, high bytes self-latch). It reports whether a level
-// was written, and which.
+// was written, and which. What fails is written again at the next flush.
 // TRLC-LINKS: REQ-SDS-001
 func (p *panelPort) flush() (level bool, code uint16) {
 	p.mu.Lock()
@@ -127,23 +150,21 @@ func (p *panelPort) flush() (level bool, code uint16) {
 	p.offDirty = [2]bool{}
 	p.mu.Unlock()
 	p.flushLamps()
+	p.moved = p.moved || level || offDirty[0] || offDirty[1]
 	if offDirty[0] || offDirty[1] {
 		p.scaleGen.Add(1)
 	}
-	if offDirty[0] {
-		p.w3(cs3OffC1Lo, off[0]&0xff)
-		p.w3(cs3OffC1Hi, off[0]>>8)
+	if offDirty[0] && !p.pair(cs3OffC1Lo, cs3OffC1Hi, off[0]) {
+		p.again(&p.offDirty[0])
 	}
-	if offDirty[1] {
-		p.w3(cs3OffC2Lo, off[1]&0xff)
-		p.w3(cs3OffC2Hi, off[1]>>8)
+	if offDirty[1] && !p.pair(cs3OffC2Lo, cs3OffC2Hi, off[1]) {
+		p.again(&p.offDirty[1])
 	}
 	if level {
-		lo, hi := code&0xff, code>>8
-		p.w3(cs3LevelALo, lo)
-		p.w3(cs3LevelAHi, hi)
-		p.w3(cs3LevelBLo, lo)
-		p.w3(cs3LevelBHi, hi)
+		a := p.pair(cs3LevelALo, cs3LevelAHi, code)
+		if b := p.pair(cs3LevelBLo, cs3LevelBHi, code); !a || !b {
+			p.again(&p.lvlDirty)
+		}
 	}
 	return level, code
 }

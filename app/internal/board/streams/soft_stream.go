@@ -105,7 +105,8 @@ type softStream struct {
 	// and the decoder's lead) the words are left out and the decoder skips
 	// them, so a quiet bus costs no decoding; leadWords of it come back
 	// before the next edge.
-	idleWords, skipped   int
+	idleWords            int
+	skipped              uint64
 	keepWords, leadWords int
 	lvl                  [2]uint16 // each line's last word: 0 or 0xFFFF when quiet
 	haveLvl              bool
@@ -122,6 +123,8 @@ type softStream struct {
 	last                 [2]uint16
 	haveLast             bool
 	losses               int
+	lossDue              bool // words lost, not yet in the transcript: how many is known at the next start
+	fails                int  // starts in a row that brought no word
 
 	// The digital stream's lines queued and decoded as their edges
 	// (decode.EdgeLine), for a decoder with an edge entry: its decode
@@ -514,6 +517,8 @@ func (s *softStream) pending() int {
 func (s *softStream) modeText(elapsed time.Duration) string {
 	t := ""
 	switch {
+	case s.phase == softDone && s.err != nil:
+		return "stopped: " + s.err.Error()
 	case s.gapFree && s.bits && s.client:
 		t = fmt.Sprintf("gap-free, browser decode of the %.3g us digital stream", s.sampleS*1e6)
 	case s.gapFree && s.bits:
@@ -593,11 +598,9 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		}
 		return err
 	}
-	pending := len(s.pendA)
-	if s.edges {
-		pending = s.pendEA.N
-	}
-	s.sessBase, s.sessAt = s.dec.Next()+uint64(pending), d.h.clock().Now()
+	now := d.h.clock().Now()
+	s.noteLost(now)
+	s.sessBase, s.sessAt = s.dec.Next()+uint64(s.pending()), now //nolint:gosec // G115: a count of samples
 	s.streaming, s.expected, s.haveLast = true, 0, false
 	// The session's first words come from wherever the line is: a frame
 	// they cut is no frame of the transcript.
@@ -614,6 +617,27 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		}
 	}
 	return nil
+}
+
+// noteLost puts the words lost since softLoss in the transcript and moves
+// the decoder past them, so that what comes next keeps its time: the
+// samples the session's time holds at now less those it brought. It counts
+// the stream's words, one at the least.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) noteLost(now time.Time) {
+	if !s.lossDue {
+		return
+	}
+	s.lossDue = false
+	at := s.dec.Next()
+	lost := int64(now.Sub(s.sessAt).Seconds()/s.sampleS) - int64(at-s.sessBase) //nolint:gosec // G115: a session's samples
+	word := int64(2)                                                            // a peak word's samples a line
+	if s.bits {
+		word = 16
+	}
+	words := max(lost/word, 1)
+	s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(at), Count: uint32(min(words, math.MaxUint32))}) //nolint:gosec // G115: bounded here
+	s.skipSamples(uint64(words * word))                                                                                             //nolint:gosec // G115: positive
 }
 
 // softStreamStop ends the stream session, if one runs.
@@ -673,7 +697,9 @@ func (d *DecodedStreams) softDrain(s *softStream) {
 	if !s.streaming {
 		if err := d.softStreamStart(s); err != nil {
 			d.h.busErr(err)
-			d.h.sleepBeating(100 * time.Millisecond)
+			if !d.softStartFailed(s, err) {
+				d.h.sleepBeating(100 * time.Millisecond)
+			}
 			return
 		}
 	}
@@ -707,6 +733,8 @@ func (d *DecodedStreams) softDrain(s *softStream) {
 			break
 		}
 		if err != nil {
+			d.softIn(s, raw) // what came before it
+			raw = raw[:0]
 			d.softLoss(s, err)
 			break
 		}
@@ -725,6 +753,29 @@ func (d *DecodedStreams) softDrain(s *softStream) {
 			d.h.clock().Sleep(5 * time.Millisecond)
 		}
 	}
+}
+
+// softStartsMax bounds the starts in a row that bring no word: a refusal
+// that passes (a bank still draining, an image loading again) is gone in a
+// few tenths of a second, one that stays is not waited for.
+const softStartsMax = 10
+
+// softStartFailed counts a start that failed, or faulted before its first
+// word; at softStartsMax in a row the stream ends and says why, as nothing
+// will come. It reports that end.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (d *DecodedStreams) softStartFailed(s *softStream, err error) bool {
+	if s.fails++; s.fails < softStartsMax || s.phase != softStreaming {
+		return false
+	}
+	s.noteLost(d.h.clock().Now())
+	s.err, s.phase = fmt.Errorf("the stream does not start: %w", err), softDone
+	if s.client {
+		s.client = false
+		d.ctap.end(s.err.Error())
+	}
+	d.h.logf("engine: %s stream: %v (%d tries)", s.decoder.Name, s.err, s.fails)
+	return true
 }
 
 // softPeekStep decodes the next piece of the worker's ring where its DMA put
@@ -785,8 +836,9 @@ func (d *DecodedStreams) softReadStep(s *softStream, raw []byte) (out []byte, mo
 		err = fmt.Errorf("stream ordinal %d, want %d", first, s.expected)
 	}
 	if err != nil {
+		d.softIn(s, raw[:at]) // what came before it
 		d.softLoss(s, err)
-		return raw, false
+		return raw[:0], false
 	}
 	if n == 0 {
 		return raw, false
@@ -822,12 +874,18 @@ func (d *DecodedStreams) softLoss(s *softStream, err error) {
 	d.h.logf("engine: software stream lost words after %d: %v", s.expected, err)
 	d.h.noteStreamLoss(s.expected)
 	d.softPush(s) // what arrived before the loss
-	s.dec.Skip(0)
+	s.leaveOut()  // and the quiet words before it
 	s.haveLast = false
-	s.idleWords, s.skipped, s.haveLvl = 0, 0, false
-	s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: 1})
+	s.idleWords, s.haveLvl = 0, false
+	// A stream that ended on its stop value lost nothing it still reads.
+	s.lossDue = s.phase == softStreaming
 	s.clientBreak = true
 	d.softStreamStop(s)
+	if s.expected > 0 {
+		s.fails = 0
+	} else if d.softStartFailed(s, err) {
+		return
+	}
 	if s.ring {
 		// The on-chip stream has 50 ms of slack, the SRAM drum's a second:
 		// a stream that lost words with the ring goes on without it.
@@ -894,11 +952,13 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 		quiet := s.haveLvl && a == s.lvl[0] && b == s.lvl[1] && (a == 0 || a == 0xFFFF) && (b == 0 || b == 0xFFFF)
 		switch {
 		case quiet:
-			if s.idleWords++; s.idleWords > s.keepWords {
-				s.feedBits(raw[4*from : 4*i])
-				from = i + 1
-				s.skipped++
+			if s.idleWords < s.keepWords {
+				s.idleWords++ // no further: a line may rest for days
+				break
 			}
+			s.feedBits(raw[4*from : 4*i])
+			from = i + 1
+			s.skipped++
 		case s.skipped > 0:
 			s.feedBits(raw[4*from : 4*i])
 			from = i
@@ -906,10 +966,11 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 			if s.phase != softStreaming {
 				return
 			}
-			lead := min(s.skipped, s.leadWords)
-			s.dec.Skip(16 * (s.skipped - lead))
+			lead := int(min(s.skipped, uint64(s.leadWords))) //nolint:gosec // G115: at most leadWords
+			s.skipped -= uint64(lead)                        //nolint:gosec // G115: at most skipped
+			s.leaveOut()
 			s.queueLevel(16*lead, two)
-			s.skipped, s.idleWords = 0, 0
+			s.idleWords = 0
 		default:
 			s.idleWords = 0
 		}
@@ -917,6 +978,25 @@ func (d *DecodedStreams) feedBitsQuiet(s *softStream, raw []byte) {
 		s.haveLvl = true
 	}
 	s.feedBits(raw[4*from:])
+}
+
+// leaveOut moves the decoder past the quiet words left out (skipped).
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) leaveOut() {
+	s.skipSamples(16 * s.skipped)
+	s.skipped = 0
+}
+
+// skipSamples moves the decoder past n samples. A line's rest is counted in
+// 64 bits, the decoder's own step is an int, 32 bits on the device: nine
+// minutes of rest at a quarter microsecond a sample are past it.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) skipSamples(n uint64) {
+	const most = 1 << 30
+	for ; n > most; n -= most {
+		s.dec.Skip(most)
+	}
+	s.dec.Skip(int(n)) //nolint:gosec // G115: at most 2^30
 }
 
 // queueLevel queues n samples of each line's quiet level (s.lvl), line B
@@ -1544,7 +1624,7 @@ func edgesUpTo(line []uint8, most int) int {
 func (d *DecodedStreams) softCapture(s *softStream) {
 	feature, longest, _, _ := decode.StreamTiming(s.proto, float64(s.p.Baud))
 	if s.proto == softOneWire && s.p.Overdrive {
-		feature /= 10
+		feature, longest = feature/10, longest/10 // as beginSoftStream has them
 	}
 	if !s.armed {
 		d.softArmCapture(s, feature, longest)
@@ -1718,6 +1798,7 @@ func (d *DecodedStreams) softFreeze(ctx context.Context, id sramcapture.RecordId
 		if s.client {
 			d.softClientFrames(s)
 		}
+		s.noteLost(d.h.clock().Now())
 	}
 	if s.client {
 		s.client = false

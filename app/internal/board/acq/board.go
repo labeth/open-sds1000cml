@@ -78,8 +78,9 @@ type Board struct {
 	quadOff    atomic.Bool // the one-channel 1 GS/s mode is off (SetOneChannelMode)
 	scan       panelScanState
 	adc        adcHealth
-	tune       Tuning // the live tuning knobs (tuning.go)
-	acMean     acMean // the channels' means an AC-coupled channel's codes are read from (trigger_ac.go)
+	tune       Tuning    // the live tuning knobs (tuning.go)
+	acMean     acMean    // the channels' means an AC-coupled channel's codes are read from (trigger_ac.go)
+	movedAt    time.Time // the last relay, gain, offset or level write not waited for yet (settleFrontEnd)
 
 	beatFn    func()                        // the owner's heartbeat (SetBeat); nil: none
 	levelDAC  func() (code uint16, ok bool) // the comparator DAC's code from the controllers' level (SetLevelDAC)

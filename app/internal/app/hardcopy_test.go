@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,5 +23,39 @@ func TestSaveHardcopyNumbers(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, name)); string(b) != "png" {
 		t.Fatalf("content %q", b)
+	}
+}
+
+// cutFile is a stick's file: full, or pulled before the picture is on it.
+type cutFile struct {
+	full, pulled bool
+	synced       bool
+	closed       int
+}
+
+func (f *cutFile) Write(b []byte) (int, error) {
+	if f.full {
+		return len(b) / 2, errors.New("no space left on device")
+	}
+	return len(b), nil
+}
+
+func (f *cutFile) Sync() error {
+	if f.synced = true; f.pulled {
+		return errors.New("input/output error")
+	}
+	return nil
+}
+
+func (f *cutFile) Close() error { f.closed++; return nil }
+
+// PRINT reports a picture saved when it is on the stick, not before.
+// TRLC-LINKS: REQ-SDS-136
+func TestAPictureIsSavedWhenItIsOnTheStick(t *testing.T) {
+	for _, f := range []*cutFile{{}, {full: true}, {pulled: true}} {
+		err := writeWhole(f, []byte("png"))
+		if (err != nil) != (f.full || f.pulled) || f.closed != 1 || !f.full && !f.synced {
+			t.Errorf("%+v: %v", *f, err)
+		}
 	}
 }

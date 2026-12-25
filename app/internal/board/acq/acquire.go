@@ -244,6 +244,10 @@ func (a *acquirerFacet) Arm() error {
 		}
 		commit, settle = commit || applied, settle || applied
 	}
+	// The offset DACs a range's change staged, and the level's, before the
+	// capture: written after it, they moved the trace within the record.
+	b.flushPanel()
+	b.settleFrontEnd()
 	cfg := b.staged()
 	var err error
 	if b.planned.peaks {
