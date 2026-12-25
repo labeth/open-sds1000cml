@@ -353,6 +353,7 @@ func (b *Board) streamWrites() {
 func (b *Board) writeFrontEnd() (bool, error) {
 	wrote, err := b.frontEnd.write()
 	if wrote {
+		b.movedAt = b.now()
 		b.panel.scaleGen.Add(1)
 	}
 	return wrote, err

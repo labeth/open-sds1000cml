@@ -243,6 +243,10 @@ func (a *acquirerFacet) Arm() error {
 		}
 		commit = commit || applied
 	}
+	// The offset DACs a range's change staged, and the level's, before the
+	// capture: written after it, they moved the trace within the record.
+	b.flushPanel()
+	b.settleFrontEnd()
 	ctx, cancel := context.WithTimeout(context.Background(), armTimeout)
 	cfg := b.staged()
 	err := b.mem.Arm(ctx, *cfg)

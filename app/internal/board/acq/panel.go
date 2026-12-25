@@ -49,6 +49,9 @@ type panelPort struct {
 	// the data captured across one.
 	scaleGen atomic.Uint64
 
+	// moved: a flush wrote an offset or level DAC since Arm last looked.
+	moved bool
+
 	// lampLag hears how long a lamp word waited for its flush.
 	lampLag func(time.Duration)
 	// writeErr hears a failed write.
@@ -127,6 +130,7 @@ func (p *panelPort) flush() (level bool, code uint16) {
 	p.offDirty = [2]bool{}
 	p.mu.Unlock()
 	p.flushLamps()
+	p.moved = p.moved || level || offDirty[0] || offDirty[1]
 	if offDirty[0] || offDirty[1] {
 		p.scaleGen.Add(1)
 	}

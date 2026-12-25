@@ -55,7 +55,38 @@ func (p *platformFacet) Service() {
 		}
 		b.stopped = b.stopped || wrote // the next Arm is a commit arm all the same
 	}
-	b.panel.flush()
+	b.flushPanel()
+}
+
+// flushPanel writes what the panel plane has staged and notes when a DAC
+// moved. OWNER.
+// TRLC-LINKS: REQ-SDS-001
+func (b *Board) flushPanel() (level bool, code uint16) {
+	level, code = b.panel.flush()
+	if b.panel.moved {
+		b.panel.moved, b.movedAt = false, b.now()
+	}
+	return level, code
+}
+
+// frontEndSettle is how long the input is given after the last relay, gain,
+// offset or level write before a capture starts. The vendor's own arm waits
+// 2 ms after its DAC writes (spec 09 section 4), five times what the relays
+// need (400 us, spec 06 section 4.4). The step of an AC-coupled input lasts
+// far longer than any wait here: its record shows it, as the signal it is.
+const frontEndSettle = 2 * time.Millisecond
+
+// settleFrontEnd waits out what is left of frontEndSettle; nothing when
+// nothing was written of late, as at every arm of a running acquisition.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
+func (b *Board) settleFrontEnd() {
+	if b.movedAt.IsZero() {
+		return
+	}
+	if d := frontEndSettle - b.now().Sub(b.movedAt); d > 0 {
+		b.pause(min(d, frontEndSettle)) // a clock set back meanwhile waits no longer
+	}
+	b.movedAt = time.Time{}
 }
 
 // Worker is nil: the composition starts the acquisition worker itself
@@ -120,7 +151,7 @@ func (b *Board) StageLevelDAC(code uint16) { b.panel.stageLevel(code) }
 // FlushPanel writes everything staged on the panel plane and reports
 // whether a level code was written, and which. OWNER.
 // TRLC-LINKS: REQ-SDS-001
-func (b *Board) FlushPanel() (level bool, code uint16) { return b.panel.flush() }
+func (b *Board) FlushPanel() (level bool, code uint16) { return b.flushPanel() }
 
 // FlushLamps writes a staged lamp word. OWNER.
 // TRLC-LINKS: REQ-SDS-001
