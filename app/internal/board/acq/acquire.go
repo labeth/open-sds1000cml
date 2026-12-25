@@ -234,8 +234,6 @@ func (a *acquirerFacet) Arm() error {
 	b.followACLevel()
 	commit := b.stopped || b.stageGen != b.armedGen
 	b.quadFrontEnd(b.planned.quad, int(b.planned.quadCh))
-	b.scaleBuf = [2]sample.Scale{b.levelScale(0), b.levelScale(1)}
-	b.armedScale = b.scaleBuf[:]
 	if b.frontEnd != nil {
 		applied, err := b.writeFrontEnd()
 		if err != nil {
@@ -243,6 +241,7 @@ func (a *acquirerFacet) Arm() error {
 		}
 		commit = commit || applied
 	}
+	b.taken, b.takenOK = b.armFrontEnd(), true
 	ctx, cancel := context.WithTimeout(context.Background(), armTimeout)
 	cfg := b.staged()
 	err := b.mem.Arm(ctx, *cfg)

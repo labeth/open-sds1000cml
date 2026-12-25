@@ -90,33 +90,61 @@ func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 // TRLC-LINKS: REQ-SDS-011
 func (ts *trigState) stagedPart() *trigPart { return &ts.parts[ts.cur] }
 
-// levelScale is channel ch's record codes in volts at the probe tip: the
-// front end's V/div and offset as the next Arm leaves them, or without a front end (no SPI to it, the
-// register path, the engine's tests) a nominal 1 V/div without offset, so
-// levels the owner converted the same way come back as the codes they were.
-// TRLC-LINKS: REQ-SDS-011
-func (b *Board) levelScale(ch int) sample.Scale {
-	if b.frontEnd != nil {
-		if fe := b.frontEnd.pending(ch & 1); fe.VoltsDiv > 0 {
-			if s, ok := b.acScale(ch, fe); ok {
-				return s // an AC-coupled channel's codes from its mean (trigger_ac.go)
-			}
-			return sample.Scale{Zero: sample.Mid8, PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe), OffsetV: fe.OffsetV}
-		}
-	}
-	return sample.Scale{Zero: sample.Mid8, PerCode: 1.0 / CodesPerDiv}
+// RecordFrontEnd is the front end a record is taken at: what its codes are
+// in volts. A V/div or offset set since is the next capture's; a record
+// labelled with it read other volts than it held, and its trigger showed no
+// edge at the level.
+type RecordFrontEnd struct {
+	scale [2]sample.Scale // the channels' codes in volts at the probe tip
+	dc    [2]sample.Scale // the same with no AC coupling
 }
 
-// recordScale is levelScale as the last arm left it: the halted record's. A
-// V/div or offset set since is the next capture's; a record labelled with it
-// read other volts than it held, and its trigger showed no edge at the level.
-// TRLC-LINKS: REQ-SDS-011, REQ-SDS-010
-func (b *Board) recordScale(ch int) sample.Scale {
-	if ch < len(b.armedScale) {
-		return b.armedScale[ch]
+// frontEndAs is the front end as get gives its channels, or without one (no
+// SPI to it, the register path, the engine's tests) a nominal 1 V/div without
+// offset, so levels the owner converted the same way come back as the codes
+// they were.
+// TRLC-LINKS: REQ-SDS-011
+func (b *Board) frontEndAs(get func(f *frontEndFacet, ch int) hal.Channel) (r RecordFrontEnd) {
+	for ch := range 2 {
+		dc := sample.Scale{Zero: sample.Mid8, PerCode: 1.0 / CodesPerDiv}
+		r.scale[ch], r.dc[ch] = dc, dc
+		if b.frontEnd == nil {
+			continue
+		}
+		fe := get(b.frontEnd, ch)
+		if !(fe.VoltsDiv > 0) {
+			continue
+		}
+		dc = sample.Scale{Zero: sample.Mid8, PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe), OffsetV: fe.OffsetV}
+		r.scale[ch], r.dc[ch] = dc, dc
+		if s, ok := b.acScale(ch, fe, dc); ok {
+			r.scale[ch] = s // an AC-coupled channel's codes from its mean (trigger_ac.go)
+		}
 	}
-	return b.levelScale(ch)
+	return r
 }
+
+// armFrontEnd is the front end as the next Arm leaves it.
+// TRLC-LINKS: REQ-SDS-011
+func (b *Board) armFrontEnd() RecordFrontEnd { return b.frontEndAs((*frontEndFacet).pending) }
+
+// levelScale is channel ch's record codes in volts at the probe tip: the
+// front end's V/div and offset as the next Arm leaves them.
+// TRLC-LINKS: REQ-SDS-011
+func (b *Board) levelScale(ch int) sample.Scale { return b.armFrontEnd().scale[ch&1] }
+
+// recordFrontEnd is the front end the halted record was taken at.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-010
+func (b *Board) recordFrontEnd() RecordFrontEnd {
+	if b.takenOK {
+		return b.taken
+	}
+	return b.armFrontEnd()
+}
+
+// recordScale is channel ch's codes of the halted record in volts.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-010
+func (b *Board) recordScale(ch int) sample.Scale { return b.recordFrontEnd().scale[ch&1] }
 
 // CodeVolts is record code (fractional for a learned level) on channel ch
 // in volts at the probe tip, the inverse of Program's conversion: a level
@@ -140,7 +168,7 @@ type trigInputs struct {
 // trigInputs is the board's inputs now.
 // TRLC-LINKS: REQ-SDS-011
 func (b *Board) trigInputs() trigInputs {
-	in := trigInputs{scale: [2]sample.Scale{b.levelScale(0), b.levelScale(1)}, caps: b.trig.caps}
+	in := trigInputs{scale: b.armFrontEnd().scale, caps: b.trig.caps}
 	if b.trig.offsets != nil {
 		in.offsets, in.haveOffsets = *b.trig.offsets, true
 	}
