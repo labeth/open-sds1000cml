@@ -133,7 +133,9 @@ func (m *sram) recall(offset, count, bucket uint32, dst io.Writer) (int64, error
 				copy(m.buf[k:], []byte{0, lo, 0, lo})
 				k += 4
 			default:
-				copy(m.buf[k:], []byte{lo, lo, hi, hi})
+				// CH1's and CH2's, CH2's half a sample later: a record of the
+				// one-channel mode is all four in time order
+				copy(m.buf[k:], []byte{lo, m.code(t + word/4), hi, m.code(t + 3*word/4)})
 				k += 4
 			}
 		}

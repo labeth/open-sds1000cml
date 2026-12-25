@@ -39,6 +39,8 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 		return rollPlanOf(r), nil
 	case r.Mode == hal.RollMode || r.Mode == hal.Stream:
 		return hal.Plan{}, hal.Refuse("roll and stream plans", "they run on the stream image through the Streamer")
+	case r.Mode == hal.Average || r.Mode == hal.HighRes && r.PrecisionHz <= 0:
+		return hal.Plan{}, hal.Refuse("acquisition mode", "the FPGA records samples as they come: averaging and the enhanced resolution's filter are math on the records")
 	case r.Depth < 0:
 		return hal.Plan{}, hal.Refuse("record depth", "a depth is a count of samples")
 	}
@@ -50,6 +52,9 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	trig := r.Trigger
 	r.Trigger = nil
 	p := PlanSRAM(r.TimePerDivS)
+	if r.Mode == hal.HighRes {
+		p = precisionPlan(r.TimePerDivS, r.PrecisionHz)
+	}
 	if live, ok := LiveSRAMPlan(p, r.ScreenSamples); r.ScreenSamples > 0 && ok {
 		// a reader of about ScreenSamples a screen: a record of a screen
 		// and a half, decimated to them, is captured and read in a fraction
