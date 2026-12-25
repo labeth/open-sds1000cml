@@ -33,6 +33,7 @@ import (
 type sram struct {
 	acq.Memory
 	signal func(id uint32, ns float64) float64
+	every  bool // a bucket's extremes are of all its samples, not of two
 	cfg    sramcapture.Config
 	armed  atomic.Pointer[sramcapture.Config] // cfg, for the test
 	at     time.Time
@@ -147,6 +148,14 @@ func (m *sram) recall(offset, count, bucket uint32, dst io.Writer) (int64, error
 			if bucket > 0 {
 				lo, hi = min(lo, hi), max(lo, hi)
 			}
+			for k := uint32(0); m.every && k < bucket; k++ {
+				a := m.code(t + float64(k)*word)
+				b := a
+				if !q {
+					b = m.code(t + (float64(k)+.5)*word)
+				}
+				lo, hi = min(lo, a, b), max(hi, a, b)
+			}
 			switch {
 			case q && bucket > 0:
 				copy(m.buf[k:], []byte{0, lo, 0, lo, 0, hi, 0, hi})
@@ -195,7 +204,8 @@ type recordRig struct {
 	*scopeapp.Env
 	t   *testing.T
 	url string
-	mem *sram // newRecordRig's
+	mem *sram // newRecordRigOn's
+	c   *composition
 }
 
 // newRecordRig runs the application on signal. When the test ends no hold on a
@@ -203,7 +213,12 @@ type recordRig struct {
 // overwritten meanwhile, so that who still reads it is seen.
 func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *recordRig {
 	t.Helper()
-	m := &sram{signal: signal}
+	return newRecordRigOn(t, &sram{signal: signal})
+}
+
+// newRecordRigOn is newRecordRig over fabric m.
+func newRecordRigOn(t *testing.T, m *sram) *recordRig {
+	t.Helper()
 	r := rigOn(t, m, nullBus{}, rigImages{m: m})
 	r.mem = m
 	return r
@@ -257,7 +272,7 @@ func rigOn(t *testing.T, m acq.Memory, p bus.Bus, im acq.ImageSwitcher) *recordR
 		}
 		slotsKept(t, env)
 	})
-	return &recordRig{Env: env, t: t, url: srv.URL}
+	return &recordRig{Env: env, t: t, url: srv.URL, c: c}
 }
 
 // slotsKept fails the test when a hold on a long record was forgotten or

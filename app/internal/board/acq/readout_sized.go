@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 
+	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
@@ -105,7 +106,9 @@ func (b *Board) sizeWindows(req hal.ReadRequest, dst []*sample.Frame) (hal.ReadR
 			raw = sample.RawFullRate
 		}
 		out.Windows[i] = hal.Window{Role: w.Role, StartSample: a0, Span: a1 - a0, Want: raw}
-		if err := b.recordStore(req.Store, f, int(a1-a0)); err != nil {
+		if w.Role == sample.Stretch {
+			*f = *b.stretchFrame(i, int(a1-a0))
+		} else if err := b.recordStore(req.Store, f, int(a1-a0)); err != nil {
 			return req, nil, err
 		}
 		f.SampleS = b.armedPlan.SampleS
@@ -114,12 +117,8 @@ func (b *Board) sizeWindows(req hal.ReadRequest, dst []*sample.Frame) (hal.ReadR
 		}
 		if m.FractionBits == 8 {
 			for ch := range f.Traces {
-				t := &f.Traces[ch]
-				if t.Absent() {
-					continue
-				}
-				if t.Precision = t.Precision[:cap(t.Precision)]; len(t.Precision) == 0 {
-					t.Precision = make([]uint16, a1-a0)
+				if t := &f.Traces[ch]; !t.Absent() {
+					t.Precision = core.QBuffer(t.Precision, int(a1-a0))
 				}
 			}
 		}
@@ -162,6 +161,26 @@ func (b *Board) recordStore(store func(int) (sample.Hold, error), f *sample.Fram
 		}
 	}
 	return nil
+}
+
+// stretchFrame is an empty frame of n samples a channel for the stretch
+// (sample.Stretch) that is window i of a read, in storage kept for the next
+// read of one: twice a second its codes and precision words were garbage.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-040
+func (b *Board) stretchFrame(i, n int) *sample.Frame {
+	for len(b.scratch.stretch) <= i {
+		b.scratch.stretch = append(b.scratch.stretch, stretchStore{})
+	}
+	s, f := &b.scratch.stretch[i], RecordFrame(0)
+	for ch := range f.Traces {
+		if cap(s.codes[ch]) < n {
+			s.codes[ch], s.q[ch] = make([]uint8, n), make([]uint16, n)
+		}
+		t := &f.Traces[ch]
+		t.Codes8, t.Valid = s.codes[ch][:n], n
+		t.Precision = s.q[ch][:0] // storage for the calibrated words
+	}
+	return f
 }
 
 // fabricEnvelope reports a peak-pairs window w of record m that the

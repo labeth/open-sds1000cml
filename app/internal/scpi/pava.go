@@ -134,7 +134,7 @@ func (h *Handler) measure(ch int) *measure.Result {
 		}
 		r = r.WithClip(measure.TraceClips(t, min(f.Len(), len(sig))))
 		if r != nil && f.Content == sample.PeakPairs {
-			r = r.WithEnvelopeTiming(sig[:valid], vpc, offV, f.SampleS).WithEdgeDetail(vpc, offV, measure.EdgeWindows(f, ch)...)
+			r = r.OfEnvelope(f, ch, sig[from:valid], vpc, offV, f.SampleS, cpl)
 		}
 	})
 	if r != nil && h.inverted(ch) {

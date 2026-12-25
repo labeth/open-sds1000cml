@@ -18,8 +18,8 @@ import (
 // converters' interleave calibration corrects a full-rate record; an
 // envelope's extremes lose the converters' offsets and are put in time
 // order. Each window is conditioned as its role is used: the screen's
-// main window whole, an edge window calibrated into precision words of its
-// own, a view window's codes corrected and its precision words dropped.
+// main window whole and a stretch as that is, so that both measure alike, an
+// edge window calibrated into precision words of its own, a view window's codes corrected and its precision words dropped.
 
 // condState is the conditioning's calibration and working state (owner
 // only).
@@ -89,8 +89,8 @@ func (b *Board) condition(m sramcapture.Metadata, w hal.Window, ww window, f *sa
 		return
 	}
 	switch r := w.Role; {
-	case r == sample.Main:
-		b.conditionMain(m, ww.bucket, f)
+	case r == sample.Main || r == sample.Stretch:
+		b.conditionMain(m, r, ww.bucket, f)
 	case r == sample.Edge || r == sample.EdgeOpp:
 		b.conditionEdge(m, f)
 	case r >= sample.RoleView(0):
@@ -105,13 +105,14 @@ func fullRate(m sramcapture.Metadata, bucket uint32) bool {
 	return bucket == 0 && m.Decimation <= 1 && m.FractionBits == 0
 }
 
-// conditionMain conditions the screen's window: a decimated record's
+// conditionMain conditions the screen's window, or a stretch (which the
+// calibration and the converters' health do not watch): a decimated record's
 // words rounded to codes, then an envelope's converter offsets and time order or
 // a full-rate record's interleave calibration. Precision words a
 // calibration writes take the frame's precision storage (a slice of its
 // capacity, empty, stands for none); storage it did not fill is dropped.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-012, REQ-SDS-016, REQ-SDS-037, REQ-SDS-040
-func (b *Board) conditionMain(m sramcapture.Metadata, bucket uint32, f *sample.Frame) {
+func (b *Board) conditionMain(m sramcapture.Metadata, role sample.Role, bucket uint32, f *sample.Frame) {
 	c := &b.cond
 	n := f.Len()
 	q1, q2 := f.Precision(0), f.Precision(1)
@@ -119,7 +120,7 @@ func (b *Board) conditionMain(m sramcapture.Metadata, bucket uint32, f *sample.F
 	if !full {
 		f.Traces[0].Precision, f.Traces[1].Precision = nil, nil
 	}
-	if bucket == 0 && m.Decimation <= 1 && m.FractionBits == 0 && m.SamplesPerWord == 2 {
+	if role == sample.Main && bucket == 0 && m.Decimation <= 1 && m.FractionBits == 0 && m.SamplesPerWord == 2 {
 		if b.cond.observe != nil {
 			c.observe(f.Codes8(0)[:n], f.Codes8(1)[:n])
 		}
