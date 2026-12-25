@@ -452,9 +452,9 @@ gives the smooth rise the band-limited edge actually has. `sin(x)/x` reconstruct
 interpolation touches only **real captured samples**; no sample is fabricated.
 
 A roll view's samples no capture covered (`Frame.Held`: the last value held between back-to-back
-captures, and the view's past before the first) are drawn in the channel colour dimmed to about
-40 % (`heldColor`; the web: the same samples at alpha 0.35), so they do not read as signal;
-measurements read the view's longest captured stretch (`Frame.MeasureRange`).
+captures, and the view's past before the first) are a gap: a column that holds no captured sample is
+left empty and no line leads across it, on the LCD and the web alike; measurements, decodes and
+spectra read the view's longest captured stretch (`measure.Range`).
 
 **Zoom into a live min/max frame.** The frame's pairs span the whole screen; zoomed until fewer of
 them than plot columns are shown, a magnified bucket's pair would draw as a slope (a 1 MHz square at
@@ -499,7 +499,7 @@ What the plot shows is always named: a fresh capture, an earlier one, or none.
 - An **earlier record** shown while a trigger waits or a Single is armed has its traces dimmed to 7/15
   of the channel colour over `plot`, its readings dimmed, and a status text: "Armed · previous
   frame", "No crossing · previous frame". A finished Single reads "Single captured · frame N".
-- **Stretches no capture covered** in a roll view are drawn as in §6.2 (`heldColor`).
+- **Stretches no capture covered** in a roll view are left empty as in §6.2.
 - The engine's **loading** work (an image or a full record) shows, once it has taken 150 ms, as a
   percentage and a 2-pixel progress bar in the head, or beside the text line of the focus view.
 

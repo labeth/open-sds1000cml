@@ -252,16 +252,20 @@ func (r *rollState) block(gap int, raw []byte) hal.StreamBlock {
 	add := func(k int, v [2]uint16, held bool) {
 		for k > 0 {
 			t := min(k, g-r.accN)
-			r.acc[0] += int64(t) * int64(v[0])
-			r.acc[1] += int64(t) * int64(v[1])
 			r.accN += t
-			if held {
+			if held { // no capture covered it: not in the mean
 				r.accHeld += t
+			} else {
+				r.acc[0] += int64(t) * int64(v[0])
+				r.acc[1] += int64(t) * int64(v[1])
 			}
 			k -= t
 			if r.accN == g {
-				r.q[0] = append(r.q[0], uint16(r.acc[0]/int64(g))) //nolint:gosec // G115: a mean of Q8.8 words
-				r.q[1] = append(r.q[1], uint16(r.acc[1]/int64(g))) //nolint:gosec // G115: a mean of Q8.8 words
+				w := r.last
+				if c := int64(g - r.accHeld); c > 0 {
+					w = [2]uint16{uint16(r.acc[0] / c), uint16(r.acc[1] / c)} //nolint:gosec // G115: means of Q8.8 words
+				}
+				r.q[0], r.q[1] = append(r.q[0], w[0]), append(r.q[1], w[1])
 				r.held = append(r.held, 2*r.accHeld > g)
 				r.accN, r.accHeld, r.acc = 0, 0, [2]int64{}
 			}

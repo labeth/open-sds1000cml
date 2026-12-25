@@ -163,8 +163,8 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   super-resolution read raw samples while in use.
 * **Roll mode.** In AUTO at 10 ms/div and slower the view scrolls instead of waiting for a
   trigger. By default (Roll: Chunked) it is built from back-to-back decimated captures, so a
-  timebase change responds at once; the gaps between captures hold the last value, drawn dimmed,
-  and are left out of measurements. Roll: Stream (the Time tab on the scope; SCOPE, Horizontal on the web)
+  timebase change responds at once; the gaps between captures are left empty in the trace,
+  and measurements, decodes and the FFT do not read across them. Roll: Stream (the Time tab on the scope; SCOPE, Horizontal on the web)
   switches to **gap-free streaming** on the FPGA's `stream` image: every averaged (or min/max)
   sample reaches the ARM, with the scope's SRAM as the stream's buffer, so a pause of the host
   loses nothing; a loss is reported, never silent.

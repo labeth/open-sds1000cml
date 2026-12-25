@@ -103,8 +103,8 @@ func TestRollCaptures(t *testing.T) {
 	}
 }
 
-// A software group averages its captured samples, held ones counted at the
-// last value; a partial group waits for the next capture.
+// A software group averages its captured samples, the held ones left out; a
+// partial group waits for the next capture.
 // TRLC-LINKS: REQ-SDS-010
 func TestRollGroup(t *testing.T) {
 	r := rollState{plan: RollPlan{Group: 3, Screen: 100}, chans: []int{1}}
@@ -120,6 +120,11 @@ func TestRollGroup(t *testing.T) {
 	blk = r.block(2, raw[:4]) // the carried 210, two held at 210: one group, held
 	if _, w := blk.Run(0); len(w) != 1 || w[0] != 210 || !blk.Held[0] || blk.First != 2 {
 		t.Fatalf("held group %v %v first %d", w, blk.Held, blk.First)
+	}
+	// the carried 30, one held at 30, then 90: the mean of the two captured
+	blk = r.block(1, raw[8:])
+	if _, w := blk.Run(0); len(w) == 0 || w[0] != (30+90)/2 || blk.Held[0] {
+		t.Fatalf("a group around a gap: %v held %v", w, blk.Held)
 	}
 }
 
