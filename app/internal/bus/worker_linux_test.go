@@ -471,7 +471,11 @@ func TestAWorkerProcessRepliesThroughTheSharedArea(t *testing.T) {
 	}
 	defer func() { _ = null.Close() }()
 	d := &Dev{fd: int(null.Fd())}
-	if err := d.StartWorker(os.Args[0], t.Logf); err != nil {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.StartWorker(self, t.Logf); err != nil {
 		t.Fatal(err)
 	}
 	conn := &packetConn{Conn: d.remote.conn}

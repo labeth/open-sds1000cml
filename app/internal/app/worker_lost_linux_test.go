@@ -160,7 +160,11 @@ func TestALostWorkerEndsTheApplication(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 		end, envs, up := make(chan error, 1), make(chan *scopeapp.Env, 1), make(chan error, 1)
 		go func() { // the worker's life is this goroutine's thread's
-			err := d.StartWorker(os.Args[0], func(f string, a ...any) {
+			self, err := os.Executable()
+			if err != nil {
+				t.Error(err)
+			}
+			err = d.StartWorker(self, func(f string, a ...any) {
 				if _, pid, ok := strings.Cut(fmt.Sprintf(f, a...), "pid="); ok {
 					_, _ = fmt.Sscan(pid, &worker)
 				}
@@ -201,7 +205,9 @@ func TestALostWorkerEndsTheApplication(t *testing.T) {
 			t.Errorf("after a stop it says %q", n)
 		}
 		stop()
-		<-done
+		if err := <-done; err != nil {
+			t.Errorf("stopped again: %v", err)
+		}
 	}
 	for _, c := range []struct {
 		name  string
