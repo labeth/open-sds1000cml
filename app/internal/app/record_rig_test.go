@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ type sram struct {
 	acq.Memory
 	signal func(id uint32, ns float64) float64
 	cfg    sramcapture.Config
+	armed  atomic.Pointer[sramcapture.Config] // cfg, for the test
 	at     time.Time
 	id     uint32
 	hook   func(done, total int)
@@ -38,6 +40,7 @@ type sram struct {
 
 func (m *sram) Arm(_ context.Context, c sramcapture.Config) error {
 	m.cfg, m.at = c, time.Now()
+	m.armed.Store(&c)
 	m.id++
 	return nil
 }
@@ -171,13 +174,15 @@ type recordRig struct {
 	*scopeapp.Env
 	t   *testing.T
 	url string
+	mem *sram
 }
 
 // newRecordRig runs the application on signal. It ends with
 // the test.
 func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *recordRig {
 	t.Helper()
-	b := acq.New(acq.Config{Memory: &sram{signal: signal}, Panel: nullBus{}})
+	mem := &sram{signal: signal}
+	b := acq.New(acq.Config{Memory: mem, Panel: nullBus{}})
 	c := &composition{acq: b, codes: board.NewModelCodes(nil)}
 	c.fe = analog.New(nullSPI{}, func(time.Duration) {}, nil)
 	c.fe.OnOffset(func(ch int, code uint16) {
@@ -219,7 +224,7 @@ func newRecordRig(t *testing.T, signal func(id uint32, ns float64) float64) *rec
 			t.Error(err)
 		}
 	})
-	return &recordRig{Env: env, t: t, url: srv.URL}
+	return &recordRig{Env: env, t: t, url: srv.URL, mem: mem}
 }
 
 // set changes the instrument's state.
