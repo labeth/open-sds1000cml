@@ -314,6 +314,16 @@ func (c *composition) attach(m *instrument.Model) {
 	}
 }
 
+// workerLost gives the bus's error once the acquisition worker is lost; nil
+// without a bus.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-167
+func (c *composition) workerLost() <-chan error {
+	if c.bus == nil {
+		return nil
+	}
+	return c.bus.WorkerLost()
+}
+
 // options are the SDS1000CML+'s parts of the core's application over its
 // HAL cycle: its power-on state and the state kept beside the model, its
 // UI model's hardware facts, its LCD, its SCPI dialect on VXI-11, its web
@@ -354,6 +364,7 @@ func (c *composition) options() scopeapp.Options {
 			Controls: func(env *scopeapp.Env) instrument.Controls { return env.HALScope.Engine() },
 		},
 		Describe: describe,
+		Failed:   c.workerLost(),
 		OnStop: func() {
 			if c.bus == nil {
 				return
