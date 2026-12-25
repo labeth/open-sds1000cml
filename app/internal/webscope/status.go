@@ -92,11 +92,13 @@ func (s *Scope) status() any {
 		Version:       buildinfo.String(),
 	}
 	// NORMAL, and in AUTO a serial match, zones or a qualifier: the FPGA
-	// fires on those only (the LCD names the trigger it waits for).
+	// fires on those only (the LCD names the trigger it waits for). A board
+	// whose triggers are nearly all dropped waits for a good one, also just
+	// after one.
 	decided := st.Norm || st.SerialMode != 0 || st.ZoneMode != 0 || st.TrigType != 0
 	if sp, ok := s.sc.(interface{ SincePublish() time.Duration }); ok && decided && st.Running {
 		since := sp.SincePublish()
-		if rep.Waiting = since > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)); rep.Waiting {
+		if rep.Waiting = st.Norm && st.TrigRejected || since > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)); rep.Waiting {
 			rep.WaitS = math.Round(since.Seconds())
 		}
 	}
