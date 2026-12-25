@@ -2768,9 +2768,10 @@ requirements:
     workspace is active), which leave an open LCD sheet as it is. The phone's keys and knobs ({"button"|"knob",
     "remote":true}) are answered once they have run and never work the LCD's menus. The menu keys and F-keys are refused.
     The S/DIV, Adjust and Position turns and the Adjust and Position pushes wait while a menu is open there. The Adjust
-    push is refused where it would open one. While Autoset sweeps, every remote change (sheet sets, actions, presets,
-    typed text, workspace keys, keys and knobs, from any client) is refused with the reason; only Autoset itself runs,
-    to cancel the sweep. Each answer lists the rows that call changed, measured on the panel goroutine. An Autoset the
+    push is refused where it would open one. While Autoset sweeps or a search for a bus
+    runs, a change (a sheet set, an action, a preset, typed text, a workspace key, a key or knob, a control of the scope
+    page, SCPI) ends it, and is made on the settings from before; one it does not make way for within 2 s is refused
+    with the reason. Each answer lists the rows that call changed, measured on the panel goroutine. An Autoset the
     phone starts reports its sweep's rows when it ends. The history lives in the phone's browser. It books only those
     rows as the phone's, and every other change as the scope's or another remote's. Live texts (a mask test's counts,
     COMPARE's trigger stability) stay out of the remote's Seq, and SheetsSeq moves only with a sheet value, so an idle

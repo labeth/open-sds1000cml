@@ -364,8 +364,8 @@ behavior:
       Covers all 34 press inputs and eight rotary inputs of specs/08-front-panel.md section 6, and the remote inputs of
       section 7.4. These are application semantics, not hardware qualification. The acquisition images scan the panel's
       serial shift chain and rebuild these words (ADR-PANEL-SERIAL-SCAN); images without the scan have no physical
-      input. API-injected controls use the same handlers. During autoset, all knobs and all buttons except AUTO are
-      ignored and remote changes are refused with the reason. Analog controls require a frontend; missing hardware is
+      input. API-injected controls use the same handlers. During autoset, a key but Print and Help, and a setting
+      made from the panel, a page or SCPI, ends it and is then done; Adjust only moves a selection. Analog controls require a frontend; missing hardware is
       not evidence of a working physical control. Every key is wired. The graph is one input-dispatch flow with mutually
       exclusive alternatives. Conditions are explicit in decision/action text because this model schema has no separate
       guard field. Super-resolution, references, the mask, math and cursors are rows of the sheet (ACQ, MATH/REF and
@@ -397,8 +397,8 @@ behavior:
     - id: STEP-PANEL-IGNORED
       ref: FU-APP-PANEL
       kind: control_action
-      action: 'Autoset owns the controls, or the key or knob only woke the screen: ignore this event without changing
-        settings; a remote change refused during autoset is answered with the reason.'
+      action: 'The key or knob only woke the screen, or Adjust has nothing to move during autoset: ignore this event
+        without changing settings; a remote change autoset does not make way for is answered with the reason.'
       next:
       - STEP-PANEL-DONE
     - id: STEP-PANEL-READY

@@ -408,8 +408,9 @@ func (c *composition) scpiEngine(env *scopeapp.Env) (scopeapp.SCPI, error) {
 	c.scpi = h
 	c.pc.SetInverter(panel.Inverter2(h)) // the CH tabs' Invert rows: the same INVS shadow
 	return scopeapp.SCPI{
-		Exec:   h.HandleLine,
-		Setups: func(s *panel.SharedSetups) { h.SetSetupMemory(s) },
+		Exec:          h.HandleLine,
+		BeforeSetting: h.BeforeSetting,
+		Setups:        func(s *panel.SharedSetups) { h.SetSetupMemory(s) },
 	}, nil
 }
 

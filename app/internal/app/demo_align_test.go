@@ -67,3 +67,21 @@ func TestDemoReplaysCaptures(t *testing.T) {
 	}
 	demotest.Captures(t, prof, demo, "../../../demo/captures", nil)
 }
+
+// A setting made during AUTO or a search for a bus ends it and stands,
+// whichever way it comes in, through this scope's own UI, web and SCPI.
+// TRLC-LINKS: REQ-SDS-167, REQ-SDS-293
+func TestASettingEndsAuto(t *testing.T) {
+	demo, err := os.ReadFile(demoFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prof, err := os.ReadFile("../../profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	demotest.SettingsEndAuto(t, prof, demo, func(o *scopeapp.Options) {
+		own := deviceComposition(t).options()
+		o.UI, o.Web, o.SCPI, o.OnModel = own.UI, own.Web, own.SCPI, own.OnModel
+	})
+}

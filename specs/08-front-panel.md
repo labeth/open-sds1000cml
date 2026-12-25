@@ -710,8 +710,8 @@ did, measured there: the ids of the rows whose value it changed (a timebase coun
 engine applies it at its next capture; `workspace` when it switched the workspace), the notice it raised and
 the sheet values' count after it (`SheetsSeq`). An Autoset it starts is named; when the sweep ends the
 snapshot names it as the last one done with the rows it changed. A key or knob sent with `"remote":true`
-runs the same way and is answered once it has run; it waits while Autoset sweeps (as the panel's own keys
-do), and it never works the LCD's menus: the menu keys and F-keys are refused, the S/DIV, Adjust and
+runs the same way and is answered once it has run; it ends an Autoset that sweeps and then does
+its job (as the panel's own keys do), and it never works the LCD's menus: the menu keys and F-keys are refused, the S/DIV, Adjust and
 Position turns and the Adjust and Position pushes (any key or knob with `"nomenu":true`) wait while a menu
 is open there (the S/DIV push only zooms, so it runs), and the Adjust push is refused where it would open
 one (BUS's byte picker; the phone does that job itself). The snapshot leaves out live texts, so a remote is

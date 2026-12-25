@@ -207,6 +207,11 @@ func New(sc Scope, fe Analog, lv Levels, disp Display, shot Screenshot, logf fun
 	return h
 }
 
+// BeforeSetting makes every command that changes a setting call fn first: the
+// panel's Auto or bus search ends there.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) BeforeSetting(fn func() error) { h.eng.BeforeSetting(fn) }
+
 // Inverted reports the per-channel INVS (display invert) state. The SCPI
 // shadow is the single source of truth for display-level inversion: the web
 // status snapshot and the LCD HUD both read it here.
