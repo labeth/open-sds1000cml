@@ -289,7 +289,7 @@ argument returns the §3.4 error token.
 
 | Family | Commands (short form) | Argument / notes |
 |---|---|---|
-| Common (IEEE-488.2) | `*IDN?` `*RST` `*CLS` `*OPC` `*STB?` `*ESR?` `*ESE` `*SRE` `*WAI` `*TST?` `*CAL?` `*SAV` `*RCL` | `*RST` = Default Setup; `*SAV <n>`/`*RCL <n>` setup memory |
+| Common (IEEE-488.2) | `*IDN?` `*RST` `*CLS` `*OPC` `*STB?` `*ESR?` `*ESE` `*SRE` `*WAI` `*TST?` `*CAL?` `*SAV` `*RCL` | `*RST` = Default Setup; `*SAV <n>`/`*RCL <n>` setup memory; `*OPC?`/`*WAI`: waits for a record taken with the settings before it: at once while stopped, with no channel on, or once a NORMAL or SINGLE trigger has been armed and quiet (1 s, or 25 times the time/div if longer); at most 10 s + 20 times the time/div, 2 min at the longest |
 | Comm / util | `CHDR ON\|OFF\|SHORT` `BUZZ ON\|OFF` `INR?` `CMR?` `ALST?` | header echo, buzzer, internal/comm/all status registers |
 | Channel (`Cn:…`) | `Cn:VDIV <v>` `Cn:OFST <v>` `Cn:CPL <enum>` `Cn:ATTN <x>` `Cn:BWL ON\|OFF` `Cn:TRA ON\|OFF` `Cn:UNIT <enum>` `Cn:SKEW <s>` `Cn:INVS ON\|OFF` | `n`∈{1,2}. `VDIV`/`OFST` in probe-tip volts like `TRLV` and `PAVA?` (`ATTN` 10: `VDIV 5` = the 0.5 V/div BNC range; sci/SI accepted). `CPL` coupling (`A1M`/`D1M`/`GND` form). `ATTN` probe factor, 1 or more. `UNIT` is `V` and `SKEW` 0: another value would change nothing and is refused (range error). `BWL` 20 MHz limit. `TRA` trace, `INVS` invert (the same shadow as the CH tabs' Invert row; `PAVA?` and `CRVA?` answer the inverted volts the screen shows; `WF?` transfers the acquired codes and `MEAD?` times the acquired edges, while the web's file exports follow the display) |
 | Timebase | `TDIV <s>` `TRDL <s>` | seconds/div; trigger delay (position) |
