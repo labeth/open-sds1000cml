@@ -162,6 +162,7 @@ func (d *DecodedStreams) softRingStop(s *softStream) {
 	d.h.logf("engine: history ring frozen: words=%d start=%d origin=%d position=%d (%d past the origin) stamp=%d (%.1f ms) frame=%d session=%d words received=%d after %v",
 		m.Length, m.Start, m.Origin, m.Position, (m.Position-m.Origin)&(sramcapture.Words-1), last, float64(last)*4e-6,
 		s.stopFirst, uint64(float64(s.sessBase)*s.ordStep), s.expected, d.h.clock().Now().Sub(s.sessAt).Round(time.Millisecond))
+	s.recAt = d.h.board().FrontEndNow()
 	s.softRingDone(m, last, err)
 	if s.recOK {
 		d.h.logf("engine: %s stream stopped on %X: history ring of %d words, trigger word %d", s.decoder.Name, s.value, s.recMeta.Length, s.recMeta.TriggerIndex)

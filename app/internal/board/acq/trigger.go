@@ -128,6 +128,11 @@ func (b *Board) frontEndAs(get func(f *frontEndFacet, ch int) hal.Channel) (r Re
 // TRLC-LINKS: REQ-SDS-011
 func (b *Board) armFrontEnd() RecordFrontEnd { return b.frontEndAs((*frontEndFacet).pending) }
 
+// FrontEndNow is the front end as it is applied: a record just taken is taken
+// at it, whatever is staged for the next.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-013
+func (b *Board) FrontEndNow() RecordFrontEnd { return b.frontEndAs((*frontEndFacet).applied) }
+
 // levelScale is channel ch's record codes in volts at the probe tip: the
 // front end's V/div and offset as the next Arm leaves them.
 // TRLC-LINKS: REQ-SDS-011

@@ -31,9 +31,10 @@ type DecodedStreams struct {
 	lost  uint64         // events the scope's stream has lost (noteLost)
 	adopt *adoptedRecord // a decoded stream's record for the stopped loop to show
 
-	decodedCfg      sramcapture.Config // the running decoded capture's configuration (acquisition owner)
-	decodedLines    bool               // the worker builds the stream transcript; no event pumping (owner)
-	decodedStarting time.Time          // a decoded stream holds its image until its capture begins, at most until then (owner)
+	decodedCfg      sramcapture.Config  // the running decoded capture's configuration (acquisition owner)
+	decodedFroze    *acq.RecordFrontEnd // the front end its record froze at, once another was set; nil: the applied one
+	decodedLines    bool                // the worker builds the stream transcript; no event pumping (owner)
+	decodedStarting time.Time           // a decoded stream holds its image until its capture begins, at most until then (owner)
 
 	decodedRequests           chan core.OwnerJob
 	decodedSession            *sramcapture.DecodedCapture // acquisition-owner fields

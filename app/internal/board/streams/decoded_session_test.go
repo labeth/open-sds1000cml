@@ -4,6 +4,7 @@ package streams
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -119,5 +120,100 @@ func TestBoardStreamsHandTheirRecordToTheBoard(t *testing.T) {
 	}
 	if d.TakeRecord() {
 		t.Fatal("the record was handed twice")
+	}
+}
+
+// stagedFrontEnd is a front end of two channels the board stages over.
+type stagedFrontEnd struct {
+	hal.FrontEnd
+	ch [2]hal.Channel
+}
+
+func (f *stagedFrontEnd) Set(ch int, c hal.Channel) (hal.Channel, error) {
+	f.ch[ch&1] = c
+	return c, nil
+}
+
+func (f *stagedFrontEnd) Get(ch int) hal.Channel { return f.ch[ch&1] }
+
+func (f *stagedFrontEnd) Preview(_ int, c hal.Channel) (hal.Channel, error) { return c, nil }
+
+// frozenBus is a decoded capture whose record of 1024 words is frozen and
+// ready.
+type frozenBus struct{ haltBus }
+
+func (b *frozenBus) Read(p uint8, s uint16) (uint16, error) {
+	switch s {
+	case 1:
+		return 4 | 16 | 32 | b.ack, nil
+	case 2:
+		return 1024, nil
+	case 6:
+		return 512, nil
+	case 15:
+		return 500, nil
+	case 29:
+		return 8, nil // bits a sample
+	}
+	if v, err := b.haltBus.Read(p, s); err == nil {
+		return v, nil
+	}
+	return 0, nil
+}
+
+// A decoded stream's record is read in the volts it was taken at, though the
+// V/div was changed before the stream was ended: the record had frozen at the
+// one before.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-013
+func TestADecodedRecordKeepsItsVolts(t *testing.T) {
+	capture, err := sramcapture.New(&frozenBus{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := sramcapture.RecordIdentity{Epoch: 7, Record: 1}
+	d, _ := boardStreams(t, capture, func(d *DecodedStreams) {
+		d.decodedSession = &sramcapture.DecodedCapture{Identity: id}
+		d.decodedContact = time.Now()
+	})
+	b := d.h.board()
+	fe := &stagedFrontEnd{}
+	for ch := range fe.ch {
+		fe.ch[ch] = hal.Channel{On: true, VoltsDiv: 1, Probe: 1}
+	}
+	b.SetFrontEnd(fe)
+	was := b.FrontEndNow()
+	if _, err := b.FrontEnd().Set(0, hal.Channel{On: true, VoltsDiv: .1, Probe: 1}); err != nil {
+		t.Fatal(err)
+	}
+	d.Serve()
+	b.Platform().Service()
+	if b.FrontEndNow() == was {
+		t.Fatal("the V/div was not applied during the stream")
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, adopted, err := d.FreezeDecodedStream(context.Background(), id)
+		if err == nil && !adopted {
+			err = errors.New("no record")
+		}
+		done <- err
+	}()
+	for ended := false; !ended; {
+		d.Serve()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			ended = true
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if d.adopt == nil || d.adopt.at != was {
+		t.Fatalf("the record's volts are %+v, want those it was taken at, %+v", d.adopt, was)
+	}
+	d.decodedSession = nil
+	if !d.TakeRecord() || b.Acquirer().State() != hal.Ready {
+		t.Fatal("the board does not hold the stream's record")
 	}
 }

@@ -34,6 +34,7 @@ const streamNever = 1 << 31
 type adoptedRecord struct {
 	m   sramcapture.Metadata
 	cfg sramcapture.Config
+	at  acq.RecordFrontEnd // what its codes are in volts
 }
 
 // ErrLevelsLearning is a stream refused while the ARINC 429 levels are
@@ -218,9 +219,13 @@ func (d *DecodedStreams) FreezeDecodedStream(ctx context.Context, id sramcapture
 		}
 		d.h.logf("decoded stream end: triggered=%v frozen=%v ready=%v words=%d trigger_index=%d", m.Triggered, m.Frozen, m.Ready, m.Length, m.TriggerIndex)
 		meta = m
+		at := d.h.board().FrontEndNow()
+		if d.decodedFroze != nil {
+			at = *d.decodedFroze // set again since
+		}
 		if m.Frozen && m.Ready && m.Length > 0 {
 			d.mu.Lock()
-			d.adopt = &adoptedRecord{m: m, cfg: d.decodedCfg}
+			d.adopt = &adoptedRecord{m: m, cfg: d.decodedCfg, at: at}
 			d.mu.Unlock()
 			adopted = true
 		}

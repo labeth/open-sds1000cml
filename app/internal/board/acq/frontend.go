@@ -112,6 +112,10 @@ func (f *frontEndFacet) pending(ch int) hal.Channel {
 	return f.Get(ch)
 }
 
+// applied is channel ch as the hardware has it.
+// TRLC-LINKS: REQ-SDS-015
+func (f *frontEndFacet) applied(ch int) hal.Channel { return f.Get(ch) }
+
 // commit applies what is staged and reports whether anything was. OWNER.
 // TRLC-LINKS: REQ-SDS-015
 func (f *frontEndFacet) commit() (bool, error) {
