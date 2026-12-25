@@ -97,7 +97,9 @@ func TestPeakCaptureAboutAMark(t *testing.T) {
 	b, m, p, sw := newPeakBoard(t)
 	plan := stagePeak(t, b, 500e-6, hal.Rising)
 	im, _ := b.Images()
-	if got := im.(hal.ImageChooser).Choose(slopeOn(0, hal.Rising), false); len(got) != 1 || got[0] != FeatureOf(ImageStream) {
+	if choose, ok := im.(hal.ImageChooser); !ok {
+		t.Fatal("the board chooses no image")
+	} else if got := choose.Choose(slopeOn(0, hal.Rising), false); len(got) != 1 || got[0] != FeatureOf(ImageStream) {
 		t.Fatalf("the image chosen has %v", got)
 	}
 	a, ctx := b.Acquirer(), context.Background()

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -118,6 +119,20 @@ func (b *Board) peakDetectWhy(t *hal.TriggerSpec) string {
 		return *why
 	}
 	return ""
+}
+
+// planPeak is request r's plan of the stream's extremes with trigger t, or why there is
+// none.
+// TRLC-LINKS: REQ-SDS-010
+func (b *Board) planPeak(r hal.Request, t *hal.TriggerSpec) (hal.Plan, error) {
+	if why := b.peakDetectWhy(t); why != "" {
+		return hal.Plan{}, hal.Refuse(hal.ModeRefusal, why)
+	}
+	plan := peakPlan(r)
+	if r.Depth > plan.Depth || slices.ContainsFunc(r.Need, func(f hal.Feature) bool { return f.Accepts&plan.Content == 0 || f.MinDepth > plan.Depth }) {
+		return hal.Plan{}, hal.Refuse(hal.ModeRefusal, "a tool that runs needs samples, not extremes")
+	}
+	return plan, nil
 }
 
 // peakPlan is the plan of a triggered peak detect at a timebase: a screen and a half
@@ -248,7 +263,7 @@ func (b *Board) peakLook() (sramcapture.Metadata, error) {
 		b.stream.reload = true
 		return sramcapture.Metadata{}, fmt.Errorf("the peak stream: %w", err)
 	}
-	end := first + uint64((len(x)+len(y))/4) //nolint:gosec // G115: a ring's bytes
+	end := first + uint64((len(x)+len(y))/4)
 	if k.fresh {
 		k.fresh, k.from = false, end+k.settle
 	}
@@ -319,9 +334,9 @@ func (b *Board) peakTrigger(from, end uint64, word func(uint64) []byte) error {
 		count, w = r.FallCount, r.FallWord
 	}
 	// the mark's ordinal has 32 bits: it is the one nearest the stream's end
-	at := int64(end) + int64(int32(w-uint32(end)))   //nolint:gosec // G115: the difference of two ordinals, taken modulo 2^32
-	if count != 0 && at >= 0 && uint64(at) >= from { //nolint:gosec // G115: not negative
-		k.at, k.found = uint64(at), true //nolint:gosec // G115: not negative
+	at := int64(end) + int64(int32(w-uint32(end))) //nolint:gosec // G115: the difference of two ordinals, taken modulo 2^32
+	if count != 0 && at >= 0 && uint64(at) >= from {
+		k.at, k.found = uint64(at), true
 	}
 	return nil
 }

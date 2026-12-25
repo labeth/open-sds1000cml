@@ -70,13 +70,7 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	}
 	if p.Log != 0 {
 		if r.Mode == hal.PeakDetect {
-			if why := b.peakDetectWhy(trig); why != "" {
-				return hal.Plan{}, hal.Refuse(hal.ModeRefusal, why)
-			}
-			if plan = peakPlan(r); r.Depth > plan.Depth || slices.ContainsFunc(r.Need, func(f hal.Feature) bool { return f.Accepts&plan.Content == 0 || f.MinDepth > plan.Depth }) {
-				return hal.Plan{}, hal.Refuse(hal.ModeRefusal, "a tool that runs needs samples, not extremes")
-			}
-			return plan, nil
+			return b.planPeak(r, trig)
 		}
 		plan.Content = sample.ContentSetOf(sample.RawDecimated, sample.PeakPairs)
 		caps := b.trig.caps
