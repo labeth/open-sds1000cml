@@ -56,7 +56,11 @@ func TestZoomedStepsAreOfTheirRange(t *testing.T) {
 				in := b.trigInputs()
 				near("the code of a zone's 8 mV", float64(in.zoneCode(0, .008*probe)), 128+offset+20)
 
-				b.acMean.zero[0] = 140
+				rec := RecordFrame(1000)
+				for k := range rec.Traces[0].Codes8 {
+					rec.Traces[0].Codes8[k] = 140
+				}
+				b.noteMeans(rec)
 				if err := fe.SetCoupling(0, int(hal.AC)); err != nil {
 					t.Fatal(err)
 				}
