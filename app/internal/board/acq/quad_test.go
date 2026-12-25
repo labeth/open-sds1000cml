@@ -455,3 +455,44 @@ func TestAWholeQuadRecordBeats(t *testing.T) {
 		t.Errorf("%d beats in a record of %d samples, want %d: one in every %d of its two passes", beats, n, want, beatSamples)
 	}
 }
+
+// A clipped trace stays at its rail in the one-channel mode, at any gain
+// ratio and offset the estimate believes: the merge's product fits the
+// scope's 32-bit int. Only a 32-bit build shows it (GOARCH=386).
+// TRLC-LINKS: REQ-SDS-293
+func TestQuadClippedStaysAtItsRail(t *testing.T) {
+	const n = 64
+	for _, ch := range []int{0, 1} {
+		for _, ratio := range []float64{1 - quadMaxGain, .99, 1, 1.01, 1 + quadMaxGain} {
+			for _, rail := range []int{0, 255} {
+				near := func(v uint16) bool { return math.Abs(float64(v)/256-float64(rail)) <= 128*quadMaxGain*1.1+1 }
+				x, out := make([]uint16, n), make([]uint16, n)
+				for k := range x {
+					x[k] = uint16(rail << 8)
+				}
+				quadMerge(ch, x, out, ratio, 0, true, func() {})
+				for k, v := range out {
+					if !near(v) {
+						t.Fatalf("C%d at a ratio of %g: sample %d of a trace at code %d reads code %d", ch+1, ratio, k, rail, v>>8)
+					}
+				}
+				// an envelope's extremes a code inside the rails, which its
+				// merge corrects
+				b, _ := quadBoard(ch)
+				b.cond.quad = quadEstimator{ratio: ratio, ratioKnown: true, ready: true}
+				f := quadFrame(n)
+				for path := range 2 {
+					for k := range n {
+						f.Codes8(path)[k] = uint8(max(1, min(254, rail)))
+					}
+				}
+				b.mergeQuadEnvelope(ch, f)
+				for k, v := range f.Precision(ch) {
+					if !near(v) {
+						t.Fatalf("C%d at a ratio of %g: envelope code %d beside rail %d reads code %d", ch+1, ratio, k, rail, v>>8)
+					}
+				}
+			}
+		}
+	}
+}
