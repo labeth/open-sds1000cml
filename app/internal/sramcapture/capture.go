@@ -1519,6 +1519,42 @@ func (c *Capture) SetSpanHook(fn func(done, total int)) {
 	c.mu.Unlock()
 }
 
+// Configure runs load, which configures the fabric, with nobody else on the
+// bus until the new image answers with its identity, awakeReads times in a row.
+// ErrNoAnswer: it did not within awakeWait.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-010
+func (c *Capture) Configure(load func() error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := load(); err != nil {
+		return err
+	}
+	var id [2]uint16
+	for good, end := 0, time.Now().Add(awakeWait); ; time.Sleep(awakeLook) {
+		if err := c.readMany([]uint16{0, 14}, id[:]); err != nil {
+			return err
+		}
+		if good++; id != [2]uint16{FabricID, QualifiedMapID} {
+			good = 0
+		}
+		if good == awakeReads {
+			return nil
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("%w: it reads %04x %04x", ErrNoAnswer, id[0], id[1])
+		}
+	}
+}
+
+// ErrNoAnswer is a configured fabric whose registers do not read as an image's.
+var ErrNoAnswer = errors.New("sramcapture: the loaded image does not answer")
+
+const (
+	awakeReads = 3
+	awakeLook  = 200 * time.Microsecond
+	awakeWait  = 250 * time.Millisecond
+)
+
 // Locked runs fn holding the capture's bus lock, serialized with recalls'
 // bursts and panel scan reads.
 // TRLC-LINKS: REQ-SDS-135

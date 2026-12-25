@@ -171,6 +171,12 @@ func Reload(p Port, rbf []byte, o Options) error {
 	return last
 }
 
+// userModeWait is the wait from CONF_DONE to the fabric at work: the device
+// starts itself up for up to 650 us after it (Cyclone IV's tCD2UM), its pins
+// still open and its registers not released. An access in that time reads
+// nothing and may strike the registers as they start.
+const userModeWait = time.Millisecond
+
 // configureOnce is one passive-serial cycle (fpga-specs 05 §3.1 steps 1–7).
 // TRLC-LINKS: REQ-SDS-005
 func configureOnce(p Port, rbf []byte, rev bool, o *Options) error {
@@ -232,6 +238,7 @@ func configureOnce(p Port, rbf []byte, rev bool, o *Options) error {
 		}
 		if v&BitCONFDONE != 0 {
 			o.Logf("fpgaload: CONF_DONE after %v (port %#04x)", time.Duration(i)*o.PollEvery, v)
+			o.Sleep(userModeWait)
 			return nil
 		}
 		o.Sleep(o.PollEvery)

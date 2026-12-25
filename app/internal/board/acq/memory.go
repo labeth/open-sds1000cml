@@ -26,6 +26,7 @@ type Memory interface {
 	RestartEncode() error
 	Beats() uint64
 	Locked(fn func())
+	Configure(load func() error) error
 	SetSpanHook(fn func(done, total int))
 
 	Recall(ctx context.Context, offset, count uint32, dst io.Writer) (int64, error)

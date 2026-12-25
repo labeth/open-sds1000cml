@@ -36,6 +36,9 @@ type fakeMem struct {
 // TRLC-LINKS: REQ-SDS-135
 func (*fakeMem) Locked(fn func()) { fn() }
 
+// TRLC-LINKS: REQ-SDS-005
+func (*fakeMem) Configure(load func() error) error { return load() }
+
 func (m *fakeMem) Arm(_ context.Context, c sramcapture.Config) error {
 	m.armed, m.polls = append(m.armed, c), 0
 	return nil

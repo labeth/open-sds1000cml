@@ -60,6 +60,7 @@ type panelScanState struct {
 	cfg       sramcapture.PanelConfig
 	set       bool
 	knobs     panelKnobs
+	quiet     time.Time // reads are not used until then (scanSettles)
 	rejects   int       // implausible scan reads dropped
 	rejectLog time.Time // last logged reject
 }
@@ -112,6 +113,19 @@ func (b *Board) PanelScan() (sramcapture.PanelFrame, error) {
 	return b.mem.ReadPanel()
 }
 
+// scanSettle is how long the panel's reads are not used after an image load:
+// the scan's first frames read wrong, for 160 ms at most as seen (bits a few
+// places off, 164 frames in), which is a key pressed that nobody touched.
+const scanSettle = 300 * time.Millisecond
+
+// scanSettles notes an image load just made.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-022
+func (b *Board) scanSettles() {
+	b.scan.mu.Lock()
+	b.scan.quiet = b.now().Add(scanSettle)
+	b.scan.mu.Unlock()
+}
+
 // ReadMatrix is the panel's key-matrix request: the factory's five words
 // [0x64, 0x65, 0x66, 0x67, 0x69], rebuilt from the panel scan. ok is false
 // when the loaded image has no scan block. ANY: the read takes the
@@ -130,6 +144,9 @@ func (b *Board) ReadMatrix() ([5]uint16, bool) {
 	}
 	b.scan.mu.Lock()
 	defer b.scan.mu.Unlock()
+	if b.now().Before(b.scan.quiet) {
+		return [5]uint16{}, false
+	}
 	m, ok := panelMatrix(f, &b.scan.knobs, b.now())
 	if !ok {
 		// Rare and diagnostic: log the raw read, at most one a second.

@@ -141,6 +141,7 @@ func (f *fabric) EnvelopeDiagnostics() (int, string)          { return 0, "" }
 func (f *fabric) StreamMarksSupported() bool                  { return false }
 func (f *fabric) StreamRingSupported() bool                   { return false }
 func (f *fabric) Locked(fn func())                            { fn() }
+func (f *fabric) Configure(load func() error) error           { return load() }
 func (f *fabric) Snapshot(context.Context) ([10]uint8, error) { return [10]uint8{}, nil }
 
 // spi is the front end's SPI with nothing on it.

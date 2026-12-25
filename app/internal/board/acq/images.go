@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
 // ImageSwitcher reconfigures the acquisition FPGA between its images: the
@@ -181,14 +182,22 @@ func (b *Board) LoadImage(image string) error {
 	if b.images == nil {
 		return errNoLoader
 	}
-	// Nobody else is on the bus while the fabric is configured: the panel's
-	// poll wrote its registers as the image came up, and the one stream epoch
-	// ever seen wrong (0xfffff6ee) followed such a load.
+	// Nobody else is on the bus while the fabric is configured and until it
+	// answers (Configure): the panel's poll wrote its registers as the image
+	// came up, and the one stream epoch ever seen wrong (0xfffff6ee) followed
+	// such a load. An image that does not answer is loaded once more.
 	var err error
 	if load := b.loader(image); b.mem == nil {
 		err = load()
 	} else {
-		b.mem.Locked(func() { err = load() })
+		fresh := func() error {
+			defer b.scanSettles()
+			return load()
+		}
+		if err = b.mem.Configure(fresh); errors.Is(err, sramcapture.ErrNoAnswer) {
+			b.logf("engine: %v - loading it once more", err)
+			err = b.mem.Configure(fresh)
+		}
 	}
 	b.state, b.stopped = hal.Idle, true // the fabric applies nothing staged before: the next Arm commits
 	b.reloads++

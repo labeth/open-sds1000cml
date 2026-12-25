@@ -105,7 +105,9 @@ requirements:
   appliesTo:
   - FU-SPECIFICATIONS
   - FU-APP-FPGALOAD
-  notes: Source-derived contract; source presence is not evidence of a passing hardware qualification.
+  notes: The bus stays with the load for 1 ms after CONF_DONE (the device's start-up, 650 us at most) and until the new
+    image reads its identity three times in a row; one that does not is loaded once more. The panel's reads are not
+    used for 300 ms after a load. Source-derived contract; source presence is not evidence of a passing hardware qualification.
   verificationMethods:
   - inspection
   - test

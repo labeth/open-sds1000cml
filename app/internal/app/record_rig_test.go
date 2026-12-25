@@ -71,6 +71,7 @@ func (m *sram) Halt(context.Context) error                  { return nil }
 func (m *sram) Snapshot(context.Context) ([10]uint8, error) { return [10]uint8{}, nil }
 func (m *sram) RestartEncode() error                        { return nil }
 func (m *sram) Locked(fn func())                            { fn() }
+func (m *sram) Configure(load func() error) error           { return load() }
 func (m *sram) SetSpanHook(fn func(done, total int))        { m.hook = fn }
 func (m *sram) EnvelopeDiagnostics() (int, string)          { return 0, "" }
 func (m *sram) StreamMarksSupported() bool                  { return false }
