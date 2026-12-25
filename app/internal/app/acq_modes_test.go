@@ -3,6 +3,7 @@
 package app
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -15,6 +16,7 @@ import (
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-dso-core/webserver/wire"
 )
 
 // noisyPeriodNs and noiseCodes are noisy's sine period and noise.
@@ -93,6 +95,28 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 		}
 		return m.Mode
 	}
+	// told checks that the headers give the record shown, not the one the
+	// timebase has without the mode: the LCD's from the frame, the page's from
+	// its reply.
+	told := func(what string) {
+		var depth int
+		var rate float64
+		r.after(r.seq()-1, what, func(f *sample.Frame) bool {
+			depth, rate = f.Depth, 1/f.StoredS()
+			if f.Depth < samplesOf(f) || float64(f.Depth)*f.StoredS() < 9.5*f.Snapshot.TdivS {
+				t.Errorf("%s: a record of %d samples, %g s apart, said for %d samples at %g s/div", what, f.Depth, f.StoredS(), samplesOf(f), f.Snapshot.TdivS)
+			}
+			return true
+		})
+		reply := []byte(r.get("/api/frame.bin?full=1&cols=2048"))
+		var h wire.FrameHeader
+		if err := json.Unmarshal(reply[8:8+binary.LittleEndian.Uint32(reply[4:])], &h); err != nil {
+			t.Fatal(err)
+		}
+		if at := h.CaptureS * float64(max(h.AcqDecim, 1)); h.CaptureDep != depth || at > 0 && math.Abs(at*rate-1) > 1e-6 {
+			t.Errorf("%s: the page's header says %d samples %g s apart, the record has %d at %g S/s", what, h.CaptureDep, at, depth, rate)
+		}
+	}
 	for _, chans := range []int{2, 1} {
 		for _, tdiv := range []float64{20e-6, 100e-6} {
 			name := fmt.Sprintf("%d channels, %g s/div", chans, tdiv)
@@ -109,6 +133,10 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 			if m := mode(); m != 1 {
 				t.Errorf("%s: the status has mode %d for the average", name, m)
 			}
+			told(name + " averaged")
+			r.stop()
+			told(name + " averaged, stopped")
+			r.run()
 			if now := peak(); now > was-.1 {
 				t.Errorf("%s: the average's peak to peak reads %g V, the single captures' %g", name, now, was)
 			}
