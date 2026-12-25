@@ -92,6 +92,7 @@ type workerClient struct {
 	closeErr  error
 	response  [workerHeader + workerPayload]byte
 	shared    []byte // the stream ring, read-only, when the worker has it
+	reply     []byte // the reply area behind it (workerInline)
 }
 
 // StartWorker transfers GPMC ownership before the engine starts. Dup refers to
@@ -144,7 +145,10 @@ func (d *Dev) StartWorker(executable string, logf func(string, ...any)) error {
 		_ = conn.Close()
 		return err
 	}
-	c := &workerClient{conn: conn, cmd: cmd, done: make(chan error, 1), shared: shared, lost: make(chan error, 1), logf: logf}
+	c := &workerClient{conn: conn, cmd: cmd, done: make(chan error, 1), lost: make(chan error, 1), logf: logf}
+	if shared != nil {
+		c.shared, c.reply = shared[:workerStreamBytes:workerStreamBytes], shared[workerStreamBytes:]
+	}
 	go func() {
 		err := cmd.Wait()
 		c.done <- err
@@ -241,20 +245,27 @@ func (c *workerClient) callSplit(op uint16, plane uint8, selector, value uint16,
 	binary.LittleEndian.PutUint32(request[16:20], uint32(want))
 	binary.LittleEndian.PutUint32(request[20:24], epoch)
 	n, err := c.exchange(request)
-	if err == nil && (n < workerHeader || binary.LittleEndian.Uint32(c.response[:4]) != workerMagic || binary.LittleEndian.Uint32(c.response[4:8]) != c.sequence || binary.LittleEndian.Uint16(c.response[8:10]) != op || c.response[11] != 1 || int(binary.LittleEndian.Uint32(c.response[16:20])) != n-workerHeader) {
+	if err == nil && (n < workerHeader || binary.LittleEndian.Uint32(c.response[:4]) != workerMagic || binary.LittleEndian.Uint32(c.response[4:8]) != c.sequence || binary.LittleEndian.Uint16(c.response[8:10]) != op) {
 		err = errors.New("invalid worker response")
+	}
+	var data []byte
+	if err == nil {
+		var ok bool
+		if data, ok = c.payload(n); !ok {
+			err = errors.New("invalid worker response")
+		}
 	}
 	if err != nil {
 		return 0, c.fail(fmt.Errorf("bus: worker transport failed (consumption uncertain): %w", err))
 	}
 	if c.response[10] != 0 {
-		return 0, fmt.Errorf("bus worker: %s", c.response[workerHeader:n])
+		return 0, fmt.Errorf("bus worker: %s", data)
 	}
-	if n-workerHeader > want {
+	if len(data) > want {
 		return 0, c.fail(errors.New("bus: oversized worker payload"))
 	}
-	k := copy(head, c.response[workerHeader:n])
-	return k + copy(dst, c.response[workerHeader+k:n]), nil
+	k := copy(head, data)
+	return k + copy(dst, data[k:]), nil
 }
 
 // A call's wait: workerTurn for each of workerTurns looks at the socket, and up
