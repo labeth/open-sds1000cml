@@ -137,7 +137,7 @@ func (f *fakeScope) SetHoldoff(sec float64) float64 {
 func (f *fakeScope) SetZones(z []engine.Zone) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.zones = z
+	f.zones, f.stats.ZoneCount = z, len(z)
 }
 
 // TRLC-LINKS: REQ-SDS-162
