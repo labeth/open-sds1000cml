@@ -100,3 +100,18 @@ func TestARINCLevelsMatchDecoder(t *testing.T) {
 		}
 	}
 }
+
+// A match longer than a receiver's own four bytes needs the same image as a short one:
+// the sequence trigger matches it on the receiver of that image.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-229
+func TestALongMatchKeepsItsImage(t *testing.T) {
+	uart := core.SerialParams{Proto: core.SerUART, ChA: 0, Baud: 115200, Bits: 8, Parity: "even", Threshold: 128, HaveThr: true}
+	fine := core.SerialParams{Proto: core.SerSPI, ChA: 0, ChB: 1, Threshold: 128, HaveThr: true, ThresholdB: 128, HaveThrB: true, SPIClockHz: 1e6, Fine: true}
+	for name, p := range map[string]core.SerialParams{"UART 8E1": uart, "fine SPI": fine} {
+		short := ProtocolImage(p)
+		p.Bytes = []int{1, 2, 3, 4, 5}
+		if long := ProtocolImage(p); short != ImageFast || long != short {
+			t.Errorf("%s: image %q for no bytes, %q for five", name, short, long)
+		}
+	}
+}

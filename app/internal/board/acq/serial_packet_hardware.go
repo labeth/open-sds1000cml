@@ -196,6 +196,9 @@ func ProtocolImage(p core.SerialParams) string {
 	if SymbolProtocol(p.Proto) {
 		return ImageQualify
 	}
+	if core.SequenceNeeded(p) { // matched by the sequence trigger on the receiver (PlanSerial)
+		p.Bytes, p.Pattern = nil, nil
+	}
 	switch p.Proto {
 	case core.SerManchester:
 		return ImageLine
