@@ -272,11 +272,11 @@ body: 34 bytes, sha256 f880d11a919a707e2e1baf796160b1b9284adeb07584594dac0492e6a
 {"applied":10,"err":"","ok":true}
 
 === POST /api/set
-request body: {"control":"probe","ch":0,"value":5}
+request body: {"control":"probe","ch":0,"value":0.5}
 status 200
 header Content-Type: application/json
-body: 60 bytes, sha256 ab909e0efa75d17a1f99d4cf582d3b9f026297de216ba51577be2d42c6ce5537
-{"applied":5,"err":"probe must be 1, 10 or 100","ok":false}
+body: 71 bytes, sha256 29730c7e0b6fe157dc5132548689926714f33b269ad0c8a907d207d7196a498e
+{"applied":0.5,"err":"the probe factor must be 1 to 10000","ok":false}
 
 === POST /api/set
 request body: {"control":"coupling","ch":1,"value":2}

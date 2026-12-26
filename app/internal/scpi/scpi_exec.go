@@ -824,7 +824,7 @@ func (h *Handler) channelCommands() []cmd {
 		}},
 		{Pattern: "C#:ATTN", Handler: func(c *core.Call) error {
 			v, err := parseNum(c.Arg())
-			if err != nil || !(v >= 1) || math.IsInf(v, 0) { // the front end takes no factor below 1
+			if err != nil || !analog.ProbeOK(v) {
 				return c.Error(core.ErrDataOutOfRange)
 			}
 			h.attn[ch(c)] = v

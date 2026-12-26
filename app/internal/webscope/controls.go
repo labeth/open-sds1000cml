@@ -181,8 +181,8 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 			break
 		}
 		x := req.Value
-		if x != 1 && x != 10 && x != 100 {
-			ok, errStr = false, "probe must be 1, 10 or 100"
+		if !analog.ProbeOK(x) {
+			ok, errStr = false, fmt.Sprintf("the probe factor must be 1 to %d", analog.MaxProbe)
 			break
 		}
 		ch := req.Ch

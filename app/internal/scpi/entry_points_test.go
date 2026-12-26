@@ -71,3 +71,17 @@ func TestRunCommandsAreThePanels(t *testing.T) {
 		}
 	}
 }
+
+// A probe factor is taken by the one rule of every way to set it: 1 to 10000.
+// TRLC-LINKS: REQ-SDS-024
+func TestATTNTakesTheScopesProbeFactors(t *testing.T) {
+	h, _, fe := newHFE(t)
+	if got := do(t, h, "C1:ATTN 20;C1:ATTN?"); got != "C1:ATTN 20\n" || fe.probe[0] != 20 {
+		t.Errorf("a factor of 20: %q, the front end has %g", got, fe.probe[0])
+	}
+	for _, v := range []string{"0.5", "0", "20000", "1E30"} {
+		if got := do(t, h, "C1:ATTN "+v); got != "Data out of range\n" || fe.probe[0] != 20 {
+			t.Errorf("C1:ATTN %s: %q, the front end has %g", v, got, fe.probe[0])
+		}
+	}
+}
