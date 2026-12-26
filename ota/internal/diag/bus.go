@@ -108,6 +108,8 @@ func configureOnce(b regBus, rbf []byte, sleep func(time.Duration)) error {
 	if !pollCfg(b, cfgCONFDONE, 5000, time.Millisecond, sleep) {
 		return errors.New("CONF_DONE did not rise")
 	}
+	// The chip takes up to 650 us more to enter user mode.
+	sleep(time.Millisecond)
 	return nil
 }
 
