@@ -55,7 +55,7 @@ build() {
 }
 
 # Required entries every ready-to-run boot stick must have.
-REQUIRED="startup.sh commands ota/agent.A ota/agent.B ota/agent.active ota/agent.env \
+REQUIRED="startup.sh commands ota/agent.A ota/agent.B ota/agent.active ota/agent.confirmed ota/agent.env \
           agent-slots/A/app agent-slots/B/app \
           agent-slots/active agent-slots/confirmed"
 

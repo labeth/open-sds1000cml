@@ -442,3 +442,25 @@ mkdir "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo update > "`+otaDir+`/ag
 		t.Errorf("the new agent never ran:\n%s", boot)
 	}
 }
+
+// The stick tree make dist lays out carries all four pointer files, as
+// mkstick.sh's does: without agent-slots/confirmed nothing says which app a
+// failing update goes back to.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheDistTreeHasItsPointers(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make")
+	}
+	dist := filepath.Join(t.TempDir(), "dist")
+	writeStub(t, filepath.Join(dist, "agent-arm"), "exit 0")
+	// -o: the programs are not built for this
+	cmd := exec.CommandContext(t.Context(), "make", "-C", "..", "-o", "agent", "-o", "otactl", "dist", "DIST="+dist)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make dist: %v\n%s", err, out)
+	}
+	for _, f := range []string{"ota/agent.active", "ota/agent.confirmed", "agent-slots/active", "agent-slots/confirmed"} {
+		if b, _ := os.ReadFile(filepath.Join(dist, "stick", f)); string(b) != "A\n" {
+			t.Errorf("%s holds %q, want A", f, b)
+		}
+	}
+}
