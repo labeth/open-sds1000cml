@@ -3,6 +3,7 @@
 package scpi
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -271,7 +272,11 @@ func (h *Handler) reset(c *core.Call) {
 	if p, ok := h.disp.(interface {
 		InjectButtonWait(string, time.Duration) bool
 	}); ok {
-		c.Unlocked(func() { p.InjectButtonWait("defaultsetup", 5*time.Second) })
+		ran := false
+		c.Unlocked(func() { ran = p.InjectButtonWait("defaultsetup", 5*time.Second) })
+		if !ran {
+			_ = h.refused(c, errors.New("the panel is busy: no Default Setup"))
+		}
 	}
 }
 

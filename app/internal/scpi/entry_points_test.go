@@ -174,3 +174,19 @@ func TestSetupsDoNotHoldTheHandler(t *testing.T) {
 		t.Errorf("done %q, want %q", s.in, want)
 	}
 }
+
+// busyDisplay is a panel that does not come to a button in time.
+type busyDisplay struct{ fakeDisplay }
+
+// TRLC-LINKS: REQ-SDS-024
+func (*busyDisplay) InjectButtonWait(string, time.Duration) bool { return false }
+
+// *RST says when the panel did not come to its Default Setup.
+// TRLC-LINKS: REQ-SDS-024
+func TestRSTSaysWhenThePanelIsBusy(t *testing.T) {
+	h, _, _ := newHFE(t)
+	h.disp = &busyDisplay{}
+	if got := do(t, h, "*RST"); got != "Settings conflict\n" {
+		t.Errorf("*RST answers %q", got)
+	}
+}
