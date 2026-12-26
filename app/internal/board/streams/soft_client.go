@@ -39,7 +39,8 @@ type clientTap struct {
 	// pins are the chunk ranges being written to a page straight from buf:
 	// the owner does not overwrite them (it drops its newest words instead,
 	// which the page then reads as lost).
-	pins    [][2]uint64
+	pins    []clientPin
+	first   int // where in buf a session's first chunk goes: after the words still being sent
 	dropped int // chunks the owner dropped for a pin
 	// The page's frames, in the scope's decoder index, for the owner.
 	frames     []core.ClientFrame
@@ -49,6 +50,13 @@ type clientTap struct {
 	lastI0     uint64 // the start of the last frame posted
 	havePosted bool
 	written    uint64 // the stream index after the last word written
+}
+
+// clientPin is a reply being written from the ring: its chunks, and where in buf
+// they lie, in one or two pieces. A new session has no chunks but keeps the pins.
+type clientPin struct {
+	seq [2]uint64
+	at  [2][2]int // from, to
 }
 
 // LeaseClientDecode holds the client decode for clientLease.
@@ -95,7 +103,10 @@ func (t *clientTap) begin(info ClientStreamInfo, index uint64) {
 		t.buf = make([]byte, core.ClientTapBytes)
 	}
 	t.info = info
-	t.chunks = t.chunks[:0]
+	t.chunks, t.first = t.chunks[:0], 0
+	for _, p := range t.pins {
+		t.first = max(t.first, p.at[0][1])
+	}
 	t.frames, t.spans, t.inboxSess = t.frames[:0], t.spans[:0], info.Session
 	t.decoded, t.written = index, index
 	t.havePosted = false
@@ -153,7 +164,10 @@ func (t *clientTap) append(raw []byte, index uint64, brk, check bool) {
 	// The chunks lie in buf in order, wrapping to its start: the next one
 	// goes after the newest, or at the start when it does not fit there. The
 	// chunks ahead of it in buf are the oldest, so room is made from the front.
-	at := 0
+	at := t.first
+	if at+need > len(t.buf) {
+		at = 0
+	}
 	if k := len(t.chunks); k > 0 {
 		last := t.chunks[k-1]
 		at = last.Off + len(last.Enc)
@@ -177,6 +191,10 @@ func (t *clientTap) append(raw []byte, index uint64, brk, check bool) {
 			return
 		}
 		t.chunks = t.chunks[1:]
+	}
+	if t.pinnedAt(at, need) {
+		t.dropped++ // words of the session before, still being sent
+		return
 	}
 	enc := core.AppendWordsRLE(t.buf[at:at:at+need], raw, t.info.Mask)
 	if t.written != index {
@@ -245,7 +263,16 @@ func (t *clientTap) read(seq uint64, limit int, wait time.Duration, dst []Client
 	}
 	out.Next = seq
 	if len(out.Chunks) > 0 {
-		pin := [2]uint64{out.Chunks[0].Seq, seq - 1}
+		pin := clientPin{seq: [2]uint64{out.Chunks[0].Seq, seq - 1}}
+		piece, last := 0, out.Chunks[0].Off
+		pin.at[0] = [2]int{last, last}
+		for _, c := range out.Chunks {
+			if c.Off < last { // past the ring's end
+				piece, pin.at[1] = 1, [2]int{c.Off, c.Off}
+			}
+			last = c.Off + len(c.Enc)
+			pin.at[piece][1] = last
+		}
 		t.pins = append(t.pins, pin)
 		release = func() { t.unpin(pin) }
 	}
@@ -256,8 +283,21 @@ func (t *clientTap) read(seq uint64, limit int, wait time.Duration, dst []Client
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
 func (t *clientTap) pinned(seq uint64) bool {
 	for _, p := range t.pins {
-		if seq >= p[0] && seq <= p[1] {
+		if seq >= p.seq[0] && seq <= p.seq[1] {
 			return true
+		}
+	}
+	return false
+}
+
+// pinnedAt reports buf[at:at+n] holding bytes a page's read is writing.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (t *clientTap) pinnedAt(at, n int) bool {
+	for _, p := range t.pins {
+		for _, x := range p.at {
+			if x[0] < at+n && at < x[1] {
+				return true
+			}
 		}
 	}
 	return false
@@ -265,7 +305,7 @@ func (t *clientTap) pinned(seq uint64) bool {
 
 // unpin ends a read's pin.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
-func (t *clientTap) unpin(pin [2]uint64) {
+func (t *clientTap) unpin(pin clientPin) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for i, p := range t.pins {

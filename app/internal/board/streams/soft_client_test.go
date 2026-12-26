@@ -699,3 +699,45 @@ func TestClientFramesCountIsUnsigned(t *testing.T) {
 		t.Errorf("%v, decoded through %d", err, tp.decoded)
 	}
 }
+
+// A new session keeps out of the words a page is still being sent of the last one,
+// and is not held up by it.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestANewSessionSparesTheWordsBeingSent(t *testing.T) {
+	var tp clientTap
+	info := ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}
+	words := func(v byte) []byte { return bytes.Repeat([]byte{v, v + 1, v + 2, v + 3, 7, 6, 5, v}, 8192) }
+	tp.begin(info, 0)
+	for i := range 40 {
+		tp.append(words(1), uint64(16*16384*i), false, true)
+	}
+	cw, release := tp.read(0, 1<<30, 0, nil)
+	var sent [][]byte
+	for _, c := range cw.Chunks {
+		sent = append(sent, append([]byte(nil), c.Enc...))
+	}
+	tp.end("started again")
+	info.Session++
+	tp.begin(info, 0)
+	from := tp.nextSeq
+	tp.append(words(100), 0, false, true)
+	if now, done := tp.read(from, 1<<30, 0, nil); len(now.Chunks) != 1 {
+		t.Error("the new session's first words were dropped")
+	} else {
+		done()
+	}
+	for i := range 400 { // several times round the ring
+		tp.append(words(100), uint64(16*16384*(1+i)), false, true)
+	}
+	for i, c := range cw.Chunks {
+		if !bytes.Equal(c.Enc, sent[i]) {
+			t.Fatalf("chunk %d of %d was overwritten while it was sent", i, len(cw.Chunks))
+		}
+	}
+	release()
+	dropped := tp.dropped
+	tp.append(words(100), 16*16384*500, false, true)
+	if tp.dropped != dropped {
+		t.Error("no word is taken after the reply was sent")
+	}
+}
