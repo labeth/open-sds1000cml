@@ -5,6 +5,8 @@ package acq
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +26,10 @@ func (m *stackMem) StackBegin(sramcapture.StackConfig) (int, error) {
 	return 0, errors.New("no stacker answers")
 }
 func (m *stackMem) SupportsPanel() (bool, error) { return false, nil }
+func (m *stackMem) RestartEncode() error         { return nil }
+func (m *stackMem) Snapshot(context.Context) ([10]uint8, error) {
+	return [10]uint8{}, nil
+}
 
 // stackSwitcher is the switcher with the stacking image built in.
 type stackSwitcher struct{ switcher }
@@ -50,7 +56,7 @@ func TestFPGAStackSession(t *testing.T) {
 		t.Fatal("stacked no records")
 	}
 	_, err := b.StackSession(context.Background(), sramcapture.Config{}, req)
-	if err == nil || m.begun != 1 || sw.loaded != "general" || b.imageLoaded != ImageGeneral || m.halted != 1 {
+	if err == nil || m.begun != 1 || sw.loaded != "general" || b.imageLoaded != ImageGeneral || m.halted != 3 {
 		t.Fatalf("a failed session: err %v, begun %d, image %q, halts %d", err, m.begun, sw.loaded, m.halted)
 	}
 }
@@ -76,5 +82,49 @@ func TestFPGAStackIsBoundedByTheMemory(t *testing.T) {
 				t.Errorf("%d bins are refused with %q", bins, err)
 			}
 		}
+	}
+}
+
+// callsFront is a front end that notes its one-channel routing.
+type callsFront struct {
+	frontEnd
+	calls *[]string
+}
+
+// TRLC-LINKS: REQ-SDS-293
+func (f callsFront) SetQuad(on bool, _ int) {
+	*f.calls = append(*f.calls, fmt.Sprintf("one channel %v", on))
+}
+
+// callsSwitcher notes the images it loads.
+type callsSwitcher struct {
+	stackSwitcher
+	calls *[]string
+}
+
+// TRLC-LINKS: REQ-SDS-141
+func (s *callsSwitcher) LoadStack() error { *s.calls = append(*s.calls, "stack image"); return nil }
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *callsSwitcher) LoadGeneral() error { *s.calls = append(*s.calls, "general image"); return nil }
+
+// A stacking session switches the one-channel routing off and starts the converters
+// after both its image loads, as every other image load does.
+// TRLC-LINKS: REQ-SDS-141, REQ-SDS-231, REQ-SDS-293
+func TestFPGAStackLoadsItsImagesAsAnyOther(t *testing.T) {
+	b, fm, _ := newTestBoard()
+	b.mem, b.panel.bus = &stackMem{fakeMem: fm}, nil
+	var calls []string
+	b.SetFrontEnd(callsFront{calls: &calls})
+	b.SetImages(&callsSwitcher{calls: &calls})
+	b.SetConverterPort(ConverterPort{
+		Snapshot: func(context.Context) ([10]uint8, error) { return [10]uint8{}, nil },
+		Restart:  func() error { calls = append(calls, "converters"); return nil },
+	})
+	if _, err := b.StackSession(context.Background(), sramcapture.Config{}, superres.StackRequest{Records: 2, Stack: sramcapture.StackConfig{Bins: 1024}}); err == nil {
+		t.Fatal("the fake stacks")
+	}
+	if want := []string{"one channel false", "stack image", "converters", "general image", "converters"}; !slices.Equal(calls, want) {
+		t.Errorf("%q, want %q", calls, want)
 	}
 }

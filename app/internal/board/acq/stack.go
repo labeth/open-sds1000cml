@@ -78,24 +78,20 @@ func (b *Board) StackSession(ctx context.Context, cfg sramcapture.Config, req su
 	if err != nil {
 		return res, err
 	}
+	b.streamWrites() // the routing of one channel off: the stack's records are of both
 	start := time.Now()
 	defer func() {
-		if restore := b.LoadImage(ImageGeneral); restore != nil {
+		if restore := b.loadFresh(ImageGeneral); restore != nil {
 			b.logf("FPGA stack: general image restore failed: %v", restore)
 			if err == nil {
 				err = fmt.Errorf("general image restore: %w", restore)
 			}
 		}
-		b.beat()
-		b.reprobe()
-		b.beat()
 	}()
-	if err = b.LoadImage(ImageStack); err != nil {
-		return res, fmt.Errorf("stacking image: %w", err)
+	if err = b.loadFresh(ImageStack); err != nil {
+		return res, err
 	}
 	loadS := time.Since(start).Seconds()
-	b.beat()
-	b.reprobe()
 	if b.panel.bus != nil {
 		if _, err = sramcapture.New(b.panel.bus); err != nil { // the fabric answers on the new image
 			return res, err
