@@ -49,6 +49,7 @@ func ringFixture(t *testing.T, keep int) (r *sharedRing, app []byte, fileBytes f
 func TestTheRingIsHeldOnlyForAStream(t *testing.T) {
 	const keep = 64 << 10
 	r, app, taken := ringFixture(t, keep)
+	r.room = func() (int, bool) { return ringSpare + 1<<20, true } // whatever the host of the test has
 	if n := taken(); n != keep {
 		t.Fatalf("%d bytes taken with no stream", n)
 	}
