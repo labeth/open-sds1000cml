@@ -42,6 +42,7 @@ type trigState struct {
 type trigPart struct {
 	cfg        sramcapture.Config // the trigger fields only
 	zoneDelayS float64
+	edge       edgeLevel // an edge trigger's level against the converters' own codes (trigger_cores.go)
 }
 
 // minHysteresis is the fabric trigger's least re-arm band, in codes.
@@ -191,6 +192,7 @@ type trigInputs struct {
 	scale       [2]sample.Scale
 	caps        Caps
 	offsets     [2][5]float64
+	slopes      [2][5]float64 // the cores' gain differences about code 128, codes a code
 	haveOffsets bool
 }
 
@@ -200,6 +202,9 @@ func (b *Board) trigInputs() trigInputs {
 	in := trigInputs{scale: b.armFrontEnd().scale, caps: b.trig.caps}
 	if b.trig.offsets != nil {
 		in.offsets, in.haveOffsets = *b.trig.offsets, true
+		if c := b.cond.cal; c != nil {
+			in.slopes = c.slope
+		}
 	}
 	return in
 }
@@ -276,7 +281,11 @@ func (b *Board) trigConfig(s *hal.TriggerSpec, in *trigInputs, tp *trigPart) err
 	if s.FreeRun {
 		c.Normal = false
 	}
-	b.planHysteresis(c, in.codes(ch, g.Levels.Hysteresis, minHysteresis))
+	least := in.codes(ch, g.Levels.Hysteresis, minHysteresis)
+	b.planHysteresis(c, least)
+	if g.Node == hal.NodeEdge {
+		tp.edge = in.edgeLevel(ch, g.Levels.High, least)
+	}
 	return nil
 }
 

@@ -1,0 +1,66 @@
+// ENGMODEL-OWNER-UNIT: FU-APP-ENGINE
+
+package acq
+
+import (
+	"math"
+
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
+)
+
+// The fabric's edge comparator reads the converters' raw codes, taken by turns
+// from cores whose offsets lie up to 11 codes apart, and the record is shown with
+// them taken off. A level sent as it reads on the record is crossed by the
+// outermost core first: a rising edge fired where the signal was 6.6 codes short
+// of the level, a quarter of a division, at every V/div. The levels it triggered
+// at then ran from that far above the signal's bottom to as far above its top,
+// where one core's noise fired without an edge. So the level is sent as the core
+// that decides will read it.
+
+// edgeLevel is an edge trigger's level for the comparator: its code on the record,
+// and how far the channel's lowest and highest core read from the record there.
+type edgeLevel struct {
+	on     bool
+	code   float64
+	lo, hi float64
+	least  uint8 // the least re-arm band, codes
+}
+
+// edgeLevel is the level of v volts at channel ch's tip; off when no core offsets
+// are known, or beyond the converters' range, whose end the level is held at.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016
+func (in *trigInputs) edgeLevel(ch int, v float64, least uint8) edgeLevel {
+	ch &= 1
+	code := in.scale[ch].Word(v)
+	if !in.haveOffsets || !(code > 0 && code < 255) {
+		return edgeLevel{}
+	}
+	e := edgeLevel{on: true, code: code, lo: math.Inf(1), hi: math.Inf(-1), least: least}
+	for k, off := range in.offsets[ch] {
+		off += in.slopes[ch][k] * (code - 128)
+		e.lo, e.hi = min(e.lo, off), max(e.hi, off)
+	}
+	return e
+}
+
+// place sets c's comparator level and re-arm band. The first core past the level
+// fires: the highest on a rising edge, the lowest on a falling one; and the band
+// spans the cores, for the one at the other end arms it again. held (a decimated
+// record): a sample of every core past the level fires, so the last core decides,
+// which is also the one that arms.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016
+func (e *edgeLevel) place(c *sramcapture.Config, held bool) {
+	if !e.on {
+		return
+	}
+	off := e.hi
+	if c.Falling != held {
+		off = e.lo
+	}
+	band := math.Ceil(e.hi-e.lo) + 2
+	if held {
+		band = 0
+	}
+	c.TriggerLevel = uint8(math.Round(min(max(e.code+off, 0), 255)))
+	c.TriggerHysteresis = uint8(min(max(band, float64(e.least)), 255))
+}
