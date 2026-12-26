@@ -3,6 +3,8 @@
 package acq
 
 import (
+	"context"
+	"errors"
 	"math"
 	"math/rand"
 	"slices"
@@ -207,5 +209,27 @@ func TestStuckCoresSame(t *testing.T) {
 		if got, want := stuckCores(snaps), ref(snaps); got != want {
 			t.Fatalf("seed %d: %#x, want %#x", seed, got, want)
 		}
+	}
+}
+
+// Cores found stuck stay on the screen when the check after their recovery fails: a
+// fabric that does not answer has not brought them back.
+// TRLC-LINKS: REQ-SDS-231
+func TestAFailedCheckClearsNoFault(t *testing.T) {
+	b, _, _ := newTestBoard()
+	n := 0
+	b.SetConverterPort(ConverterPort{
+		Snapshot: func(context.Context) ([10]uint8, error) {
+			if n++; n > adcSnaps {
+				return [10]uint8{}, errors.New("no answer")
+			}
+			v := uint8(20 * (n % 8))
+			return [10]uint8{v, v, 77, v, v, v, v, v, v, v}, nil
+		},
+		Restart: func() error { return nil },
+	})
+	b.EnsureCores("the start", nil)
+	if h := b.ConverterHealth(); h.Fault == "" || h.Recoveries != 0 || b.adc.retry.IsZero() {
+		t.Errorf("after checks that failed: %+v", h)
 	}
 }

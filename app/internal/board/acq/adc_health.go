@@ -340,11 +340,12 @@ func (b *Board) EnsureCores(why string, reload func() error) {
 			b.logf("engine: converter recovery (%s): %v", action, err)
 			continue
 		}
-		stuck, _, err = b.CheckCores()
+		now, _, err := b.CheckCores()
 		if err != nil {
 			b.logf("engine: converter check: %v", err)
-			continue
+			continue // the cores found before stand
 		}
+		stuck = now
 		if stuck == 0 {
 			b.logf("engine: converter cores %s back after %s", coreNames(found), action)
 			b.publishHealth(func(h *ConverterHealth) {
