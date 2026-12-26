@@ -67,6 +67,7 @@ func (h *Handler) pava(c *core.Call, ch int, arg string) error {
 	if !known && arg != "ALL" {
 		return c.Error(core.ErrHeader)
 	}
+	core.WaitReading(c)
 	if arg == "ALL" || arg == "MEAN" || arg == "RMS" {
 		h.askMoments(ch)
 	}
@@ -134,16 +135,16 @@ func (h *Handler) askMoments(ch int) {
 // nil when there is nothing to measure.
 // TRLC-LINKS: REQ-SDS-021, REQ-SDS-024
 func (h *Handler) measure(ch int) *measure.Result {
-	vdiv, offV := 1.0, 0.0
+	vdiv, offV, st := 1.0, 0.0, h.sc.Snapshot()
 	if h.fe != nil {
 		vdiv = h.fe.RangeV(ch & 1) // codes are on the analog range
-		offV = h.lv.OffsetIn(ch, h.sc.Snapshot())
+		offV = h.lv.OffsetIn(ch, st)
 	}
 	probe := h.probe(ch)
 	cpl := h.coupling(ch)
 	var r *measure.Result
 	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || f.Len() == 0 {
+		if f == nil || f.Len() == 0 || !f.Reads(st.Running, st.ScaleGen) {
 			return
 		}
 		t := acq.TraceOf(f, ch)

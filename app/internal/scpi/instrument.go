@@ -33,7 +33,7 @@ func (in instrument) State() core.State {
 	s := core.State{
 		TimeDivS: st.TdivS,
 		DelayS:   (st.TrigPosFrac - .5) * 10 * st.TdivS,
-		Running:  st.Running, Single: st.Single, CaptureGen: st.CaptureGen,
+		Running:  st.Running, Single: st.Single, CaptureGen: st.CaptureGen, ScaleGen: st.ScaleGen,
 		Mode: [...]hal.AcqMode{hal.Normal, hal.Average, hal.HighRes, hal.PeakDetect, hal.HighRes}[min(max(st.AcqMode, 0), 4)],
 	}
 	switch {

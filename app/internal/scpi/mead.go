@@ -28,8 +28,10 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 		return c.Error(core.ErrHeader)
 	}
 	value, ok := 0.0, false
+	core.WaitReading(c)
+	st := h.sc.Snapshot()
 	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || a >= len(f.Traces) || b >= len(f.Traces) {
+		if f == nil || !f.Reads(st.Running, st.ScaleGen) || a >= len(f.Traces) || b >= len(f.Traces) {
 			return
 		}
 		for _, ch := range [2]int{a, b} {
@@ -77,6 +79,9 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 		c.Reply(header, "OFF")
 		return nil
 	}
+	if arg == "HREL" { // it reads the trace
+		core.WaitReading(c)
+	}
 	probe := h.probe(ch)
 	vdiv, dispVdiv := 1.0, 1.0
 	st := h.sc.Snapshot()
@@ -115,7 +120,7 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	dt := (x[1] - x[0]) * 10 * tdiv
 	val := [2]string{meas.NoReading, meas.NoReading}
 	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || f.Len() < 2 || f.WinPoints < 2 {
+		if f == nil || !f.Reads(st.Running, st.ScaleGen) || f.Len() < 2 || f.WinPoints < 2 {
 			return
 		}
 		t := acq.TraceOf(f, ch)

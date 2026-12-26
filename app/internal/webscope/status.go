@@ -20,6 +20,7 @@ import (
 // TRLC-LINKS: REQ-SDS-164
 type statusReply struct {
 	engine.Stats
+	ScaleGen      uint64        `json:"scale_gen,omitempty"` // the settings a reading is of (the frame's scale_gen)
 	Tdivs         []float64     `json:"tdivs"`
 	FullRateTdivS float64       `json:"full_rate_tdiv_s"` // the slowest timebase sampled at the full rate (BUS detection's retry)
 	FullRateS     float64       `json:"full_rate_s"`      // that rate's sample interval: a record at it needs no full-rate look again
@@ -83,6 +84,7 @@ func (s *Scope) status() any {
 	st := s.codesIn(s.sc.Snapshot())
 	rep := statusReply{
 		Stats:         st,
+		ScaleGen:      st.ScaleGen,
 		Tdivs:         ladder.tdivs,
 		FullRateTdivS: ladder.fullRateTdiv,
 		FullRateS:     ladder.fullRateS,
