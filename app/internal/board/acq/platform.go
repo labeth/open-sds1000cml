@@ -71,37 +71,61 @@ func (b *Board) flushPanel() (level bool, code uint16) {
 	return level, code
 }
 
-// How long the input is given after a write before a capture starts.
+// How long a write to the front end takes to settle.
 const (
-	// frontEndSettle is that after a relay, gain or offset write. The trace
+	// frontEndSettle is that of a relay, a gain or an offset. The trace
 	// comes to rest over several milliseconds: 2 ms after a V/div change a
 	// CML+'s record of 4 ms lay 5 codes off in the mean, one of 18 ms 1 code, and
 	// what was captured 40 ms later none. It is the time a peak stream leaves too.
 	frontEndSettle = 50 * time.Millisecond
-	// levelSettle is that after the comparator's level alone, which no sample
-	// goes through: the wait of the vendor's own arm (spec 09 section 4).
+	// levelSettle is that of the comparator's level, which no sample goes
+	// through, and what every arm waits after any of these writes: the wait of
+	// the vendor's own arm (spec 09 section 4).
 	levelSettle = 2 * time.Millisecond
 )
 
 // moved notes a write to the front end that takes d to settle.
 // TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
 func (b *Board) moved(d time.Duration) {
-	if at := b.now().Add(d); at.After(b.settledAt) {
+	now := b.now()
+	b.steadyAt = now.Add(levelSettle)
+	if at := now.Add(d); d > levelSettle && at.After(b.settledAt) {
 		b.settledAt = at
 	}
 }
 
-// settleFrontEnd waits until what was written has settled; nothing when
-// nothing was written of late, as at every arm of a running acquisition.
+// settleFrontEnd waits for what was written before a capture starts: for the
+// comparator and the relays' contacts, or, with all, until the trace is at
+// rest. It is nothing when nothing was written of late, as at every arm of a
+// running acquisition.
 // TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
-func (b *Board) settleFrontEnd() {
-	if b.settledAt.IsZero() {
+func (b *Board) settleFrontEnd(all bool) {
+	until := b.steadyAt
+	if all && b.settledAt.After(until) {
+		until = b.settledAt
+	}
+	if until.IsZero() {
 		return
 	}
-	if d := b.settledAt.Sub(b.now()); d > 0 {
+	if d := until.Sub(b.now()); d > 0 {
 		b.pause(min(d, frontEndSettle)) // a clock set back meanwhile waits no longer
 	}
-	b.settledAt = time.Time{}
+	b.steadyAt = time.Time{}
+}
+
+// unsettled reports that the record just ready holds samples of the time the
+// front end took to settle: it began no earlier than its part before the
+// trigger before the last look that found none (untrigAt).
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
+func (b *Board) unsettled() bool {
+	if b.settledAt.IsZero() {
+		return false
+	}
+	from := b.untrigAt.Add(-b.preTime)
+	if from.Before(b.armedAt) {
+		from = b.armedAt
+	}
+	return from.Before(b.settledAt)
 }
 
 // Worker is nil: the composition starts the acquisition worker itself

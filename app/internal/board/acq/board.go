@@ -84,7 +84,12 @@ type Board struct {
 	feDead     atomic.Bool // it was given up, and has answered no write since
 	feTried    time.Time   // when it was given up last
 	feFault    error       // what the user is to be told of it (TakeFault)
-	settledAt  time.Time   // when the relay, gain, offset and level writes not waited for yet have settled (settleFrontEnd)
+	settledAt  time.Time   // when the last relay, gain or offset write has settled (moved)
+	steadyAt   time.Time   // when a capture may start after the last front-end write not waited for yet (settleFrontEnd)
+	// armedAt is when the capture was armed, untrigAt the last look at it that
+	// found no trigger, preTime its record's part before the trigger (unsettled).
+	armedAt, untrigAt time.Time
+	preTime           time.Duration
 
 	beatFn    func()                        // the owner's heartbeat (SetBeat); nil: none
 	levelDAC  func() (code uint16, ok bool) // the comparator DAC's code from the controllers' level (SetLevelDAC)

@@ -209,8 +209,10 @@ the change already shows the correct gain. No readback, retry, or double-write i
 The trace's *position* does need time: the range's offset DAC code is written after the gains, and the
 input comes to rest over several milliseconds. Measured on a CML+ (1 V/div to 2 V/div and back): a
 4 ms record started 2 ms after the writes lay 5 codes off in the mean, an 18 ms one 1 code, and the
-capture after it, some 40 ms later, none. The app starts no capture within 50 ms of a relay, gain or
-offset write.
+capture after it, some 40 ms later, none. The app marks a
+capture whose record begins within 50 ms of a relay, gain or offset write as unsettled: it is drawn,
+so that the trace follows a turning knob, but not measured, averaged or kept. SINGLE and STOP wait
+the 50 ms out.
 
 **Trap — measure gain only with the offset centred.** A fixed gain looks history-dependent if the
 offset DAC is off-centre, because an off-centre trace clips against the ADC rails and the measured
