@@ -158,6 +158,12 @@ uptime_s() {   # whole seconds since power-on: a clock set meanwhile does not mo
     { read -r _up _ < /proc/uptime; } 2>/dev/null && echo "${_up%%.*}" || date +%s 2>/dev/null || echo 0
 }
 
+revert_over() {   # after a good run: once the stick takes a write again, the pointer counts again
+    [ -n "$revert" ] || return 0
+    # In a subshell: a redirection that fails for ":" would end this one.
+    ( : > "$ACTIVE_FILE.tmp" ) 2>/dev/null && rm -f "$ACTIVE_FILE.tmp" && revert=""
+}
+
 write_slot() {   # $1 = pointer file, $2 = A|B: on the stick before it is in place
     printf '%s\n' "$2" > "$1.tmp" 2>/dev/null && sync && mv -f "$1.tmp" "$1" 2>/dev/null && sync
 }
@@ -226,9 +232,11 @@ agent_loop() {
                 log "agent-confirmed slot=$active"
             fi
             fails=0
+            revert_over
         elif [ -n "$intent" ]; then
             log "agent-intent $intent slot=$active"
             fails=0
+            revert_over
         else
             fails=$((fails + 1))
             log "agent-fastexit slot=$active $fails/$AGENT_MAXFAILS"

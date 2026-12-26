@@ -414,3 +414,31 @@ echo A > "`+active+`"; echo update > "`+filepath.Join(otaDir, "agent.intent")+`"
 		t.Errorf("a bad second update:\n%s", boot)
 	}
 }
+
+// Going back on a stick that took no write is remembered until the stick can
+// be written again, not until power-on: an update sent then is started,
+// although the pointer reads the same as when the agent was given up.
+// TRLC-LINKS: REQ-SDS-176
+func TestAnUpdateAfterAReadOnlyRevertIsStarted(t *testing.T) {
+	dir := t.TempDir()
+	otaDir := filepath.Join(dir, "ota")
+	ptrs := filepath.Join(dir, "gone") // missing at first: every write of a pointer fails
+	agentA := filepath.Join(otaDir, "agent.A")
+	writeStub(t, agentA, "exit 1")
+	// B takes over; in its third run the stick is writable again and a good
+	// agent is sent, which goes into A.
+	writeStub(t, filepath.Join(otaDir, "agent.B"), `echo x >> "`+dir+`/runs"
+[ "$(wc -l < "`+dir+`/runs")" -eq 3 ] || { echo restart > "`+otaDir+`/agent.intent"; exit 0; }
+printf '#!/bin/sh\necho new agent\nsleep 1\n' > "`+agentA+`.new"; chmod 755 "`+agentA+`.new"; mv "`+agentA+`.new" "`+agentA+`"
+mkdir "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo update > "`+otaDir+`/agent.intent"`)
+	boot, agentLog := run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "6", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+		"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
+	}, "agent-loop-stop", 10*time.Second)
+	if got := strings.Count(boot, "agent-start slot=B"); got != 3 {
+		t.Errorf("B started %d times, want 3: kept while the stick takes no write, given up for the update", got)
+	}
+	if !strings.Contains(agentLog, "new agent") {
+		t.Errorf("the new agent never ran:\n%s", boot)
+	}
+}
