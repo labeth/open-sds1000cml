@@ -153,32 +153,24 @@ func (h *Handler) measure(ch int) *measure.Result {
 		}
 		// The measurement reads the trace on the 8-bit view at its own codes
 		// a division; a wider converter's words are measured as Q8.8 there.
-		sig, q := t.Codes8, t.Precision
+		sig := t.Codes8
 		if t.Format.Storage == sample.U16 {
-			sig, q = t.View8(), nil
+			sig = t.View8()
 		}
 		offV, vpc := h.taken(t, ch, offV*probe, vdiv/t.CodesPerDiv8()*probe) // at the probe tip
-		valid := min(f.Len(), len(sig))
-		if len(q) >= valid {
-			q = q[:valid]
-		} else {
-			q = nil
-		}
-		from := 0
-		if a, b := measure.Range(f); b-a < valid { // a roll view's captured stretch
-			from, valid = a, b
-			if q != nil {
-				q = q[a:b]
-			}
-		}
 		if t.Format.Storage == sample.U16 {
-			r = measure.ComputeTrace(t, from, valid, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
+			r = measure.TraceOfFrame(f, t, vpc, offV, cpl)
 		} else {
-			r = measure.ComputeAcquisition(sig[from:valid], q, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
+			r = measure.OfFrame(f, sig, t.Precision, func(sig []uint8, q []uint16) *measure.Result {
+				return measure.ComputeAcquisition(sig, q, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
+			})
 		}
 		r = r.WithClip(measure.TraceClips(t, min(f.Len(), len(sig))))
 		if r != nil && f.Content == sample.PeakPairs {
-			r = r.OfEnvelope(f, ch, sig[from:valid], vpc, offV, f.SampleS, cpl)
+			base := r
+			r = measure.OfFrame(f, sig, nil, func(sig []uint8, _ []uint16) *measure.Result {
+				return base.OfEnvelope(f, ch, sig, vpc, offV, f.SampleS, cpl)
+			})
 		}
 	})
 	if r != nil && h.inverted(ch) {
