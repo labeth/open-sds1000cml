@@ -317,9 +317,26 @@ func (l *Levels) OffsetStagedIn(ch int, st engine.Stats) float64 {
 	if l.fe == nil {
 		return 0
 	}
-	code := st.OffC1
+	return l.offsetVolts(ch, offCode(ch, st))
+}
+
+// offCode is the offset DAC code staged for channel ch in st.
+// TRLC-LINKS: REQ-SDS-095
+func offCode(ch int, st engine.Stats) uint16 {
 	if ch == 1 {
-		code = st.OffC2
+		return st.OffC2
+	}
+	return st.OffC1
+}
+
+// offsetVolts is the staged DAC code of channel ch in volts: the front end's
+// own word for it, which knows a V/div whose code is not staged yet.
+// TRLC-LINKS: REQ-SDS-095
+func (l *Levels) offsetVolts(ch int, code uint16) float64 {
+	if fe, ok := l.fe.(interface {
+		StagedOffsetV(ch int, code uint16) float64
+	}); ok {
+		return fe.StagedOffsetV(ch, code)
 	}
 	return l.fe.OffsetVolts(ch, code)
 }
@@ -328,15 +345,12 @@ func (l *Levels) OffsetStagedIn(ch int, st engine.Stats) float64 {
 // TRLC-LINKS: REQ-SDS-095
 func (l *Levels) offsetOf(ch int, st engine.Stats) float64 {
 	st = l.codesIn(st)
-	code := st.OffC1
-	if ch == 1 {
-		code = st.OffC2
-	}
+	code := offCode(ch, st)
 	if code == 0 {
 		return 0
 	}
 	if l.fe != nil {
-		return l.fe.OffsetVolts(ch, code)
+		return l.offsetVolts(ch, code)
 	}
 	return analog.OffsetVolts(ch, code)
 }
