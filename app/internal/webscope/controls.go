@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-dso-core/webserver"
 	"github.com/labeth/open-sds1000-board/analog"
@@ -121,6 +122,14 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	case "bodeclear":
 		s.sc.ClearBode()
 	case "trigtype":
+		if x, can := s.sc.(interface {
+			SetTrigTypeOf(t instrument.TrigType) error
+		}); can { // a type refused stays as it was: the page says why
+			if err := x.SetTrigTypeOf(instrument.TrigType(req.Value)); err != nil {
+				return webserver.Applied{Err: err.Error()}
+			}
+			break
+		}
 		s.sc.SetTrigType(int(req.Value))
 	case "pulseparams":
 		s.sc.SetPulseParams(req.Lvl, req.Min, req.Max, req.Cond)

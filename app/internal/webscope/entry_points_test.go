@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 )
 
@@ -64,5 +65,29 @@ func TestPagePeakDetectIsRefusedWhereThereIsNone(t *testing.T) {
 	}
 	if out := post(t, s, "acqmode", 1); out["ok"] != true {
 		t.Errorf("average: %v", out)
+	}
+}
+
+// typeScope is a scope that says why it refuses a trigger type.
+type typeScope struct{ *fakeScope }
+
+// TRLC-LINKS: REQ-SDS-162
+func (typeScope) SetTrigTypeOf(typ instrument.TrigType) error {
+	if typ == instrument.TrigVideo {
+		return errors.New("the video trigger: no image for it")
+	}
+	return nil
+}
+
+// A trigger type the scope refuses is refused on the page with its reason, not
+// taken in silence.
+// TRLC-LINKS: REQ-SDS-162
+func TestPageTriggerTypeSaysWhyItIsRefused(t *testing.T) {
+	s := newServer(typeScope{&fakeScope{}}, nil, nil, nil)
+	if out := post(t, s, "trigtype", float64(instrument.TrigVideo)); out["ok"] != false || out["err"] != "the video trigger: no image for it" {
+		t.Errorf("a refused type: %v", out)
+	}
+	if out := post(t, s, "trigtype", float64(instrument.TrigPulse)); out["ok"] != true {
+		t.Errorf("a type it has: %v", out)
 	}
 }
