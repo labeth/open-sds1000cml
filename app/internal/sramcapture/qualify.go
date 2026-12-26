@@ -175,6 +175,17 @@ func (z ZoneConfig) Enabled() bool {
 	return false
 }
 
+// ZoneReadClocks is the longest, in zone clocks, that the FPGA's reads of the hit
+// counts take after the last window has ended (zone_qual.v): four zones of two reads.
+const ZoneReadClocks = 35
+
+// ZoneSpanFits reports whether windows spanning span buckets of bucket clocks are
+// still in the 1024-bucket history when the last of them is read.
+// TRLC-LINKS: REQ-SDS-014
+func ZoneSpanFits(span, bucket int) bool {
+	return span+(ZoneReadClocks+bucket-1)/bucket <= 1023
+}
+
 // TRLC-LINKS: REQ-SDS-014
 func (z ZoneConfig) validate() error {
 	if !z.Enabled() {
@@ -185,7 +196,7 @@ func (z ZoneConfig) validate() error {
 	}
 	for _, w := range z.Zones {
 		// the oldest count read must still be in the 1024-bucket history
-		if w.Enabled && (w.Channel > 1 || w.Start > w.End || w.Start < -1000 || w.End > 1000 || int(z.Wait)-int(w.Start)+1 > 1023 || int(w.End)+1 > int(z.Wait)) {
+		if w.Enabled && (w.Channel > 1 || w.Start > w.End || w.Start < -1000 || w.End > 1000 || !ZoneSpanFits(int(z.Wait)-int(w.Start)+1, int(z.Bucket)) || int(w.End)+1 > int(z.Wait)) {
 			return errors.New("sramcapture: zone window outside the hardware history")
 		}
 	}

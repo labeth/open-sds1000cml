@@ -191,3 +191,21 @@ func TestForcedRecordIsNoTrigger(t *testing.T) {
 		}
 	}
 }
+
+// Zones are planned within the hit counts' history as it is when they are read: the
+// FPGA reads them up to 35 clocks after the last bucket, and short buckets go on
+// overwriting the oldest meanwhile.
+// TRLC-LINKS: REQ-SDS-014
+func TestZonesLeaveTheirReadsTheHistory(t *testing.T) {
+	b, _, _ := newTestBoard("qualifier")
+	for us := 1.; us < 8; us += .05 {
+		z, _, why := b.PlanZones([]hal.Zone{{Source: hal.Source{Kind: hal.Analog}, FromS: -us * 1e-6, ToS: (us + .05) * 1e-6, Low: -1, High: 1}})
+		if why != "" {
+			t.Fatal(why)
+		}
+		w := z.Zones[0]
+		if span := int(z.Wait) - int(w.Start) + 1; span+(35+int(z.Bucket)-1)/int(z.Bucket) > 1023 {
+			t.Errorf("%.2f us: %d buckets of %d clocks", us, span, z.Bucket)
+		}
+	}
+}

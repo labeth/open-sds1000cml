@@ -217,7 +217,7 @@ func (b *Board) planZones(zs []hal.Zone, in *trigInputs) (z sramcapture.ZoneConf
 			}
 		}
 		wait := max(maxEnd+1, 1)
-		if minStart < -1000 || maxEnd > 1000 || wait-minStart+1 > 1023 {
+		if minStart < -1000 || maxEnd > 1000 || !sramcapture.ZoneSpanFits(wait-minStart+1, bucket) {
 			continue // too fine a bucket for the windows: twice as long
 		}
 		z = sramcapture.ZoneConfig{Zones: ws, Wait: uint16(wait), Bucket: uint16(bucket)}

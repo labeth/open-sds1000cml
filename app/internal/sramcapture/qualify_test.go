@@ -105,3 +105,16 @@ func TestQualifierAndZoneRegisters(t *testing.T) {
 		t.Fatal("disabling refused on a fabric without the block")
 	}
 }
+
+// A zone window that would be overwritten before its counts are read is refused.
+// TRLC-LINKS: REQ-SDS-014
+func TestAZoneWindowIsReadBeforeItIsOverwritten(t *testing.T) {
+	z := ZoneConfig{Wait: 1000, Bucket: 1, Zones: [4]ZoneWindow{{Enabled: true, Start: -10, End: 900}}}
+	if z.validate() == nil {
+		t.Error("taken with buckets of one clock")
+	}
+	z.Bucket = 64
+	if err := z.validate(); err != nil {
+		t.Errorf("refused with buckets of 64 clocks: %v", err)
+	}
+}
