@@ -254,26 +254,40 @@ func (b *Board) stopGate(res *agent.TakeoverResult, force bool) bool {
 // takeover does. Once our app has run since power-on, whichever agent started
 // it, the board is known to be ours, and a version that no longer reads is the
 // app's own image.
+//
+// Without the inherited descriptor nothing is asked and nothing is killed:
+// neither the model nor the idle landing can be read, and the last holder's
+// death frees the chip select, so no app could drive the scope afterwards.
 // TRLC-LINKS: REQ-SDS-027
 func (b *Board) Reclaim(res *agent.TakeoverResult) {
 	if b.gpmcFD < 0 {
-		b.logf("reclaimBus: no inherited gpmc fd; killing factory holders without idle-confirm")
-	} else {
-		if err := b.factoryStop(); err != nil {
-			b.logf("reclaimBus: factory STOP failed: %v", err)
-		}
-		err := b.confirmIdle(res, takeoverIdleTimeout)
-		if errors.Is(err, errNotThisBoard) && !b.ourBoard() {
-			b.logf("reclaimBus: %v: the factory app keeps this scope", err)
-			res.Step("left to the factory app: %v", err)
-			res.Foreign = true
-			return
-		}
-		if err != nil {
-			b.logf("reclaimBus: idle-confirm: %v (killing anyway — already taken over)", err)
-		}
+		b.leaveToFactory(res, errNoGpmc)
+		return
+	}
+	if err := b.factoryStop(); err != nil {
+		b.logf("reclaimBus: factory STOP failed: %v", err)
+	}
+	err := b.confirmIdle(res, takeoverIdleTimeout)
+	if errors.Is(err, errNotThisBoard) && !b.ourBoard() {
+		b.leaveToFactory(res, err)
+		return
+	}
+	if err != nil {
+		b.logf("reclaimBus: idle-confirm: %v (killing anyway — already taken over)", err)
 	}
 	b.killFactory(res)
+}
+
+// errNoGpmc is why an agent outside the boot chain takes no scope over.
+var errNoGpmc = errors.New("no inherited /dev/Gpmc fd in this process; check the boot chain")
+
+// leaveToFactory ends a reclaim with nothing killed: the supervisor lets go of
+// the scope (res.Foreign).
+// TRLC-LINKS: REQ-SDS-027
+func (b *Board) leaveToFactory(res *agent.TakeoverResult, why error) {
+	b.logf("reclaimBus: %v: nothing is killed, the factory app keeps this scope", why)
+	res.Step("left to the factory app: %v", why)
+	res.Foreign = true
 }
 
 // factoryStop speaks the factory app's own VXI-11 SCPI (spec 11): both the
