@@ -90,23 +90,18 @@ func (b *Board) acScale(ch int, fe hal.Channel, dc sample.Scale) (sample.Scale, 
 	return sample.Scale{Zero: zero, PerCode: dc.PerCode}, true
 }
 
-// followACLevel plans the programmed trigger again when an AC-coupled
-// channel's zero moved since it was planned (its level is codes above the
-// channel's mean). OWNER, before an arm.
-// TRLC-LINKS: REQ-SDS-011, REQ-SDS-096
-func (b *Board) followACLevel() {
+// followInputs plans the programmed trigger again when what it was planned at moved
+// since: an AC-coupled channel's zero (its level is codes above the channel's mean),
+// or the cores' offsets the records taught, which the level is sent with. OWNER,
+// before an arm.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016, REQ-SDS-096
+func (b *Board) followInputs() {
 	k := &b.trig.kept
-	if !k.ok || b.frontEnd == nil {
-		return
-	}
-	if b.frontEnd.pending(0).Coupling != hal.AC && b.frontEnd.pending(1).Coupling != hal.AC {
-		return
-	}
-	if in := b.trigInputs(); in == k.in {
+	if !k.ok || b.trigInputs() == k.in {
 		return
 	}
 	spec := k.spec
 	if err := (*triggerFacet)(b).Program(spec); err != nil && b.log != nil {
-		b.log("trigger: the AC level at the channel's mean: %v", err)
+		b.log("trigger: planned again at the channels' means and offsets: %v", err)
 	}
 }

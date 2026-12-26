@@ -108,6 +108,40 @@ func TestTheEdgeFiresAtTheLevelSet(t *testing.T) {
 	}
 }
 
+// The cores' offsets are learned from the records: a level set before they were known
+// goes to the comparator with them at the next arm, on a DC-coupled channel too, with
+// nothing set in between, and an arm without news plans nothing.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016
+func TestALevelFollowsTheOffsetsLearned(t *testing.T) {
+	b, m, _ := newTestBoard()
+	b.SetFrontEnd(offsetFrontEnd{vdiv: [2]float64{1, 1}})
+	cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}}
+	b.SetInterleaveCalibration(cal)
+	if err := b.Acquirer().Configure(hal.Plan{Request: hal.Request{PretrigFrac: .5}, SampleS: 2e-9, Depth: int(sramcapture.Words), AcqDecim: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Trigger().Program(levelSpec(0, hal.Rising, 1)); err != nil {
+		t.Fatal(err)
+	}
+	arm := func() sramcapture.Config {
+		t.Helper()
+		if err := b.Acquirer().Arm(); err != nil {
+			t.Fatal(err)
+		}
+		return m.armed[len(m.armed)-1]
+	}
+	before := arm()
+	cal.Offset[0][0], cal.Offset[0][1] = -4.5, 6.5 // as Observe leaves them
+	learned := arm()
+	if learned.TriggerLevel != uint8(math.Round(b.levelScale(0).Word(1)+6.5)) || learned.TriggerLevel == before.TriggerLevel || learned.TriggerHysteresis <= before.TriggerHysteresis {
+		t.Errorf("level %d band %d, with the offsets known %d band %d", before.TriggerLevel, before.TriggerHysteresis, learned.TriggerLevel, learned.TriggerHysteresis)
+	}
+	gen := b.StageGen()
+	if again := arm(); again.TriggerLevel != learned.TriggerLevel || b.StageGen() != gen {
+		t.Errorf("nothing new, but planned again")
+	}
+}
+
 // A small square triggers on its edges at every level between its bottom and its
 // top but the few codes at the side the edge comes from, which the re-arm band
 // takes, and beyond either end nothing fires. 0 to 3.3 V at 5 V/div fired without an
