@@ -98,39 +98,50 @@ func (t *Tuning) Defaults(armSettle time.Duration, sram, live bool) {
 	t.Live.Store(live)
 }
 
+// The most a knob takes: a wait of a tenth of a second, a picture a second. The
+// owner and the display wait for as long as they say.
+const (
+	tuneMaxUs       = 100000
+	tuneMaxRenderMs = 1000
+	tuneMaxRetry    = 100
+	tuneMaxSigK     = 1000
+	tuneMaxReinit   = 2
+)
+
 // Tune applies a knob set and returns the effective values; fields omitted
-// or negative are left as they are. Not live: nothing changes.
+// or negative are left as they are, a larger value than a knob takes is its
+// largest. Not live: nothing changes.
 // TRLC-LINKS: REQ-SDS-127
 func (t *Tuning) Tune(v TuneVals) TuneVals {
 	if !t.Live.Load() {
 		return t.Snapshot()
 	}
 	if v.ArmSettleUs > 0 {
-		t.ArmSettleUs.Store(v.ArmSettleUs)
+		t.ArmSettleUs.Store(min(v.ArmSettleUs, tuneMaxUs))
 	}
 	if v.BusyFillUs >= 0 {
-		t.BusyFillUs.Store(v.BusyFillUs)
+		t.BusyFillUs.Store(min(v.BusyFillUs, tuneMaxUs))
 	}
 	if v.MaxRetry >= 0 {
-		t.MaxRetry.Store(v.MaxRetry)
+		t.MaxRetry.Store(min(v.MaxRetry, tuneMaxRetry))
 	}
 	if v.RenderMs > 0 {
-		t.RenderMs.Store(v.RenderMs)
+		t.RenderMs.Store(min(v.RenderMs, tuneMaxRenderMs))
 	}
 	if v.FillExtraUs >= 0 {
-		t.FillExtraUs.Store(v.FillExtraUs)
+		t.FillExtraUs.Store(min(v.FillExtraUs, tuneMaxUs))
 	}
 	if v.HaltSettleUs >= 0 {
-		t.HaltSettleUs.Store(v.HaltSettleUs)
+		t.HaltSettleUs.Store(min(v.HaltSettleUs, tuneMaxUs))
 	}
 	if v.MatureUs > 0 {
-		t.MatureUs.Store(v.MatureUs)
+		t.MatureUs.Store(min(v.MatureUs, tuneMaxUs))
 	}
 	if v.SigK > 0 {
-		t.SigK.Store(v.SigK)
+		t.SigK.Store(min(v.SigK, tuneMaxSigK))
 	}
 	if v.Reinit > 0 {
-		t.Reinit.Store(v.Reinit) // one-shot; the owner loop consumes it
+		t.Reinit.Store(min(v.Reinit, tuneMaxReinit)) // one-shot; the owner loop consumes it
 	}
 	t.ArmSpin.Store(v.ArmSpin)
 	t.GcCtl.Store(v.GcCtl)
