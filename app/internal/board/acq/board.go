@@ -41,6 +41,7 @@ type Board struct {
 
 	images      ImageSwitcher
 	imageLoaded string // the image in use: "" the general one
+	imageWanted string // the one last asked for: a load that failed leaves imageNone in use
 	reloads     uint64 // image loads, a converter recovery's among them (CheckConverters)
 
 	// acquisition state, owner only

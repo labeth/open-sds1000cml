@@ -189,6 +189,7 @@ func (b *Board) LoadImage(image string) error {
 	if image == imageNone {
 		image = ImageGeneral
 	}
+	b.imageWanted = image
 	// Nobody else is on the bus while the fabric is configured and until it
 	// answers (Configure): the panel's poll wrote its registers as the image
 	// came up, and the one stream epoch ever seen wrong (0xfffff6ee) followed
@@ -297,6 +298,9 @@ func (b *Board) loadFresh(image string) error {
 	b.reprobe()
 	b.beat()
 	b.StartConverters("loading the "+imageName(image)+" image", b.reloadImage)
+	if b.imageLoaded != image { // the converters' recovery loaded it again, and failed
+		return fmt.Errorf("the %s image did not load again", imageName(image))
+	}
 	return nil
 }
 
@@ -310,14 +314,15 @@ func (b *Board) reprobe() {
 	}
 }
 
-// reloadImage configures the loaded image again (a converter recovery).
+// reloadImage configures the image last asked for again (a converter recovery): the one
+// in use, or the one whose last load failed.
 // OWNER, LONG.
 // TRLC-LINKS: REQ-SDS-005, REQ-SDS-231
 func (b *Board) reloadImage() error {
 	if b.images == nil {
 		return errNoReload
 	}
-	if err := b.LoadImage(b.imageLoaded); err != nil {
+	if err := b.LoadImage(b.imageWanted); err != nil {
 		return err
 	}
 	b.beat()

@@ -183,3 +183,66 @@ func TestAdoptedRecordIsReadInItsOwnVolts(t *testing.T) {
 		t.Fatalf("the record reads %+v, want 0.1 V/div without offset", s)
 	}
 }
+
+// onceBroken is a loader whose loads with a number in fail do not work.
+type onceBroken struct {
+	switcher
+	loads []string
+	fail  map[int]bool
+}
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *onceBroken) load(name string, f func() error) error {
+	s.loads = append(s.loads, name)
+	if s.fail[len(s.loads)] {
+		return errors.New("the configuration broke off")
+	}
+	return f()
+}
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *onceBroken) LoadStream() error { return s.load("stream", s.switcher.LoadStream) }
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *onceBroken) LoadGeneral() error { return s.load("general", s.switcher.LoadGeneral) }
+
+// Converter cores that stay stuck on the stream image are brought back by loading that
+// image again, also after a reload that failed; and a load that ends on no image, or
+// another one, says so.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-231
+func TestTheRecoveryLoadsTheImageThatWasAsked(t *testing.T) {
+	for _, c := range []struct {
+		fail  map[int]bool
+		stuck int // the checks that find a stuck core
+		loads []string
+		works bool
+	}{
+		{map[int]bool{2: true}, 2, []string{"stream", "stream", "stream"}, true},
+		{map[int]bool{2: true, 3: true, 4: true}, 2, []string{"stream", "stream", "stream", "stream"}, false},
+	} {
+		b, fm, _ := newTestBoard()
+		b.mem = &stackMem{fakeMem: fm}
+		s := &onceBroken{fail: c.fail}
+		b.SetImages(s)
+		n, checks := uint8(0), 0
+		b.SetConverterPort(ConverterPort{
+			Snapshot: func(context.Context) ([10]uint8, error) {
+				if n%adcSnaps == 0 {
+					checks++
+				}
+				n++
+				v := 20 * (n % 8)
+				out := [10]uint8{v, v, v, v, v, v, v, v, v, v}
+				if checks <= c.stuck {
+					out[2] = 77
+				}
+				return out, nil
+			},
+			Restart: func() error { return nil },
+		})
+		err := b.loadFresh(ImageStream)
+		if !slices.Equal(s.loads, c.loads) || (err == nil) != c.works || c.works && b.imageLoaded != ImageStream {
+			t.Errorf("loads %d broken: %v, loads %v, on the image %q", len(c.fail), err, s.loads, b.imageLoaded)
+		}
+	}
+}
