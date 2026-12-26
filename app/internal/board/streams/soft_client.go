@@ -102,6 +102,9 @@ func (t *clientTap) begin(info ClientStreamInfo, index uint64) {
 	t.wake()
 }
 
+// clientInboxKeep is the room for frames and spans a session leaves to the next.
+const clientInboxKeep = 1 << 14
+
 // end marks the session over: the page stops decoding and its later frames
 // are refused.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
@@ -110,6 +113,9 @@ func (t *clientTap) end(why string) {
 	defer t.mu.Unlock()
 	t.info.Active, t.info.Why = false, why
 	t.frames, t.spans, t.inboxSess = t.frames[:0], t.spans[:0], 0
+	if cap(t.frames)+cap(t.spans) > clientInboxKeep {
+		t.frames, t.spans = nil, nil
+	}
 	t.wake()
 }
 
@@ -347,7 +353,7 @@ func (t *clientTap) post(b []byte) error {
 			t.spans = t.spans[:f.From] // posted before (the page sent it again)
 			continue
 		}
-		if len(t.frames) >= core.ClientInboxMax {
+		if len(t.frames) >= core.ClientInboxMax || len(t.spans) > core.ClientInboxSpans {
 			return undo(core.ErrClientQueueFull)
 		}
 		t.frames = append(t.frames, f)

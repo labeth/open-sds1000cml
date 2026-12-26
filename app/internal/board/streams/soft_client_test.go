@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -656,4 +657,33 @@ func clientFramesBody(session uint32, through uint64, frames []decode.StreamFram
 		}
 	}
 	return b
+}
+
+// A page's posts are bounded in their spans too, not only in their frames: a few
+// posts of many spans held 100 MB while the owner was busy. A queue that grew gives
+// its memory back at the session's end.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestClientFramesAreBoundedInTheirSpans(t *testing.T) {
+	var tp clientTap
+	tp.begin(ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}, 0)
+	big := func(at uint64) []byte {
+		f := make([]decode.StreamFrame, 4)
+		for i := range f {
+			f[i] = decode.StreamFrame{I0: at + uint64(i), I1: at + uint64(i), Spans: make([]decode.StreamSpan, 65535)}
+			for k := range f[i].Spans {
+				f[i].Spans[k].Kind = "data"
+			}
+		}
+		return clientFramesBody(9, at, f)
+	}
+	if err := tp.post(big(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tp.post(big(10)); !errors.Is(err, core.ErrClientQueueFull) || len(tp.spans) != 4*65535 || len(tp.frames) != 4 {
+		t.Fatalf("the second: %v, %d spans in %d frames held", err, len(tp.spans), len(tp.frames))
+	}
+	tp.end("the stream stopped")
+	if cap(tp.spans) > 1<<16 {
+		t.Errorf("room for %d spans kept", cap(tp.spans))
+	}
 }
