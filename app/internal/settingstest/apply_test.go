@@ -222,7 +222,7 @@ func TestApplyHostileValuesClampThroughSetters(t *testing.T) {
 		Version: settings.Version,
 		TdivS:   123.456, // not in ladder → skipped
 		Ch: [2]settings.Channel{
-			{VdivV: 0.33, OffsetV: 1e12, OffsetSet: true, Coupling: 99, Probe: 7},
+			{VdivV: 0.33, OffsetV: 1e12, OffsetSet: true, Coupling: 99, Probe: 20000},
 			{VdivV: -2, OffsetV: 0, OffsetSet: false, Coupling: -1, Probe: 0},
 		},
 		VertSet:  true,
