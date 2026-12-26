@@ -584,3 +584,17 @@ func TestTheReplyAreaIsBehindTheRing(t *testing.T) {
 		t.Error("the app does not see the worker's reply where it looks")
 	}
 }
+
+// A worker that answers is given up for good, once, when the FPGA behind it
+// cannot be brought back; without a worker nobody hears it.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func TestLoseGivesUpAWorkerThatAnswers(t *testing.T) {
+	(&Dev{}).Lose(errors.New("no worker"))
+	d := &Dev{remote: &workerClient{lost: make(chan error, 1)}}
+	stuck := errors.New("stuck")
+	d.Lose(stuck)
+	d.Lose(errors.New("again"))
+	if err := <-d.WorkerLost(); !errors.Is(err, stuck) {
+		t.Fatal(err)
+	}
+}

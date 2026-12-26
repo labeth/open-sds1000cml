@@ -58,6 +58,7 @@ type Board struct {
 	recStatus  hal.Status     // the halted record's, as Wait reported it
 	stopped    bool           // Stop, or a front-end write with nothing armed, since the last arm: the next one is a commit arm
 	commitArms int
+	lost       func(error) // SetLost
 	composed   sramcapture.Config
 	composedOK bool // composed is the staged plan and trigger
 	state      hal.AcqState
@@ -111,12 +112,15 @@ type Board struct {
 
 // boardDiag is the board's counters for the status "diag" object.
 type boardDiag struct {
-	Arms     uint64 `json:"arms"`
-	Forces   uint64 `json:"forces"`
-	Halts    uint64 `json:"halts"`
-	Reads    uint64 `json:"reads"`
-	ReadErrs uint64 `json:"read_errors"`
-	Image    string `json:"image"`
+	Arms   uint64 `json:"arms"`
+	Forces uint64 `json:"forces"`
+	Halts  uint64 `json:"halts"`
+	// Halts that failed, and arms that met a capture still running.
+	HaltsFailed uint64 `json:"halts_failed,omitempty"`
+	StillRan    uint64 `json:"still_ran,omitempty"`
+	Reads       uint64 `json:"reads"`
+	ReadErrs    uint64 `json:"read_errors"`
+	Image       string `json:"image"`
 	// The converter checks' findings (adc_health.go) and the panel scan's
 	// dropped reads (panel_scan.go).
 	ADCFault      string  `json:"adc_fault,omitempty"`
