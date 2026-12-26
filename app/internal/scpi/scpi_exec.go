@@ -276,19 +276,20 @@ func (h *Handler) reset(c *core.Call) {
 }
 
 // setup runs *SAV/*RCL: an error for anything the setup memory cannot do,
-// never a silent success a controller takes for a restore.
+// never a silent success a controller takes for a restore. The file and the
+// panel take their time: other sessions go on meanwhile.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setup(c *core.Call, head string, n int) error {
-	if n < 1 || n > setupSlots || h.setups == nil {
+	m := h.setups
+	if n < 1 || n > setupSlots || m == nil {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	var err error
+	do := m.RecallSetup
 	if head == "*SAV" {
-		err = h.setups.SaveSetup(n)
-	} else {
-		err = h.setups.RecallSetup(n)
+		do = m.SaveSetup
 	}
-	if err != nil {
+	var err error
+	if c.Unlocked(func() { err = do(n) }); err != nil {
 		h.logf("scpi: %s %d: %v", head, n, err)
 		return c.Error(core.ErrDataOutOfRange)
 	}
@@ -671,13 +672,12 @@ func (h *Handler) setupFile(c *core.Call, head string) error {
 	if bad != 0 {
 		return c.Error(bad)
 	}
-	var err error
+	do := files.RecallSetupFile
 	if head == "STPN" {
-		err = files.SaveSetupFile(name)
-	} else {
-		err = files.RecallSetupFile(name)
+		do = files.SaveSetupFile
 	}
-	if err != nil {
+	var err error
+	if c.Unlocked(func() { err = do(name) }); err != nil {
 		h.logf("scpi: %s %s: %v", head, name, err)
 		return c.Error(core.ErrDataOutOfRange)
 	}

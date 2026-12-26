@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/labeth/open-dso-core/uimodel/panel"
 )
@@ -124,5 +125,52 @@ func TestTRSETellsAndEndsTheHoldoff(t *testing.T) {
 	}
 	if got := do(t, h, "TRSE EDGE,SR,C2,HT,OFF;TRSE?"); got != "TRSE EDGE,SR,C2,HT,OFF\n" || fs.stats.HoldoffS != 0 {
 		t.Errorf("HT,OFF: %q, the holdoff is %g s", got, fs.stats.HoldoffS)
+	}
+}
+
+// sideSetups is a setup memory whose every call asks the handler something, as
+// another session, or the panel that applies the setup, does.
+type sideSetups struct {
+	h  *Handler
+	in []string
+}
+
+// TRLC-LINKS: REQ-SDS-024
+func (s *sideSetups) ask(what string) error {
+	done := make(chan struct{})
+	go func() { s.h.eng.Do(func() {}); close(done) }()
+	select {
+	case <-done:
+		s.in = append(s.in, what)
+		return nil
+	case <-time.After(5 * time.Second):
+		return errors.New("the handler is held")
+	}
+}
+
+// TRLC-LINKS: REQ-SDS-024
+func (s *sideSetups) SaveSetup(int) error { return s.ask("save") }
+
+// TRLC-LINKS: REQ-SDS-024
+func (s *sideSetups) RecallSetup(int) error { return s.ask("recall") }
+
+// TRLC-LINKS: REQ-SDS-024
+func (s *sideSetups) SaveSetupFile(string) error { return s.ask("save file") }
+
+// TRLC-LINKS: REQ-SDS-024
+func (s *sideSetups) RecallSetupFile(string) error { return s.ask("recall file") }
+
+// A setup saved or recalled over SCPI does not hold the other sessions, nor what
+// the panel asks of SCPI while it applies it.
+// TRLC-LINKS: REQ-SDS-024
+func TestSetupsDoNotHoldTheHandler(t *testing.T) {
+	h, _, _ := newHFE(t)
+	s := &sideSetups{h: h}
+	h.SetSetupMemory(s)
+	if got := do(t, h, "*SAV 1;*RCL 1;STPN DISK,UDSK,FILE,'A.SET';RCPN DISK,UDSK,FILE,'A.SET'"); got != "" {
+		t.Fatalf("answers %q", got)
+	}
+	if want := []string{"save", "recall", "save file", "recall file"}; !slices.Equal(s.in, want) {
+		t.Errorf("done %q, want %q", s.in, want)
 	}
 }
