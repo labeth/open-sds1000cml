@@ -280,6 +280,9 @@ func (c *composition) wireBoard(images acq.ImageSwitcher, cal *acq.InterleaveCal
 	b := c.acq
 	b.SetReporting(func(d time.Duration) { c.ledLag.Store(int64(d)) }, b.NoteBusError)
 	b.SetImages(images)
+	if c.bus != nil {
+		b.SetLost(c.bus.Lose)
+	}
 	streams.NoteImages(images)
 	b.SetInterleaveCalibration(cal)
 	b.SetRawObserver(b.NoteRecordCores)
@@ -488,6 +491,7 @@ func bringUpFabric(b *bus.Dev, gpmcFD int) (*sramcapture.Capture, bool) {
 		logf("FATAL: SRAM capture: %v", err)
 		return nil, false
 	}
+	sramBackend.SetLog(logf)
 	m, err := sramBackend.Status()
 	if err != nil || (m.Revision != 9 && m.Revision != 10 && m.Revision != 11) || !m.Locked {
 		logf("FATAL: the general image must report revision 9, 10 or 11, status=%+v error=%v", m, err)

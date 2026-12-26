@@ -322,10 +322,11 @@ func (b *Board) peakStream(cfg sramcapture.Config, marks peakMarks) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	err := b.mem.StartStreamMarked(ctx, sramcapture.Config{
+	scfg := sramcapture.Config{
 		Source: sramcapture.ADC, DecimationLog2: cfg.DecimationLog2, PreWords: sramcapture.Words - 17, PostWords: 17, Normal: true,
 		TriggerChannel: cfg.TriggerChannel, TriggerLevel: cfg.TriggerLevel, TriggerHysteresis: cfg.TriggerHysteresis,
-	}, marks.mode())
+	}
+	err := b.StartCapture(ctx, func(ctx context.Context) error { return b.mem.StartStreamMarked(ctx, scfg, marks.mode()) })
 	if err == nil {
 		b.pk = peakCapture{ring: ring, log: cfg.DecimationLog2, marks: marks, seq: b.pk.seq, rec: b.pk.rec}
 		if _, err = ring.SetIsolatedStreamPump(true); err == nil {

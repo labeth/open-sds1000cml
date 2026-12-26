@@ -365,6 +365,15 @@ func (d *Dev) WorkerLost() <-chan error {
 	return d.remote.lost
 }
 
+// Lose has WorkerLost give err, once, though the worker still answers: the FPGA
+// behind it cannot be brought back.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (d *Dev) Lose(err error) {
+	if d.remote != nil {
+		d.remote.lose(err)
+	}
+}
+
 // RecallIsolated has the worker make reads of the frozen record (epoch,
 // record) names, windows holding each one's first word, bucket words (0: raw)
 // and bucket or word count, into dst whole (sramcapture.Capture.RecallRecord):

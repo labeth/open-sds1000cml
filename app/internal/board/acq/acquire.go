@@ -5,6 +5,7 @@ package acq
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -18,9 +19,10 @@ var ErrDataFault = errors.New("SRAM acquisition FIFO overflow")
 
 // The bounds of the fabric's commands.
 const (
-	armTimeout   = 3 * time.Second
-	forceTimeout = time.Second
-	haltTimeout  = time.Second
+	armTimeout       = 3 * time.Second
+	forceTimeout     = time.Second
+	haltTimeout      = time.Second
+	haltAgainTimeout = 3 * time.Second // of a capture that did not halt within haltTimeout
 )
 
 type acquirerFacet Board
@@ -276,7 +278,7 @@ func (b *Board) arm(settled bool) error {
 	} else {
 		b.peakOff()
 		ctx, cancel := context.WithTimeout(context.Background(), armTimeout)
-		err = b.mem.Arm(ctx, *cfg)
+		err = b.StartCapture(ctx, func(ctx context.Context) error { return b.mem.Arm(ctx, *cfg) })
 		cancel()
 	}
 	b.count(func(d *boardDiag) { d.Arms++ })
@@ -284,7 +286,7 @@ func (b *Board) arm(settled bool) error {
 		b.state = hal.Idle
 		return err
 	}
-	if commit {
+	if commit || b.stopped { // stopped: the image was loaded again
 		b.commitArms++
 	}
 	b.state, b.forced, b.stopped, b.armedGen = hal.Armed, false, false, b.stageGen
@@ -293,6 +295,80 @@ func (b *Board) arm(settled bool) error {
 	b.cond.armedPick = cfg.Pick
 	return nil
 }
+
+// StartCapture runs start, which arms a capture or a stream. A capture that
+// still runs, for its halt failed, refuses every arm: it is halted again, for
+// longer, then its image is loaded again, and start runs after each. A fabric
+// that refuses even then is the worker's loss (SetLost): only a new process
+// brings it up. OWNER, LONG.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-005
+func (b *Board) StartCapture(ctx context.Context, start func(context.Context) error) error {
+	err := start(ctx)
+	if !errors.Is(err, sramcapture.ErrRuns) {
+		return err
+	}
+	state := b.state // a load's Idle is of the capture ended here
+	defer func() { b.state = state }()
+	var n uint64
+	b.count(func(d *boardDiag) { d.StillRan++; n = d.StillRan })
+	var failed []error
+	for _, end := range []struct {
+		how string
+		do  func() error
+	}{{"another halt", b.haltAgain}, {"the image loaded again", b.reloadToEnd}} {
+		b.beat()
+		if e := end.do(); e != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", end.how, e))
+			continue
+		}
+		b.beat()
+		again, cancel := context.WithTimeout(context.WithoutCancel(ctx), armTimeout) // ending it took ctx's time
+		err = start(again)
+		cancel()
+		if !errors.Is(err, sramcapture.ErrRuns) {
+			b.logf("acq: the capture before still ran: %s ended it, captures go on (%d so far)%s", end.how, n, after(failed))
+			return err
+		}
+		failed = append(failed, fmt.Errorf("%s: %w", end.how, err))
+	}
+	err = fmt.Errorf("acq: the capture before does not end: %w", errors.Join(failed...))
+	if b.lost != nil {
+		b.lost(err)
+	}
+	return err
+}
+
+// after is the steps that failed, for a log line's end.
+func after(failed []error) string {
+	if len(failed) == 0 {
+		return ""
+	}
+	return "; before that " + errors.Join(failed...).Error()
+}
+
+// haltAgain halts the fabric with haltAgainTimeout. OWNER, LONG.
+// TRLC-LINKS: REQ-SDS-008
+func (b *Board) haltAgain() error {
+	ctx, cancel := context.WithTimeout(context.Background(), haltAgainTimeout)
+	defer cancel()
+	return b.mem.Halt(ctx)
+}
+
+// reloadToEnd loads the image in use again, which ends whatever it did, and
+// starts the converters as after each load. OWNER, LONG.
+// TRLC-LINKS: REQ-SDS-005
+func (b *Board) reloadToEnd() error {
+	if err := b.reloadImage(); err != nil {
+		return err
+	}
+	b.StartConverters("ending a capture that did not halt", b.reloadImage)
+	return nil
+}
+
+// SetLost attaches who hears that the fabric cannot be brought back in this
+// process.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func (b *Board) SetLost(fn func(error)) { b.lost = fn }
 
 // CommitArms counts the commit arms (Arm) so far. OWNER.
 // TRLC-LINKS: REQ-SDS-008
@@ -407,7 +483,11 @@ func (a *acquirerFacet) Stop() error {
 		b.peakOff()
 		return nil
 	}
-	return b.mem.Halt(ctx)
+	err := b.mem.Halt(ctx)
+	if err != nil {
+		b.count(func(d *boardDiag) { d.HaltsFailed++ })
+	}
+	return err
 }
 
 // State is where the acquisition is. ANY from the owner's view; the board

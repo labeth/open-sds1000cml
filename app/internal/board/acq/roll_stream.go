@@ -127,7 +127,9 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 		TriggerChannel: t.TriggerChannel, TriggerLevel: t.TriggerLevel,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	err := b.mem.StartStream(ctx, cfg, true, true, sramcapture.StreamPace{})
+	err := b.StartCapture(ctx, func(ctx context.Context) error {
+		return b.mem.StartStream(ctx, cfg, true, true, sramcapture.StreamPace{})
+	})
 	cancel()
 	if err != nil {
 		b.GiveRing()

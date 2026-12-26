@@ -154,7 +154,7 @@ func (b *Board) rollLease(ctx context.Context) (hal.StreamBlock, error) {
 		r.armScales = b.streamScales(r.chans)
 		r.armAt, r.armSeen = b.now(), seen
 		actx, cancel := context.WithTimeout(ctx, armTimeout)
-		err := b.mem.Arm(actx, cfg)
+		err := b.StartCapture(actx, func(ctx context.Context) error { return b.mem.Arm(ctx, cfg) })
 		cancel()
 		if err != nil {
 			return hal.StreamBlock{}, err

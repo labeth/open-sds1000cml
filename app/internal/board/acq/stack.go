@@ -178,7 +178,7 @@ func addTileMoments(state, part []superres.FPGAStackMoments) {
 // TRLC-LINKS: REQ-SDS-141
 func (b *Board) captureOne(ctx context.Context, cfg sramcapture.Config) (sramcapture.Metadata, error) {
 	arm, cancel := context.WithTimeout(ctx, 3*time.Second)
-	err := b.mem.Arm(arm, cfg)
+	err := b.StartCapture(arm, func(ctx context.Context) error { return b.mem.Arm(ctx, cfg) })
 	cancel()
 	if err != nil {
 		return sramcapture.Metadata{}, err
