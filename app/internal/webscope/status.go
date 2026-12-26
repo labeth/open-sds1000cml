@@ -142,7 +142,12 @@ func (s *Scope) status() any {
 	rep.CmdLog = s.sc.CmdLog(16)
 	if s.fe != nil {
 		rep.Vdivs = analog.VdivsV()
-		rep.Vdiv1, rep.Vdiv2 = s.fe.VdivV(0), s.fe.VdivV(1)
+		// with the generation of those very V/div: the page shows no reading
+		// of an older one beside them
+		s.whole(func() {
+			rep.Vdiv1, rep.Vdiv2 = s.fe.VdivV(0), s.fe.VdivV(1)
+			rep.ScaleGen = s.sc.Snapshot().ScaleGen
+		})
 		rep.Zoom1, rep.Zoom2 = s.fe.Zoom(0), s.fe.Zoom(1)
 		rep.VdivLive = s.fe.Emitted()
 		rep.Probe1 = s.fe.ProbeFactor(0)

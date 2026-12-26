@@ -16,8 +16,11 @@ import (
 // TRLC-LINKS: REQ-SDS-164
 func (s *Scope) vertScales() (off, vpc [2]float64) {
 	vpc = [2]float64{1.0 / 25, 1.0 / 25} // nominal 1 V/div when no front end
-	st := s.sc.Snapshot()
-	if s.fe != nil {
+	if s.fe == nil {
+		return off, vpc
+	}
+	s.whole(func() {
+		st := s.sc.Snapshot()
 		// Volts per code on the ANALOG range: the 2 and 5 mV detents are display
 		// zooms of the 10 mV range (spec 06), and the page applies the zoom.
 		vpc[0] = s.fe.RangeV(0) / 25
@@ -31,8 +34,23 @@ func (s *Scope) vertScales() (off, vpc [2]float64) {
 		vpc[1] *= p1
 		off[0] *= p0
 		off[1] *= p1
-	}
+	})
 	return off, vpc
+}
+
+// wholeSettings is a front end whose setters change it and the instrument model
+// as one step: fn reads both with no such change halfway.
+type wholeSettings interface{ Whole(fn func()) }
+
+// whole runs fn, which reads the front end and the engine's settings, with
+// neither changed ahead of the other.
+// TRLC-LINKS: REQ-SDS-164
+func (s *Scope) whole(fn func()) {
+	if w, ok := s.fe.(wholeSettings); ok {
+		w.Whole(fn)
+		return
+	}
+	fn()
 }
 
 // scales is how the web scope reads this scope's codes: the front end's
@@ -89,6 +107,15 @@ func (v scales) Inverted() [2]bool {
 func (v scales) Position() (posFrac float64, running, single bool) {
 	st := v.s.sc.Snapshot()
 	return st.TrigPosFrac, st.Running, st.Single
+}
+
+// Now is whether the scope runs and which settings its readings are of now: a
+// frame taken at others, whoever changed them, goes to the page without
+// measurements (scopeweb).
+// TRLC-LINKS: REQ-SDS-163, REQ-SDS-164
+func (v scales) Now() (running bool, scaleGen uint64) {
+	st := v.s.sc.Snapshot()
+	return st.Running, st.ScaleGen
 }
 
 // leases are the engine's frame leases: raw (a tool's records, in turns), spectrum,
