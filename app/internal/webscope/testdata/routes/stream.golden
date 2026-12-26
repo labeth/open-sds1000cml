@@ -20,14 +20,14 @@ body: 13 bytes, sha256 7ed94a308ce86dcc2bd81a63c27b36343937b2ba246ebcb5d56ba27c9
 === GET /api/stream/window?rows=3
 status 200
 header Content-Type: application/json
-body: 96 bytes, sha256 6cd47bb71b1f861a671969dc31dc1f7c633278938fc8ba3fa4df2f8efc955bf8
-{"Lines":["0 55 AA","1 55 AA","2 55 AA"],"Top":27,"Total":30,"TriggerLine":-1,"Header":"t hex"}
+body: 105 bytes, sha256 afd756fd9090ad1b9700d8fb621d38b7ee1626f5d7d7fbd3a7f206dec9a35f86
+{"Lines":["0 55 AA","1 55 AA","2 55 AA"],"Top":27,"Total":30,"Gone":0,"TriggerLine":-1,"Header":"t hex"}
 
 === GET /api/stream/window?rows=999
 status 200
 header Content-Type: application/json
-body: 497 bytes, sha256 31cf0a3e315826c94fb511066a6f216c09206d3ec8814fe50cf50cfa02949b6d
-{"Lines":["0 55 AA","1 55 AA","2 55 AA","3 55 AA","4 55 AA","5 55 AA","6 55 AA","7 55 AA","8 55 AA","9 55 AA","10 55 AA","11 55 AA","12 55 AA","13 55 AA","14 55 AA","15 55 AA","16 55 AA","17 55 AA","18 55 AA","19 55 AA","20 55 AA","21 55 AA","22 55 AA","23 55 AA","24 55 AA","25 55 AA","26 55 AA","27 55 AA","28 55 AA","29 55 AA","30 55 AA","31 55 AA","32 55 AA","33 55 AA","34 55 AA","35 55 AA","36 55 AA","37 55 AA","38 55 AA","39 55 AA"],"Top":-10,"Total":30,"TriggerLine":-1,"Header":"t hex"}
+body: 506 bytes, sha256 ba56ba7a5b85ab4965a2f623426712b1ede3ea5f9a39c79c45b07671df6c3cf9
+{"Lines":["0 55 AA","1 55 AA","2 55 AA","3 55 AA","4 55 AA","5 55 AA","6 55 AA","7 55 AA","8 55 AA","9 55 AA","10 55 AA","11 55 AA","12 55 AA","13 55 AA","14 55 AA","15 55 AA","16 55 AA","17 55 AA","18 55 AA","19 55 AA","20 55 AA","21 55 AA","22 55 AA","23 55 AA","24 55 AA","25 55 AA","26 55 AA","27 55 AA","28 55 AA","29 55 AA","30 55 AA","31 55 AA","32 55 AA","33 55 AA","34 55 AA","35 55 AA","36 55 AA","37 55 AA","38 55 AA","39 55 AA"],"Top":-10,"Total":30,"Gone":0,"TriggerLine":-1,"Header":"t hex"}
 
 === POST /api/stream/lines
 request body: {}
