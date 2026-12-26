@@ -44,22 +44,27 @@ func TestAutosetWhateverTheScopeWasLeftAt(t *testing.T) {
 	}{
 		{"a single shot waiting", "scope", "spi.clk" + both, left, [2]bool{true, true}, false},
 		{"right after Default setup", "scope", "spi.clk" + both, func(t *testing.T, r liveRig) {
+			t.Helper()
 			left(t, r)
 			r.press(t, "defaultsetup")
 		}, [2]bool{true, true}, false},
 		{"no channel on", "scope", "spi.clk" + both, func(t *testing.T, r liveRig) {
+			t.Helper()
 			r.press(t, "ch2", "ch1")
 			left(t, r)
 		}, [2]bool{true, true}, false},
 		{"no channel on, a signal on one", "scope", "dc,0,0,0", func(t *testing.T, r liveRig) {
+			t.Helper()
 			r.press(t, "ch2", "ch1")
 			left(t, r)
 		}, [2]bool{true, false}, false},
 		{"no channel on in BUS", "bus", "spi.clk" + both, func(t *testing.T, r liveRig) {
+			t.Helper()
 			r.press(t, "ch2", "ch1")
 			left(t, r)
 		}, [2]bool{true, true}, false},
 		{"no channel on and no signal", "scope", "", func(t *testing.T, r liveRig) {
+			t.Helper()
 			r.press(t, "ch2", "ch1")
 			left(t, r)
 		}, [2]bool{}, true},

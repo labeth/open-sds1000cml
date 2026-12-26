@@ -16,7 +16,7 @@ import (
 
 // StartStream starts the drum of peak words.
 // TRLC-LINKS: REQ-SDS-035
-func (m *peakOnDrum) StartStream(_ context.Context, cfg sramcapture.Config, _, _ bool, _ sramcapture.StreamPace) error {
+func (m *peakOnDrum) StartStream(_ context.Context, _ sramcapture.Config, _, _ bool, _ sramcapture.StreamPace) error {
 	m.starts++
 	return m.err
 }
