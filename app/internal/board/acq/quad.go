@@ -588,6 +588,9 @@ func (b *Board) conditionQuad(role sample.Role, bucket uint32, f *sample.Frame) 
 	c := &b.cond
 	ch := b.armedQuadCh()
 	n := f.Len()
+	if c.quad.ch != ch { // what the other channel measured is not this one's
+		c.quad = quadEstimator{ch: ch, scale: c.scale[ch]}
+	}
 	if bucket != 0 {
 		b.mergeQuadEnvelope(ch, f)
 		if role == sample.Main {

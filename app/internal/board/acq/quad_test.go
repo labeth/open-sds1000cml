@@ -541,3 +541,28 @@ func TestQuadFollowsTheRange(t *testing.T) {
 		t.Fatalf("offset %+.2f at the new range, want -2: the old range's records count", q.delta)
 	}
 }
+
+// The one-channel mode measured on one channel corrects no other one: its records and
+// its envelopes start with the default gain and no offset.
+// TRLC-LINKS: REQ-SDS-016, REQ-SDS-293
+func TestQuadOfAnotherChannelStartsAfresh(t *testing.T) {
+	for _, bucket := range []uint32{0, 4} {
+		b, _ := quadBoard(1)
+		b.armedPlan = hal.Plan{Request: hal.Request{Channels: []int{1}}, AcqDecim: 1, SampleS: 1e-9}
+		b.cond.quad = quadEstimator{ch: 0, ratio: 1.08, ratioKnown: true, delta: 12, ready: true}
+		f := quadFrame(1024)
+		for path := range 2 {
+			for k := range f.Codes8(path) {
+				f.Codes8(path)[k] = 160
+			}
+		}
+		if b.conditionQuad(sample.Main, bucket, f); b.cond.quad.ch != 1 || b.cond.quad.ready || b.cond.quad.ratioKnown {
+			t.Errorf("bucket %d: C1's estimate stands: channel %d, ready %v", bucket, b.cond.quad.ch, b.cond.quad.ready)
+		}
+		for k, v := range f.Precision(1) {
+			if v != 160<<8 {
+				t.Fatalf("bucket %d: sample %d of a flat line at code 160 reads %.2f", bucket, k, float64(v)/256)
+			}
+		}
+	}
+}
