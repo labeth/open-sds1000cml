@@ -737,3 +737,33 @@ func spawnSlotApp(t *testing.T, b *Board, path string) int {
 	}
 	return pid
 }
+
+// A reclaim that kills the factory app looks after the network as a takeover
+// does; one that finds nothing to kill leaves it alone.
+// TRLC-LINKS: REQ-SDS-027
+func TestReclaimLooksAfterTheNetwork(t *testing.T) {
+	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
+		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
+	})
+	ch := make(chan []string, 2)
+	old := reassertNetworkFn
+	reassertNetworkFn = func(_ *Board, ips []string) { ch <- ips }
+	t.Cleanup(func() { reassertNetworkFn = old })
+	for _, holder := range []bool{true, false} {
+		_, b, gpmcPath := takeoverAgent(t, &fakeGpmc{versionOK: true, idle: true})
+		if holder {
+			spawnGpmcHolder(t, b, gpmcPath)
+		}
+		b.Reclaim(&agent.TakeoverResult{Candidates: b.VendorHolders()})
+		select {
+		case <-ch:
+			if !holder {
+				t.Error("nothing was killed and the network is changed")
+			}
+		case <-time.After(time.Second):
+			if holder {
+				t.Error("the address is not looked after")
+			}
+		}
+	}
+}

@@ -264,6 +264,7 @@ func (b *Board) Reclaim(res *agent.TakeoverResult) {
 		b.leaveToFactory(res, errNoGpmc)
 		return
 	}
+	ips := sysinfo.IPv4s() // the factory app may take the address with it, as at the takeover
 	if err := b.factoryStop(); err != nil {
 		b.logf("reclaimBus: factory STOP failed: %v", err)
 	}
@@ -275,7 +276,9 @@ func (b *Board) Reclaim(res *agent.TakeoverResult) {
 	if err != nil {
 		b.logf("reclaimBus: idle-confirm: %v (killing anyway — already taken over)", err)
 	}
-	b.killFactory(res)
+	if b.killFactory(res) > 0 {
+		go reassertNetworkFn(b, ips)
+	}
 }
 
 // errNoGpmc is why an agent outside the boot chain takes no scope over.
