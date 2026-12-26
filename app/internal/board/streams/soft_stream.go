@@ -450,10 +450,7 @@ func (d *DecodedStreams) beginSoftStream(ctx context.Context, p SerialParams, tr
 				s.ring, s.ringLog, s.ringWhy = ok, uint8(n), why //nolint:gosec // G115: a decimation log2 of at most 20
 			}
 			s.newDecoder(int(quiet/s.sampleS), int((longest+quiet)/s.sampleS))
-			lead := int(decode.StreamLead(name, float64(p.Baud)) / s.sampleS)
-			s.setLead(lead)
-			s.leadWords = lead/16 + 2
-			s.keepWords = int(quiet/s.sampleS)/16 + s.leadWords + 2
+			s.setRest(name, float64(p.Baud), quiet)
 			// The stream starts on the loop's next step (softDrain), after
 			// the loop has ended a roll stream that may hold the banks.
 		} else {
@@ -499,6 +496,17 @@ func (s *softStream) newDecoder(closeN, maxN int) {
 		s.dec = decode.NewStreamDecoder(s.decodeFunc(), closeN, maxN)
 	}
 	s.dec.SetSubframes(s.subframes)
+}
+
+// setRest sets what of a line at rest the decoder is handed: what it needs before
+// a frame's start, with the last of a break however long it lasted, and the quiet
+// that ends one.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) setRest(name string, baud, quiet float64) {
+	lead := int(decode.StreamLead(name, baud) / s.sampleS)
+	s.setLead(lead)
+	s.leadWords = max(lead, int(decode.StreamRest(name, baud)/s.sampleS))/16 + 2
+	s.keepWords = int(quiet/s.sampleS)/16 + s.leadWords + 2
 }
 
 // setLead keeps n samples before a frame's start in the decoder's window.
