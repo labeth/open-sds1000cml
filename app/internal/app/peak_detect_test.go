@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/labeth/open-dso-core/framecalc"
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
@@ -181,5 +182,28 @@ func TestPeakDetectFromTheStream(t *testing.T) {
 	r.after(r.seq(), "record of the SRAM", func(f *sample.Frame) bool { return f.Snapshot.TdivS == 100e-6 })
 	if p.ends.Load() != p.starts.Load() {
 		t.Error("a stream runs beside the SRAM's records")
+	}
+}
+
+// With the spectrum open, peak detect at a timebase whose record holds every sample
+// goes on recording them: the pictures are samples, and no stream of extremes runs in
+// their place.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-164
+func TestPeakDetectWithTheSpectrumOpen(t *testing.T) {
+	m := &sram{signal: noisy}
+	p := &peakFabric{sram: m}
+	r := rigOn(t, p, p, peakImages{rigImages{m: m}})
+	r.set(func(s *instrument.State) {
+		s.Mode, s.TimeDivS, s.Sweep, s.Running = hal.PeakDetect, 100e-6, hal.NormalSweep, true
+	})
+	r.Model.Lease("spectrum", instrument.RecordNeed{Samples: 16384, Enough: true}, 10*time.Second)
+	r.run()
+	r.after(r.seq(), "picture of samples with a spectrum", func(f *sample.Frame) bool {
+		r.Model.Lease("spectrum", instrument.RecordNeed{Samples: 16384, Enough: true}, 10*time.Second)
+		_, ok := framecalc.Spectrum(f, 0, f.SampleS)
+		return ok && f.Content == sample.RawFullRate && f.SampleS <= 2e-9
+	})
+	if n := p.starts.Load(); n != 0 {
+		t.Errorf("%d streams started", n)
 	}
 }
