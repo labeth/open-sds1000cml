@@ -36,6 +36,26 @@ func (b *Board) FPGAStack(ctx context.Context, req superres.StackRequest) (super
 	return b.StackSession(ctx, cfg, req)
 }
 
+// stackBinsMax is the most bins an FPGA stack may have: those that take the memory
+// of the profile's largest software stack (superres_bins, stackSoftBytes a bin).
+// TRLC-LINKS: REQ-SDS-141
+func (b *Board) stackBinsMax() int {
+	soft := b.profile.Budget.DepthCaps["superres_bins"]
+	if soft <= 0 {
+		soft = stackSoftBins
+	}
+	return soft * stackSoftBytes / stackFPGABytes
+}
+
+const (
+	// stackFPGABytes a bin: the moments of two phases (56 bytes each) and the picture
+	// made of them; stackSoftBytes those of a software stack.
+	stackFPGABytes = 2*56 + 40
+	stackSoftBytes = 40
+	// stackSoftBins stands where the profile bounds no stack.
+	stackSoftBins = 163840
+)
+
 // StackSession is a whole stacking session of cfg's records: the fabric
 // halted, the stacking image loaded, req.Records raw captures of cfg
 // stacked, and the general image always loaded again before it returns.
@@ -47,6 +67,9 @@ func (b *Board) StackSession(ctx context.Context, cfg sramcapture.Config, req su
 	}
 	if req.Records < 1 || req.Records > 100000 {
 		return res, fmt.Errorf("records %d out of range", req.Records)
+	}
+	if most := b.stackBinsMax(); req.Stack.Bins < 1 || req.Stack.Bins > most {
+		return res, fmt.Errorf("a stack of %d bins: this scope has the memory for 1 to %d", req.Stack.Bins, most)
 	}
 	halt, cancel := context.WithTimeout(context.Background(), haltTimeout)
 	err = b.mem.Halt(halt)

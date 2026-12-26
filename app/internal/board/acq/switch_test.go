@@ -160,7 +160,7 @@ func TestLongWorkBeats(t *testing.T) {
 		t.Fatalf("%d beats in an image load", beats)
 	}
 	beats = 0
-	if _, err := b.StackSession(context.Background(), sramcapture.Config{}, superres.StackRequest{Records: 2}); err == nil || beats < 4 {
+	if _, err := b.StackSession(context.Background(), sramcapture.Config{}, superres.StackRequest{Records: 2, Stack: sramcapture.StackConfig{Bins: 1024}}); err == nil || beats < 4 {
 		t.Fatalf("%d beats in a stacking session (%v)", beats, err)
 	}
 }
