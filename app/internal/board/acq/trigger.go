@@ -358,9 +358,27 @@ func (b *Board) busConfig(bus *prototrig.Bus, in *trigInputs, c *sramcapture.Con
 	}
 	b.PlanSerial(c, p, false, arinc)
 	if !c.Normal && !free {
-		return hal.Refuse("serial trigger", "no receiver of this FPGA image takes the request")
+		return hal.Refuse("serial trigger", busUnplanned(&p))
 	}
 	return nil
+}
+
+// busUnplanned is why no receiver takes request p: what is not known of the
+// bus's frames, or that its units have places in a frame, so that a match has
+// to open with the frame.
+// TRLC-LINKS: REQ-SDS-013
+func busUnplanned(p *core.SerialParams) string {
+	if why := core.SerialUntold(*p); why != "" {
+		return why
+	}
+	if elems := core.PatternOf(*p); SymbolProtocol(p.Proto) && len(elems) != 0 && elems[0].Kind != core.PatternStart {
+		q := *p
+		q.Bytes, q.Pattern = nil, append([]core.PatternElem{{Kind: core.PatternStart}}, elems...)
+		if PlanHardwareSymbol(&q).Enabled {
+			return "a match on this bus opens with SOF, the start of a frame: put it before the bytes"
+		}
+	}
+	return "no receiver of this FPGA image takes the request"
 }
 
 // qualConfig is a pulse, slope or video stage as the qualifier. The

@@ -632,10 +632,12 @@ func (s *SymSpec) units(elems []core.PatternElem) ([]symUnit, bool) {
 				return nil, false
 			}
 			allowed := 1<<w - 1
-			if e.Value < 0 || e.Mask < 0 || e.Value&^allowed != 0 || e.Mask&^allowed != 0 {
+			if e.Value < 0 || e.Mask < 0 || e.Value&e.Mask&^allowed != 0 {
 				return nil, false
 			}
-			units = append(units, symUnit{e.Value & e.Mask, e.Mask})
+			// a byte typed for a narrower unit (a Sony command's seven bits)
+			// asks its upper bits to be 0, which they are
+			units = append(units, symUnit{e.Value & e.Mask, e.Mask & allowed})
 		default:
 			return nil, false
 		}
