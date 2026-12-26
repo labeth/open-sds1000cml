@@ -543,7 +543,7 @@ type trigTyper interface {
 var trigTypes = [...]string{"EDGE", "GLIT", "SLEW", "TV"}
 
 // trseQuery answers the running trigger's type and source, whoever set it. An
-// edge has a hold-off field, always off here.
+// edge has a hold-off field: the time set on the panel or the page, or off.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) trseQuery(c *core.Call) error {
 	st := h.sc.Snapshot()
@@ -557,7 +557,11 @@ func (h *Handler) trseQuery(c *core.Call) error {
 	case t > 0 && t < len(trigTypes):
 		c.Reply("TRSE", trigTypes[t]+src)
 	default:
-		c.Reply("TRSE", "EDGE"+src+",HT,OFF")
+		ht := ",HT,OFF"
+		if st.HoldoffS > 0 {
+			ht = ",HT,TI,HV," + strconv.FormatFloat(st.HoldoffS, 'E', -1, 64) + "S"
+		}
+		c.Reply("TRSE", "EDGE"+src+ht)
 	}
 	return nil
 }
@@ -580,7 +584,7 @@ func (h *Handler) setTRSE(c *core.Call) error {
 	default:
 		return c.Error(core.ErrHeader)
 	}
-	src := -1
+	src, noHoldoff := -1, false
 	for toks = toks[1:]; len(toks) > 0; toks = toks[2:] {
 		if len(toks) < 2 {
 			return c.Error(core.ErrHeader)
@@ -593,6 +597,7 @@ func (h *Handler) setTRSE(c *core.Call) error {
 		case key == "SR" && (v == "EX" || v == "EX5" || v == "EX10" || v == "LINE"):
 			return c.Error(core.ErrDataOutOfRange)
 		case key == "HT" && v == "OFF":
+			noHoldoff = true
 		case key == "HT" || key == "HV" || key == "HV2":
 			return c.Error(core.ErrDataOutOfRange)
 		default:
@@ -611,6 +616,9 @@ func (h *Handler) setTRSE(c *core.Call) error {
 		t.SetTrigType(0)
 	}
 	h.sc.SetTrigSource(src)
+	if x, ok := h.sc.(interface{ SetHoldoff(sec float64) float64 }); ok && noHoldoff {
+		x.SetHoldoff(0)
+	}
 	return nil
 }
 

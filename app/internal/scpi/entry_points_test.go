@@ -105,3 +105,24 @@ func TestACQWAnswersWhatIsRecorded(t *testing.T) {
 		t.Errorf("peak detect answers %q", got)
 	}
 }
+
+// holdScope is a scope with a trigger holdoff.
+type holdScope struct{ *fakeScope }
+
+// TRLC-LINKS: REQ-SDS-024
+func (s holdScope) SetHoldoff(sec float64) float64 { s.stats.HoldoffS = sec; return sec }
+
+// TRSE's hold-off field is the scope's: HT,OFF ends a holdoff set on the panel,
+// and TRSE? tells one that is on.
+// TRLC-LINKS: REQ-SDS-024
+func TestTRSETellsAndEndsTheHoldoff(t *testing.T) {
+	h, fs, _ := newHFE(t)
+	h.sc = holdScope{fs}
+	fs.stats.HoldoffS = 1e-3
+	if got := do(t, h, "TRSE EDGE,SR,C2;TRSE?"); got != "TRSE EDGE,SR,C2,HT,TI,HV,1E-03S\n" {
+		t.Errorf("with a holdoff of 1 ms: %q", got)
+	}
+	if got := do(t, h, "TRSE EDGE,SR,C2,HT,OFF;TRSE?"); got != "TRSE EDGE,SR,C2,HT,OFF\n" || fs.stats.HoldoffS != 0 {
+		t.Errorf("HT,OFF: %q, the holdoff is %g s", got, fs.stats.HoldoffS)
+	}
+}
