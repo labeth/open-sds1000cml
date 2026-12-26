@@ -81,7 +81,7 @@ func (b *Board) sizeWindows(req hal.ReadRequest, dst []*sample.Frame) (hal.ReadR
 			return req, nil, hal.Refuse("readout window", fmt.Sprintf(
 				"samples %d…%d from the trigger lie outside the record (%d…%d)", w.StartSample, w.StartSample+w.Span, first, last))
 		}
-		if fabricEnvelope(m, w) {
+		if b.trig.caps.Envelope && fabricEnvelope(m, w) { // the stream images have no reducer
 			// the fabric's own envelope: a (min, max) pair a bucket, read as
 			// it is, not the window's samples reduced here
 			sz[i] = sized{on: true, w: w, bucket: int(w.Span) / w.Points, fabric: true}
