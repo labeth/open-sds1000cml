@@ -201,7 +201,7 @@ func physSymbolSpec(p *core.SerialParams, s *SymSpec) bool { //nolint:gocyclo,fu
 			}
 			for i, x := range units {
 				if x.mask == 0 && i == len(units)-1 {
-					b.skip(1) // any letter: its first element
+					b.skip(2) // any letter: its first element, the mark and the gap after it
 					break
 				}
 				code := decode.MorseOf(byte(x.value)) //nolint:gosec // G115: a Morse character code is 0..255
