@@ -552,3 +552,78 @@ mkdir -p "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo A > "`+otaDir+`/agen
 		t.Errorf("the new agent did not run:\n%s", boot)
 	}
 }
+
+// On a read-only stick the logs cannot be opened: the commands file and the
+// agent run all the same, as the agent is the way to mend it.
+// TRLC-LINKS: REQ-SDS-030
+func TestAReadOnlyLogDoesNotStopTheAgent(t *testing.T) {
+	dir := t.TempDir()
+	otaDir := filepath.Join(dir, "ota")
+	writeStub(t, filepath.Join(otaDir, "agent.A"), `echo x >> "`+dir+`/agent-ran"; exit 0`)
+	writeStub(t, filepath.Join(dir, "commands"), `echo x >> "`+dir+`/commands-ran"`)
+	run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "1", "OTA_AGENT_LOG": filepath.Join(dir, "gone", "agent.log"),
+	}, "agent-loop-stop", 10*time.Second)
+	if _, err := os.Stat(filepath.Join(dir, "agent-ran")); err != nil {
+		t.Error("the agent was not started")
+	}
+	// The boot log itself out of reach: only what ran can tell.
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", scriptPath(t))
+	cmd.Env = append(os.Environ(), "OTA_USB="+dir, "OTA_DIR="+otaDir, "OTA_AGENT_RUNS=1", "OTA_BOOT_LOG=/dev/null/boot.log")
+	_ = cmd.Run() // its status is that of the last line, a log line that is lost
+	twice := func() bool {
+		a, _ := os.ReadFile(filepath.Join(dir, "agent-ran"))
+		c, _ := os.ReadFile(filepath.Join(dir, "commands-ran"))
+		return strings.Count(string(a), "x\n") == 2 && strings.Count(string(c), "x\n") == 2
+	}
+	for end := time.Now().Add(10 * time.Second); !twice() && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !twice() {
+		t.Error("without a boot log the commands file or the agent did not run")
+	}
+}
+
+// The intent marker counts for the run that left it: one that a read-only
+// stick keeps does not excuse a crash loop, and one that a full stick left
+// empty still says that the exit was meant.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheIntentMarkerOnABadStick(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	for _, c := range []struct {
+		name, agentB string
+		kept         bool
+		want         []string
+	}{
+		{name: "kept", agentB: "exit 1", kept: true, want: []string{"B", "B", "A", "A"}},
+		{name: "empty", agentB: `: > "$OTA_DIR/agent.intent"`, want: []string{"B", "B", "B", "B"}},
+	} {
+		dir := t.TempDir()
+		otaDir := filepath.Join(dir, "ota")
+		writeStub(t, filepath.Join(otaDir, "agent.A"), "exit 0")
+		writeStub(t, filepath.Join(otaDir, "agent.B"), c.agentB)
+		files := map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"}
+		if c.kept {
+			files["agent.intent"] = "restart\n"
+		}
+		for f, v := range files {
+			if err := os.WriteFile(filepath.Join(otaDir, f), []byte(v), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.kept {
+			if err := os.Chmod(otaDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(otaDir, 0o755) })
+		}
+		boot, _ := run(t, map[string]string{
+			"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "4", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+		}, "agent-loop-stop", 10*time.Second)
+		if got := started(boot); !slices.Equal(got, c.want) {
+			t.Errorf("%s: started %v, want %v\n%s", c.name, got, c.want, boot)
+		}
+	}
+}

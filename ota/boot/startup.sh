@@ -131,7 +131,9 @@ rotate_log() {
 if [ -f "$COMMANDS" ]; then
     log "commands-run"
     # With a time limit: a file that hangs must not keep the agent from starting.
-    sh "$COMMANDS" >>"$LOG" 2>&1 &
+    _out=$LOG
+    ( : >>"$_out" ) 2>/dev/null || _out=/dev/null   # a read-only stick
+    sh "$COMMANDS" >>"$_out" 2>&1 &
     _cmds=$!
     ( sleep "$COMMANDS_MAX"; kill "$_cmds" ) >/dev/null 2>&1 &
     _limit=$!
@@ -210,11 +212,17 @@ agent_loop() {
         log "agent-start slot=$active"
         rotate_log "$AGENTLOG"
         # Clear any stale intent marker so only THIS run's exit is classified.
+        # One that cannot be removed (a read-only stick) says nothing.
         rm -f "$OTA_DIR/agent.intent" "$OTA_DIR/agent.updated" 2>/dev/null
+        stale_intent=""; [ -f "$OTA_DIR/agent.intent" ] && stale_intent=1
         stale_updated=""; [ -f "$OTA_DIR/agent.updated" ] && stale_updated=1
         start=$(uptime_s)
         if [ -x "$bin" ]; then
-            "$bin" >>"$AGENTLOG" 2>&1   # capture agent + app logs
+            # Captures agent + app logs. A log that cannot be opened (a
+            # read-only stick) must not keep the agent from starting.
+            out=$AGENTLOG
+            ( : >>"$out" ) 2>/dev/null || out=/dev/null
+            "$bin" >>"$out" 2>&1
         else
             log "agent-missing $bin"   # broken/absent agent:
         fi
@@ -226,8 +234,9 @@ agent_loop() {
         # restarting a freshly-activated-but-unproven slot cannot spuriously
         # revert it.
         intent=""
-        if [ -f "$OTA_DIR/agent.intent" ]; then
+        if [ -z "$stale_intent" ] && [ -f "$OTA_DIR/agent.intent" ]; then
             intent=$(cat "$OTA_DIR/agent.intent" 2>/dev/null)
+            [ -n "$intent" ] || intent=unnamed   # a full stick took the file, not its text
             rm -f "$OTA_DIR/agent.intent" 2>/dev/null
         fi
         # An update leaves agent.updated beside its pointer; older agents leave
