@@ -54,6 +54,7 @@ type acquisitionWorker struct {
 	sFirst             uint64 // ordinal of the word at sHead
 	sFault             error
 	sring              []byte
+	sTold              uint64 // the ordinal after the newest word a peek has shown
 	shared             *sharedRing        // the ring shared with the app; nil: sring is the worker's own, while a stream runs
 	room               func() (int, bool) // the memory the scope has to spare; nil: memoryRoom
 	sLastPump          time.Time          // diagnostics for a lost stream:
@@ -233,7 +234,7 @@ func (w *acquisitionWorker) spinPause(busy time.Duration) time.Duration {
 // streamPumpOn starts or stops the stream pump and its FIFO service.
 // TRLC-LINKS: REQ-SDS-035
 func (w *acquisitionWorker) streamPumpOn(on bool) error {
-	w.sOn, w.sExpected, w.sHead, w.sCount, w.sFirst, w.sFault = on, 0, 0, 0, 0, nil
+	w.sOn, w.sExpected, w.sHead, w.sCount, w.sFirst, w.sFault, w.sTold = on, 0, 0, 0, 0, nil, 0
 	w.sLastPump, w.sMaxGap, w.sMaxDrain = time.Time{}, 0, 0
 	w.sRate, w.sEvery, w.sBank = 0, 0, 0
 	w.sBacklog, w.sSpin = false, time.Time{}
@@ -722,7 +723,7 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 				err = errors.New("no stream pump")
 				break
 			}
-			if w.sFault != nil {
+			if w.sFault != nil && w.sCount < 4 { // after the words drained before it
 				err = w.sFault
 				break
 			}
