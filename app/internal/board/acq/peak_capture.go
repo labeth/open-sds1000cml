@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -35,6 +36,9 @@ const (
 	peakSettle = frontEndSettle
 	// peakRoomEvery is how long the memory's state is taken to stand.
 	peakRoomEvery = time.Second
+	// ringShortFor is how long a ring that a stream was refused is not asked for
+	// again: a try costs captures, and an image load when the next is refused too.
+	ringShortFor = 5 * time.Second
 	// peakIdle ends the stream when no capture has been taken from it for this long: the
 	// ring holds a second of words, and a stream that is not read overruns it.
 	peakIdle = 300 * time.Millisecond
@@ -73,6 +77,7 @@ type peakRoom struct {
 	held atomic.Bool            // the stream runs: it has it
 	at   atomic.Int64           // when it was looked at (ns); 0: look again
 	why  atomic.Pointer[string] // why there is none; "": there is
+	till atomic.Int64           // a stream was refused the ring: why stands until then (ns)
 	look func() error           // nil: bus.RingRoom
 }
 
@@ -103,10 +108,20 @@ func (b *Board) peakDetectWhy(t *hal.TriggerSpec) string {
 			return "at 500 us/div and slower only with an edge trigger, rising or falling"
 		}
 	}
-	if b.pkRoom.held.Load() {
+	return b.ringWhy()
+}
+
+// ringWhy is why the scope has no memory for the stream's ring now, "" when it
+// has: as the worker last refused it, else as the system says. ANY.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-035
+func (b *Board) ringWhy() string {
+	if _, ok := b.panel.bus.(streamHolder); !ok || b.pkRoom.held.Load() {
 		return ""
 	}
 	now := b.now().UnixNano()
+	if left := b.pkRoom.till.Load() - now; left > 0 && left <= int64(ringShortFor) {
+		return *b.pkRoom.why.Load()
+	}
 	if at := b.pkRoom.at.Load(); at == 0 || now-at > int64(peakRoomEvery) || now < at {
 		why := ""
 		if err := b.ringRoom(); err != nil {
@@ -120,6 +135,40 @@ func (b *Board) peakDetectWhy(t *hal.TriggerSpec) string {
 	}
 	return ""
 }
+
+// takeRing takes the memory of the stream's ring, before the stream's image is
+// loaded: a scope without it keeps the image it captures on. A peak capture's
+// stream ends first, whose end gives the ring back. OWNER.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-035
+func (b *Board) takeRing() error {
+	b.peakOff()
+	h, ok := b.panel.bus.(streamHolder)
+	if !ok {
+		return nil
+	}
+	if err := h.HoldIsolatedStreamRing(); err != nil {
+		why := ringReason(err)
+		b.pkRoom.why.Store(&why)
+		b.pkRoom.at.Store(0)
+		b.pkRoom.till.Store(b.now().Add(ringShortFor).UnixNano())
+		return err
+	}
+	b.pkRoom.held.Store(true)
+	return nil
+}
+
+// giveRing gives the ring's memory back after a stream that did not start. OWNER.
+// TRLC-LINKS: REQ-SDS-035
+func (b *Board) giveRing() {
+	if p, ok := b.panel.bus.(streamPumper); ok {
+		_, _ = p.SetIsolatedStreamPump(false)
+	}
+	b.pkRoom.held.Store(false)
+}
+
+// ringReason is the worker's refusal of the ring in the user's words.
+// TRLC-LINKS: REQ-SDS-035
+func ringReason(err error) string { return strings.TrimPrefix(err.Error(), "bus worker: ") }
 
 // planPeak is request r's plan of the stream's extremes with trigger t, or why there is
 // none.
@@ -190,15 +239,15 @@ func (b *Board) peakStream(cfg sramcapture.Config, marks peakMarks) error {
 	if !ok {
 		return hal.Refuse("peak detect", noPeakDetect)
 	}
+	if err := b.takeRing(); err != nil {
+		return hal.Refuse(hal.ModeRefusal, ringReason(err))
+	}
 	if b.imageLoaded != ImageStream || b.stream.reload {
 		b.stream.reload = false
 		if err := b.loadFresh(ImageStream); err != nil {
+			b.giveRing()
 			return err
 		}
-	}
-	if err := ring.HoldIsolatedStreamRing(); err != nil {
-		b.pkRoom.at.Store(0) // the planner looks again
-		return hal.Refuse(hal.ModeRefusal, err.Error())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -208,7 +257,6 @@ func (b *Board) peakStream(cfg sramcapture.Config, marks peakMarks) error {
 	}, marks.mode())
 	if err == nil {
 		b.pk = peakCapture{ring: ring, log: cfg.DecimationLog2, marks: marks, seq: b.pk.seq, rec: b.pk.rec}
-		b.pkRoom.held.Store(true)
 		if _, err = ring.SetIsolatedStreamPump(true); err == nil {
 			return nil
 		}

@@ -103,16 +103,20 @@ type peakState struct {
 
 // peakStart starts the peak-detect roll stream of the staged roll plan on
 // the stream image (loaded first when another is in use or a loss left it
-// faulted). OWNER, LONG when the image loads.
+// faulted). Without the memory for its ring it is refused, on the image in use. OWNER, LONG when the image loads.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-035
 func (b *Board) peakStart(spec hal.StreamSpec) error {
 	if !b.HasImage(ImageStream) {
 		return hal.Refuse("roll stream", "this build has no stream image")
 	}
 	st := &b.stream
+	if err := b.takeRing(); err != nil {
+		return hal.Refuse("roll stream", ringReason(err))
+	}
 	if b.imageLoaded != ImageStream || st.reload {
 		st.reload = false
 		if err := b.loadFresh(ImageStream); err != nil {
+			b.giveRing()
 			return err
 		}
 	}
@@ -122,18 +126,11 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 		Source: sramcapture.ADC, DecimationLog2: p.Log, PreWords: sramcapture.Words - 17, PostWords: 17,
 		TriggerChannel: t.TriggerChannel, TriggerLevel: t.TriggerLevel,
 	}
-	if h, ok := b.panel.bus.(streamHolder); ok {
-		if err := h.HoldIsolatedStreamRing(); err != nil {
-			return err
-		}
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	err := b.mem.StartStream(ctx, cfg, true, true, sramcapture.StreamPace{})
 	cancel()
 	if err != nil {
-		if p, ok := b.panel.bus.(streamPumper); ok {
-			_, _ = p.SetIsolatedStreamPump(false) // the ring's memory
-		}
+		b.giveRing()
 		return err
 	}
 	st.mu.Lock()
