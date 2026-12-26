@@ -115,3 +115,22 @@ func TestALongMatchKeepsItsImage(t *testing.T) {
 		}
 	}
 }
+
+// A bus without a bit rate of its own is triggered on without one: SENT has its tick,
+// SD card, PDI and cJTAG their clock line.
+// TRLC-LINKS: REQ-SDS-013
+func TestBusesWithoutARateNeedNone(t *testing.T) {
+	for name, proto := range map[string]int{"SENT": core.SerSENT, "SD card": core.SerSDCard, "PDI": core.SerPDI, "cJTAG": core.SerCJTAG} {
+		p := core.SerialParams{Proto: proto, ChA: 0, ChB: 1, Threshold: 128, HaveThr: true, ThresholdB: 128, HaveThrB: true, TickNs: 3000}
+		on := PlanHardwareSymbol(&p).Enabled
+		if proto == core.SerSENT {
+			on = PlanHardwareSENT(&p).Enabled
+		}
+		if !on || !SerialThresholdOK(&p) {
+			t.Errorf("%s without a baud rate: planned %v, usable %v", name, on, SerialThresholdOK(&p))
+		}
+	}
+	if p := (core.SerialParams{Proto: core.SerCAN, Threshold: 128, HaveThr: true}); SerialThresholdOK(&p) {
+		t.Error("CAN without a rate")
+	}
+}

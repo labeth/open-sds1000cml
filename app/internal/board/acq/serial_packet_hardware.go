@@ -18,7 +18,18 @@ import (
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
 func SerialThresholdOK(p *core.SerialParams) bool {
 	return p.HaveThr && !math.IsNaN(p.Threshold) && !math.IsInf(p.Threshold, 0) && p.Threshold >= 0 && p.Threshold <= 255 &&
-		p.ChA >= 0 && p.ChA <= 1 && p.Baud > 0
+		p.ChA >= 0 && p.ChA <= 1 && (p.Baud > 0 || rateFree(p.Proto))
+}
+
+// rateFree reports whether a bus is read without a bit rate: SENT by its tick
+// (TickNs), the others by their clock line.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func rateFree(proto int) bool {
+	switch proto {
+	case core.SerSENT, core.SerSDCard, core.SerPDI, core.SerCJTAG:
+		return true
+	}
+	return false
 }
 
 // q8Ticks is a bit period in 125 MHz receiver clocks with eight fraction bits.

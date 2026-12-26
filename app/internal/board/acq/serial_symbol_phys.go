@@ -18,7 +18,7 @@ import (
 // reads it, bit for bit in the block's bit source.
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-257
 func physSymbolSpec(p *core.SerialParams, s *SymSpec) bool { //nolint:gocyclo,funlen // one case per protocol: the table reads as one
-	if p.Baud <= 0 && p.Proto != core.SerSDCard && p.Proto != core.SerPDI && p.Proto != core.SerCJTAG {
+	if p.Baud <= 0 && !rateFree(p.Proto) {
 		return false
 	}
 	T := 1 / float64(max(1, p.Baud))
