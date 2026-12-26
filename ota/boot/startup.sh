@@ -72,6 +72,7 @@ done
 LOG="${OTA_BOOT_LOG:-$OTA_DIR/logs/boot.log}"
 AGENTLOG="${OTA_AGENT_LOG:-$(dirname "$LOG")/agent.log}"  # agent+app stdout (same dir as boot.log)
 COMMANDS="${OTA_COMMANDS:-$USB/commands}"
+COMMANDS_MAX="${OTA_COMMANDS_MAX:-120}"   # seconds the commands file may run
 RESPAWN="${OTA_RESPAWN:-1}"
 RUNS_LIMIT="${OTA_AGENT_RUNS:-}"   # empty = forever (production); N = bounded (tests)
 LOG_MAX="${OTA_LOG_MAX:-1048576}"  # rotate a log once it passes this many bytes (1 MiB)
@@ -97,7 +98,13 @@ mkdir -p "$(dirname "$LOG")" 2>/dev/null
 # from the environment (see ota/cmd/agent + internal/config).
 OTA_SLOT_ROOT="${OTA_SLOT_ROOT:-$USB/agent-slots}"
 OTA_HEALTH_DIR="${OTA_HEALTH_DIR:-/dev}"
-[ -f "$OTA_DIR/agent.env" ] && . "$OTA_DIR/agent.env"
+# Read in a subshell first: a syntax error (or an exit) in the file would end
+# this script before the agent starts, and with it all remote access.
+env_ok=ok
+if [ -f "$OTA_DIR/agent.env" ]; then
+    env_ok=$( { . "$OTA_DIR/agent.env"; } >/dev/null 2>&1; echo ok )
+    [ "$env_ok" = ok ] && . "$OTA_DIR/agent.env"
+fi
 # Path + identity contract handed to the agent (it derives the rest from these).
 export OTA_USB OTA_DIR OTA_SLOT_ROOT OTA_HEALTH_DIR
 export OTA_NATS OTA_DEVICE_ID OTA_HB_INTERVAL OTA_HEALTH_TIMEOUT OTA_LISTEN
@@ -110,6 +117,8 @@ export OTA_AGENT_ACTIVE="$ACTIVE_FILE" OTA_AGENT_CONFIRMED="$CONFIRMED_FILE"
 
 log() { echo "$(date +%s 2>/dev/null || echo 0) $*" >> "$LOG" 2>/dev/null; }
 
+[ "$env_ok" = ok ] || log "agent.env has an error: left out, the defaults hold"
+
 # Rotate a log file to .1 once it exceeds LOG_MAX bytes (FAT stick: no logrotate).
 rotate_log() {
     _lf="$1"
@@ -121,7 +130,14 @@ rotate_log() {
 # --- 2. optional commands file (network-independent root fallback) ----------
 if [ -f "$COMMANDS" ]; then
     log "commands-run"
-    sh "$COMMANDS" >>"$LOG" 2>&1
+    # With a time limit: a file that hangs must not keep the agent from starting.
+    sh "$COMMANDS" >>"$LOG" 2>&1 &
+    _cmds=$!
+    ( sleep "$COMMANDS_MAX"; kill "$_cmds" ) >/dev/null 2>&1 &
+    _limit=$!
+    wait "$_cmds" 2>/dev/null
+    [ $? -gt 128 ] && log "commands-stopped after ${COMMANDS_MAX}s"
+    kill "$_limit" 2>/dev/null
     log "commands-done"
 fi
 

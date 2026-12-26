@@ -314,3 +314,31 @@ func TestAClockStepConfirmsNothing(t *testing.T) {
 		t.Errorf("a crashing agent under a clock that jumps:\n%s", boot)
 	}
 }
+
+// A mistake in agent.env or a commands file that hangs costs its own effect,
+// not the agent and with it the remote access that could mend it.
+// TRLC-LINKS: REQ-SDS-030
+func TestABrokenEnvOrCommandsFileStillStartsTheAgent(t *testing.T) {
+	for _, c := range []struct{ name, env, commands, log, id string }{
+		{name: "syntax error", env: "OTA_DEVICE_ID=mine\nif then (\n", log: "agent.env has an error"},
+		{name: "exit", env: "OTA_DEVICE_ID=mine\nexit 0\n", log: "agent.env has an error"},
+		{name: "a last line that is false", env: "OTA_DEVICE_ID=mine\n[ -n \"$NOTHING\" ] && OTA_LISTEN=:1\n", id: "mine"},
+		{name: "hanging commands", env: "OTA_DEVICE_ID=mine\n", commands: "exec sleep 600", log: "commands-stopped after 1s", id: "mine"},
+	} {
+		dir := t.TempDir()
+		otaDir := filepath.Join(dir, "ota")
+		writeStub(t, filepath.Join(otaDir, "agent.A"), `echo "id=$OTA_DEVICE_ID."`)
+		if err := os.WriteFile(filepath.Join(otaDir, "agent.env"), []byte(c.env), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if c.commands != "" {
+			writeStub(t, filepath.Join(dir, "commands"), c.commands)
+		}
+		boot, agent := run(t, map[string]string{
+			"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "1", "OTA_COMMANDS_MAX": "1",
+		}, "agent-loop-stop", 5*time.Second)
+		if !strings.Contains(boot, c.log) || !strings.Contains(agent, "id="+c.id+".") {
+			t.Errorf("%s: agent said %q, want id %q; boot.log:\n%s", c.name, agent, c.id, boot)
+		}
+	}
+}
