@@ -147,6 +147,7 @@ func TestTheRunningRMSIsTheStoppedOne(t *testing.T) {
 			n := r.seq()
 			r.set(func(st *instrument.State) { st.Running, st.TimeDivS = true, tdiv })
 			r.after(n+2, "live picture", func(f *sample.Frame) bool {
+				r.Model.LeaseMoments(3 * time.Second) // as a display that shows them: they are read for no one else
 				ok := f.Snapshot.TdivS == tdiv && (f.Content != sample.PeakPairs || f.Traces[0].Moments.Read != 0)
 				if ok && f.Content == sample.PeakPairs {
 					envelopes++
