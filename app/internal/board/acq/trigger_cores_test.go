@@ -232,9 +232,7 @@ func TestThePeakStreamFiresAtTheLevelSet(t *testing.T) {
 	b, _, _, _ := newPeakBoard(t)
 	b.SetFrontEnd(offsetFrontEnd{vdiv: [2]float64{1, 1}})
 	cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}}
-	for k, off := range [5]float64{-4.5, 6.5, -4.4, 5.4, -3} {
-		cal.Offset[0][k] = off
-	}
+	cal.Offset[0] = [5]float64{-4.5, 6.5, -4.4, 5.4, -3}
 	b.SetInterleaveCalibration(cal)
 	for _, slope := range []hal.Slope{hal.Rising, hal.Falling} {
 		stagePeak(t, b, 500e-6, slope)

@@ -78,8 +78,10 @@ func TestMEADOfARollWithGaps(t *testing.T) {
 			a[i], b[i] = a[i-1], b[i-1]
 		}
 	}
-	fs.frame = &sample.Frame{Seq: 7, WinPoints: n, TriggerAt: -1, SampleS: 1e-3, Content: sample.RawDecimated, Flags: sample.Roll | sample.Ordered,
-		Traces: []sample.Trace{{Codes8: a, Valid: n, Held: held}, {Ch: 1, Codes8: b, Valid: n, Held: held}}}
+	fs.frame = &sample.Frame{
+		Seq: 7, WinPoints: n, TriggerAt: -1, SampleS: 1e-3, Content: sample.RawDecimated, Flags: sample.Roll | sample.Ordered,
+		Traces: []sample.Trace{{Codes8: a, Valid: n, Held: held}, {Ch: 1, Codes8: b, Valid: n, Held: held}},
+	}
 	for arg, want := range map[string]float64{"FRR": lag * 1e-3, "FFF": lag * 1e-3, "LRR": lag * 1e-3, "SKEW": lag * 1e-3, "PHA": 36} {
 		if got := replyValue(t, do(t, h, "C1-C2:MEAD? "+arg)); math.Abs(got-want) > .03*want {
 			t.Errorf("%s = %g, want %g", arg, got, want)
