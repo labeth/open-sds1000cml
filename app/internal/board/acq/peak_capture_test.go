@@ -343,3 +343,24 @@ func TestPeakZoomKeepsItsTime(t *testing.T) {
 		}
 	}
 }
+
+// A peak capture that ran free, while the image of its trigger is due, says it was not
+// triggered: a SINGLE goes on waiting for its trigger.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-010
+func TestAFreePeakCaptureIsNotTriggered(t *testing.T) {
+	b, _, p, _ := newPeakBoard(t)
+	stagePeak(t, b, 500e-6, hal.Rising)
+	b.trig.free = true
+	a, ctx := b.Acquirer(), context.Background()
+	if err := a.Arm(); err != nil {
+		t.Fatal(err)
+	}
+	p.add(60000, 100, 101)
+	if _, err := a.Wait(ctx, 0); !errors.Is(err, hal.ErrTimeout) {
+		t.Fatal(err)
+	}
+	p.add(60000, 100, 101)
+	if st, err := a.Wait(ctx, 0); err != nil || st.Triggered || st.Forced {
+		t.Errorf("%+v, %v", st, err)
+	}
+}

@@ -424,7 +424,7 @@ func (b *Board) peakLook() (sramcapture.Metadata, error) {
 	k.armed = false
 	k.seq++
 	return sramcapture.Metadata{
-		Peaks: true, Ready: true, Frozen: true, Triggered: true, HasRecordIdentity: true, RecordID: k.seq, EventEpoch: math.MaxUint32,
+		Peaks: true, Ready: true, Frozen: true, Triggered: !b.forced && !b.trig.free, HasRecordIdentity: true, RecordID: k.seq, EventEpoch: math.MaxUint32,
 		Length: uint32(k.pre + k.post), TriggerIndex: uint32(k.pre), //nolint:gosec // G115: a record's words
 		Decimation: 1 << (k.log - 1), SampleRateHz: 1 / b.armedPlan.SampleS, SampleBits: 8, SamplesPerWord: 2, Revision: 11,
 	}, nil
