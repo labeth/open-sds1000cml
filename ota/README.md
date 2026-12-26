@@ -100,7 +100,8 @@ otactl power -shelly <plug-ip> cycle               # mains power-cycle through a
 `otactl` with no command lists them all (`exec`, `sh`, `put`, `get`, `app start|stop|restart`,
 `untakeover`, `reboot`, `discover`, `watch`, `version`) and the global flags
 (`-tcp`, `-nats`/`-device`, `-shelly`, `-stage`, `-timeout`). Uploads stage on the stick
-(`agent-slots/staging`), as the scope's root file system, `/tmp` included, is read-only.
+(`agent-slots/staging`), as the scope's root file system, `/tmp` included, is read-only. An update's upload
+is removed when the update ends, and what a cut copy left when the agent starts.
 
 ## Build
 
@@ -207,7 +208,9 @@ reached the agent, app serving); it exits non-zero if any check fails.
 
 `boot/agent.env.example` documents the common ones:
 
-- transport: `OTA_LISTEN` (default `:5900`), `OTA_NATS` (empty: TCP only), `OTA_DEVICE_ID`
+- transport: `OTA_LISTEN` (default `:5900`; an address that cannot be opened for 8 s gives way to `:5900`, one
+  on the loopback interface does not; with no port and no NATS the agent exits, and the boot anchor goes back),
+  `OTA_NATS` (empty: TCP only), `OTA_DEVICE_ID`
   (default `sds-<mac tail>`), `OTA_NKEY`, `OTA_CREDS`, `OTA_CA` (NATS auth), `OTA_HB_INTERVAL` (default 10 s);
 - takeover: `OTA_AUTO_TAKEOVER` (the stick ships it on; a stick that has taken over before also remembers it
   in `ota/state.json`), `OTA_TAKEOVER_DELAY`, `OTA_FACTORY_NAMES` (extra process-name hints);
