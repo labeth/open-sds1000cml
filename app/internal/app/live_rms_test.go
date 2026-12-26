@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-dso-core/webserver/wire"
@@ -161,6 +162,21 @@ func TestTheRunningRMSIsTheStoppedOne(t *testing.T) {
 				}
 				if time.Now().After(end) {
 					t.Fatalf("%s at %g s/div: the page reads %v, SCPI %v, the LCD %v", s.name, tdiv, page, scpi, lcd)
+				}
+			}
+			// Of a long record one read takes four short stretches, and is off by
+			// where they fall: the reads one after the other are right on average.
+			if tdiv > 10e-6 {
+				const reads = 10
+				for range reads - 1 {
+					time.Sleep(engine.EdgeDetailEvery)
+					more, _, _, _ := r.surfaces()
+					for i := range page {
+						page[i] += more[i]
+					}
+				}
+				for i := range page {
+					page[i] /= reads
 				}
 			}
 			n = r.seq()
