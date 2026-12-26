@@ -91,7 +91,8 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 	// standard deviations of what so few independent values read.
 	most := func(length int) float64 {
 		l := float64(length)
-		return noiseCodes / math.Sqrt(l) * (1 + 4*math.Sqrt(l/float64(2*samples)))
+		in := math.Hypot(noiseCodes, 1/math.Sqrt(12)) // with that of the converter's whole codes
+		return in / math.Sqrt(l) * (1 + 4*math.Sqrt(l/float64(2*samples)))
 	}
 	mode := func() int {
 		var m struct {
