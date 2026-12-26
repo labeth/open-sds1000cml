@@ -262,9 +262,53 @@ func TestWorkerRingWrapAndOverflowAreExplicit(t *testing.T) {
 	if w.fault == nil || !strings.Contains(w.fault.Error(), "overflow") {
 		t.Fatal("queue overflow hidden")
 	}
+	for got := 0; got < workerQueueEvents; {
+		n := w.handle(req[:])
+		if w.response[10] != 0 || n == workerHeader {
+			t.Fatalf("%d of the %d events read before the overflow were handed out, then %q", got, workerQueueEvents, w.response[workerHeader:n])
+		}
+		got += (n - workerHeader) / 32
+	}
 	w.handle(req[:])
 	if w.response[10] != 1 {
 		t.Fatal("failed transcript looked complete")
+	}
+}
+
+// A queue that overflowed before the transcript was switched on holds the older
+// events: they come first, then one loss with every event that found no room.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestQueueOverflowIsCountedAfterTheQueue(t *testing.T) {
+	f := &workerFake{}
+	f.active.Store(1)
+	c, err := sramcapture.New(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &acquisitionWorker{bus: f, capture: c, active: true, epoch: 7, ring: make([]byte, workerQueueEvents*32)}
+	const more = 1000
+	for left := workerQueueEvents + more; left > 0; left -= 100 {
+		f.remaining.Store(int32(min(left, 100)))
+		for n := 0; f.remaining.Load() > 0; n++ {
+			if n == 1000 {
+				t.Fatalf("the events after an overflow are not read: %d wait", f.remaining.Load())
+			}
+			w.pump()
+		}
+	}
+	var req [workerHeader]byte
+	binary.LittleEndian.PutUint16(req[8:10], workerLineMode)
+	binary.LittleEndian.PutUint32(req[12:16], 0)
+	binary.LittleEndian.PutUint16(req[14:16], 10)
+	w.handle(req[:])
+	if w.response[10] != 0 || w.lines == nil {
+		t.Fatalf("line mode: %q", w.response[workerHeader:workerHeader+60])
+	}
+	if w.lines.Units != workerQueueEvents || w.lines.Lost != more {
+		t.Fatalf("%d units and %d lost, want %d and %d", w.lines.Units, w.lines.Lost, workerQueueEvents, more)
+	}
+	if last := w.lines.At(w.lines.Next() - w.lines.Base() - 1); !strings.HasPrefix(last.Note, "LOST") {
+		t.Fatalf("the loss is not after the events queued before it: the last line is %+v", last)
 	}
 }
 
