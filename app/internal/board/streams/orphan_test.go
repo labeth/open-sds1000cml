@@ -1,0 +1,98 @@
+// ENGMODEL-OWNER-UNIT: FU-APP-ENGINE
+
+package streams
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	core "github.com/labeth/open-dso-core/engine"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
+)
+
+// A decoded stream of any kind whose reader is gone ends by itself and the scope
+// captures again; one that is read, in any way, stays.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018, REQ-SDS-240
+func TestNoStreamOutlivesItsReader(t *testing.T) {
+	id := sramcapture.RecordIdentity{Epoch: softEpochBase | 1, Record: 1}
+	hard := sramcapture.RecordIdentity{Epoch: 7, Record: 1}
+	for name, c := range map[string]struct {
+		id  sramcapture.RecordIdentity
+		set func(*DecodedStreams)
+	}{
+		"the FPGA's":            {hard, func(d *DecodedStreams) { d.decodedSession = &sramcapture.DecodedCapture{Identity: hard} }},
+		"gap-free in software":  {id, func(d *DecodedStreams) { d.soft = &softStream{id: id, gapFree: true} }},
+		"captures in software":  {id, func(d *DecodedStreams) { d.soft = &softStream{id: id} }},
+		"its record waited for": {id, func(d *DecodedStreams) { d.soft = &softStream{id: id, phase: softRecordWait} }},
+		"ended, not fetched":    {id, func(d *DecodedStreams) { d.soft = &softStream{id: id, phase: softDone, err: errors.New("lost")} }},
+		"a page decodes":        {id, func(d *DecodedStreams) { d.soft = &softStream{id: id, gapFree: true, client: true} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, o := webSession(t, false, decodedOrphanAfter+time.Second)
+			e.decodedSession = nil
+			c.set(e)
+			if s := e.soft; s != nil {
+				s.decoder, _ = core.LookupSerialDecoder(core.SerDMX)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			read := make(chan error, 1)
+			go func() {
+				_, _, err := e.ReadDecodedLines(ctx, c.id, 0, false)
+				read <- err
+			}()
+			for done := false; !done; {
+				e.serviceDecodedRequests()
+				select {
+				case err := <-read:
+					if done = true; err != nil {
+						t.Fatal(err)
+					}
+				case <-time.After(time.Millisecond):
+				}
+			}
+			cancel()
+			o.SetRunning(false)
+			if e.expireDecoded(); !e.Active() {
+				t.Fatal("ended although it was read just now")
+			}
+			e.decodedContact = time.Now().Add(-decodedOrphanAfter - time.Second)
+			if e.expireDecoded(); e.Active() || !o.running.Load() {
+				t.Fatalf("nobody reads it: active %v, running %v", e.Active(), o.running.Load())
+			}
+		})
+	}
+}
+
+// lateLoad is an image loader whose load outlasts the caller's patience.
+type lateLoad struct {
+	loadRecorder
+	gone func()
+}
+
+// TRLC-LINKS: REQ-SDS-035
+func (l *lateLoad) LoadStream() error { l.gone(); return l.loadRecorder.LoadStream() }
+
+// A software stream whose caller gave up while its image was loading does not start.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestAStreamNobodyWaitsForDoesNotStart(t *testing.T) {
+	d, b := reloadStreams(t, &loadRecorder{})
+	d.Attach(&ownerRecorder{})
+	b.SetRoomLook(func() error { return nil })
+	ctx, cancel := context.WithCancel(t.Context())
+	images := &lateLoad{loadRecorder{bits: true}, cancel}
+	b.SetImages(images)
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.BeginDecodedStream(ctx, SerialParams{Proto: core.SerDMX, Baud: 250e3, Threshold: 128, HaveThr: true}, StreamManual, 0)
+		done <- err
+	}()
+	for len(images.loads) == 0 {
+		d.serviceDecodedRequests()
+		time.Sleep(time.Millisecond)
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) || d.Active() {
+		t.Fatalf("%v, active %v", err, d.Active())
+	}
+}

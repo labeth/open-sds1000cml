@@ -331,11 +331,14 @@ func (d *DecodedStreams) decodedTaken(web bool) error {
 	return errors.New("the scope is streaming this bus (BUS Stream): end it there first")
 }
 
+// decodedIdentity checks id against the open session and notes that its client called
+// (expireDecoded).
 // TRLC-LINKS: REQ-SDS-013
 func (d *DecodedStreams) decodedIdentity(id sramcapture.RecordIdentity) error {
 	if d.decodedSession == nil || d.decodedSession.Identity != id {
 		return errors.New("decoded capture identity is no longer active")
 	}
+	d.decodedContact = time.Now()
 	return nil
 }
 
@@ -379,7 +382,6 @@ func (d *DecodedStreams) ReadDecodedBatchInto(ctx context.Context, id sramcaptur
 			return nil, d.decodedError
 		}
 		now := time.Now()
-		d.decodedContact = now
 		if !d.decodedService.lastConsumer.IsZero() {
 			d.decodedService.maxConsumerGap = max(d.decodedService.maxConsumerGap, now.Sub(d.decodedService.lastConsumer))
 		}
@@ -411,7 +413,6 @@ func (d *DecodedStreams) DecodedCaptureStatus(ctx context.Context, id sramcaptur
 		if err := d.decodedIdentity(id); err != nil {
 			return nil, err
 		}
-		d.decodedContact = time.Now()
 		m, err := d.h.memory().Status()
 		if err != nil {
 			return nil, err
@@ -449,7 +450,6 @@ func (d *DecodedStreams) RecallDecodedRecord(ctx context.Context, id sramcapture
 			if err := d.decodedIdentity(id); err != nil {
 				return nil, err
 			}
-			d.decodedContact = time.Now()
 			d.pumpDecodedEvents()
 			if _, err := d.decodedSession.Recall(ctx, position, n, chunk); err != nil {
 				return nil, err
@@ -503,15 +503,16 @@ func (d *DecodedStreams) EndWebDecodedCapture(ctx context.Context) (bool, error)
 	return core.OwnerResult[bool](v, err)
 }
 
-// expireDecoded ends a web page's session no client has touched for
-// decodedAbandonAfter, on the acquisition owner (serviceCommands).
-// TRLC-LINKS: REQ-SDS-013
+// expireDecoded ends a decoded stream of any kind that no client has touched: a web
+// page's session after decodedAbandonAfter, the scope's own, decoded by the FPGA or in
+// software, after decodedOrphanAfter. On the acquisition owner (serviceCommands).
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018, REQ-SDS-240
 func (d *DecodedStreams) expireDecoded() {
-	if d.decodedSession == nil {
+	if !d.Active() {
 		return
 	}
 	idle := time.Since(d.decodedContact)
-	if d.decodedWeb {
+	if d.decodedSession != nil && d.decodedWeb {
 		if idle < decodedAbandonAfter {
 			return
 		}
@@ -524,16 +525,20 @@ func (d *DecodedStreams) expireDecoded() {
 		return
 	}
 	// The scope's own stream: its reader reads all the time it runs, so one
-	// silent past decodedOrphanAfter is gone (a reader failed and left the
-	// session open): end it and capture again, the fabric no longer held.
+	// silent past decodedOrphanAfter is gone (a reader failed, or gave up
+	// waiting for the start or the end, and left the stream open): end it and capture again, the fabric no longer held.
 	if idle < decodedOrphanAfter {
 		return
 	}
 	d.h.logf("engine: the scope's decoded stream has had no reader for %s - ended, capturing again", decodedOrphanAfter)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err := d.endDecoded(ctx, true); err != nil {
-		d.h.logf("engine: ending the orphaned decoded capture: %v", err)
+	end := func() error { return d.endDecoded(ctx, true) }
+	if d.soft != nil {
+		end = func() error { return d.softEnd(ctx, d.soft.id) }
+	}
+	if err := end(); err != nil {
+		d.h.logf("engine: ending the orphaned decoded stream: %v", err)
 	}
 	d.h.setRunning(true)
 }

@@ -434,6 +434,9 @@ func (d *DecodedStreams) beginSoftStream(ctx context.Context, p SerialParams, tr
 		if s.ring && !d.h.memory().StreamRingSupported() {
 			s.ring, s.ringWhy = false, "the bits image has no history ring"
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err // who asked has given up: nobody would read or end it
+		}
 		d.h.setRunning(false) // streaming is not RUN
 		d.softEpoch++
 		s.id = sramcapture.RecordIdentity{Epoch: softEpochBase | d.softEpoch&0x3fffffff, Record: 1}
@@ -459,7 +462,7 @@ func (d *DecodedStreams) beginSoftStream(ctx context.Context, p SerialParams, tr
 		} else {
 			s.capWait = 20 * time.Millisecond
 		}
-		d.soft = s
+		d.soft, d.decodedContact = s, time.Now()
 		mode := s.modeText(0)
 		d.mu.Lock()
 		d.stats.DecodedStreamMode = mode
@@ -1783,12 +1786,14 @@ func (d *DecodedStreams) softFor(id sramcapture.RecordIdentity) bool {
 	return d.soft != nil && d.soft.id == id
 }
 
-// softIdentity checks id against the running software stream.
+// softIdentity checks id against the running software stream and notes that its
+// reader called (expireDecoded).
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
 func (d *DecodedStreams) softIdentity(id sramcapture.RecordIdentity) error {
 	if d.soft == nil || d.soft.id != id {
 		return errors.New("decoded capture identity is no longer active")
 	}
+	d.decodedContact = time.Now()
 	return nil
 }
 
