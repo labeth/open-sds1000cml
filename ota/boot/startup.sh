@@ -72,6 +72,7 @@ done
 LOG="${OTA_BOOT_LOG:-$OTA_DIR/logs/boot.log}"
 AGENTLOG="${OTA_AGENT_LOG:-$(dirname "$LOG")/agent.log}"  # agent+app stdout (same dir as boot.log)
 COMMANDS="${OTA_COMMANDS:-$USB/commands}"
+COMMANDS_MAX="${OTA_COMMANDS_MAX:-120}"   # seconds the commands file may run
 RESPAWN="${OTA_RESPAWN:-1}"
 RUNS_LIMIT="${OTA_AGENT_RUNS:-}"   # empty = forever (production); N = bounded (tests)
 LOG_MAX="${OTA_LOG_MAX:-1048576}"  # rotate a log once it passes this many bytes (1 MiB)
@@ -97,7 +98,13 @@ mkdir -p "$(dirname "$LOG")" 2>/dev/null
 # from the environment (see ota/cmd/agent + internal/config).
 OTA_SLOT_ROOT="${OTA_SLOT_ROOT:-$USB/agent-slots}"
 OTA_HEALTH_DIR="${OTA_HEALTH_DIR:-/dev}"
-[ -f "$OTA_DIR/agent.env" ] && . "$OTA_DIR/agent.env"
+# Read in a subshell first: a syntax error (or an exit) in the file would end
+# this script before the agent starts, and with it all remote access.
+env_ok=ok
+if [ -f "$OTA_DIR/agent.env" ]; then
+    env_ok=$( { . "$OTA_DIR/agent.env"; } >/dev/null 2>&1; echo ok )
+    [ "$env_ok" = ok ] && . "$OTA_DIR/agent.env"
+fi
 # Path + identity contract handed to the agent (it derives the rest from these).
 export OTA_USB OTA_DIR OTA_SLOT_ROOT OTA_HEALTH_DIR
 export OTA_NATS OTA_DEVICE_ID OTA_HB_INTERVAL OTA_HEALTH_TIMEOUT OTA_LISTEN
@@ -110,6 +117,8 @@ export OTA_AGENT_ACTIVE="$ACTIVE_FILE" OTA_AGENT_CONFIRMED="$CONFIRMED_FILE"
 
 log() { echo "$(date +%s 2>/dev/null || echo 0) $*" >> "$LOG" 2>/dev/null; }
 
+[ "$env_ok" = ok ] || log "agent.env has an error: left out, the defaults hold"
+
 # Rotate a log file to .1 once it exceeds LOG_MAX bytes (FAT stick: no logrotate).
 rotate_log() {
     _lf="$1"
@@ -121,7 +130,14 @@ rotate_log() {
 # --- 2. optional commands file (network-independent root fallback) ----------
 if [ -f "$COMMANDS" ]; then
     log "commands-run"
-    sh "$COMMANDS" >>"$LOG" 2>&1
+    # With a time limit: a file that hangs must not keep the agent from starting.
+    sh "$COMMANDS" >>"$LOG" 2>&1 &
+    _cmds=$!
+    ( sleep "$COMMANDS_MAX"; kill "$_cmds" ) >/dev/null 2>&1 &
+    _limit=$!
+    wait "$_cmds" 2>/dev/null
+    [ $? -gt 128 ] && log "commands-stopped after ${COMMANDS_MAX}s"
+    kill "$_limit" 2>/dev/null
     log "commands-done"
 fi
 
@@ -138,6 +154,20 @@ read_slot() {   # read a pointer file, echo A|B, default $2
     case "$_v" in A|B) echo "$_v" ;; *) echo "$2" ;; esac
 }
 
+uptime_s() {   # whole seconds since power-on: a clock set meanwhile does not move it
+    { read -r _up _ < /proc/uptime; } 2>/dev/null && echo "${_up%%.*}" || date +%s 2>/dev/null || echo 0
+}
+
+revert_over() {   # after a good run: once the stick takes a write again, the pointer counts again
+    [ -n "$revert" ] || return 0
+    # In a subshell: a redirection that fails for ":" would end this one.
+    ( : > "$ACTIVE_FILE.tmp" ) 2>/dev/null && rm -f "$ACTIVE_FILE.tmp" && revert=""
+}
+
+write_slot() {   # $1 = pointer file, $2 = A|B: on the stick before it is in place
+    printf '%s\n' "$2" > "$1.tmp" 2>/dev/null && sync && mv -f "$1.tmp" "$1" 2>/dev/null && sync
+}
+
 agent_loop() {
     # Default confirmed to A (the factory-installed slot) when no confirmed
     # pointer has been persisted yet — never to the active slot, so a
@@ -146,11 +176,18 @@ agent_loop() {
     prev_active=""
     fails=0
     runs=0
+    revert=""   # the slot reverted to, and what the pointer file said after:
+    held=""     # on a stick that takes no write the file keeps the bad slot
     while :; do
         # Re-read the active pointer EVERY iteration: an agent self-update
         # (agent.update) flips ACTIVE_FILE and exits, and the loop must pick up
         # the new slot on the next spawn rather than caching the old one.
         active=$(read_slot "$ACTIVE_FILE" A)
+        if [ -n "$revert" ] && [ "$active" = "$held" ]; then
+            active=$revert
+        else
+            revert=""
+        fi
         if [ "$active" != "$prev_active" ] && [ -n "$prev_active" ]; then
             log "agent-active-changed $prev_active -> $active"
             fails=0   # a deliberate switch: give the new slot a clean count
@@ -162,13 +199,13 @@ agent_loop() {
         rotate_log "$AGENTLOG"
         # Clear any stale intent marker so only THIS run's exit is classified.
         rm -f "$OTA_DIR/agent.intent" 2>/dev/null
-        start=$(date +%s 2>/dev/null || echo 0)
+        start=$(uptime_s)
         if [ -x "$bin" ]; then
             "$bin" >>"$AGENTLOG" 2>&1   # capture agent + app logs
         else
             log "agent-missing $bin"   # broken/absent agent:
         fi
-        end=$(date +%s 2>/dev/null || echo 0)
+        end=$(uptime_s)
         dur=$((end - start))
 
         # A deliberate agent exit (agent.restart / agent.update) drops an
@@ -181,28 +218,41 @@ agent_loop() {
             rm -f "$OTA_DIR/agent.intent" 2>/dev/null
         fi
 
-        if [ -n "$intent" ]; then
-            log "agent-intent $intent slot=$active"
-            fails=0
-        elif [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
-            # ran long enough -> this agent slot is trustworthy. Persist the
-            # confirmed pointer whenever the on-disk value doesn't already
-            # record this slot (so the FIRST stable run of the default slot
-            # writes it too — an absent file must not masquerade as confirmed).
+        if [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
+            # ran long enough -> this agent slot is trustworthy, however the run
+            # ended: a deliberate exit may be an update that has overwritten
+            # the slot confirmed before. Persist the confirmed pointer whenever
+            # the on-disk value doesn't already record this slot (so the FIRST
+            # stable run of the default slot writes it too — an absent file must
+            # not masquerade as confirmed).
+            [ -n "$intent" ] && log "agent-intent $intent slot=$active"
             confirmed=$active
             if [ "$(read_slot "$CONFIRMED_FILE" '')" != "$active" ]; then
-                printf '%s\n' "$active" > "$CONFIRMED_FILE" 2>/dev/null
+                write_slot "$CONFIRMED_FILE" "$active"
                 log "agent-confirmed slot=$active"
             fi
             fails=0
+            revert_over
+        elif [ -n "$intent" ]; then
+            log "agent-intent $intent slot=$active"
+            fails=0
+            revert_over
         else
             fails=$((fails + 1))
             log "agent-fastexit slot=$active $fails/$AGENT_MAXFAILS"
-            if [ "$fails" -ge "$AGENT_MAXFAILS" ] && [ "$active" != "$confirmed" ]; then
-                log "agent-revert $active -> $confirmed"
-                active=$confirmed
-                printf '%s\n' "$active" > "$ACTIVE_FILE" 2>/dev/null
-                prev_active=$active   # we made this change; don't re-trip the switch reset
+            # Go back to the confirmed slot; when that one is the failure (its
+            # file damaged, a bad update over it), try the other, and so on in
+            # turn: some agent is worth more than none.
+            to=$confirmed
+            if [ "$active" = "$confirmed" ]; then
+                case "$active" in A) to=B ;; *) to=A ;; esac
+            fi
+            if [ "$fails" -ge "$AGENT_MAXFAILS" ] && [ -x "$(agent_slot_path "$to")" ]; then
+                log "agent-revert $active -> $to"
+                write_slot "$ACTIVE_FILE" "$to"
+                revert=$to
+                held=$(read_slot "$ACTIVE_FILE" A)
+                prev_active=$to   # we made this change; don't re-trip the switch reset
                 fails=0
             fi
         fi

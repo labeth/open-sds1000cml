@@ -49,6 +49,18 @@ The app needs no knowledge of takeover, the watchdog, slots, or rollback.
 the confirmed slot. When the confirmed slot itself crash-loops the agent keeps
 retrying it and stays reachable for an update.
 
+An update is refused, with the reason, when it could cost the good version or is not for this scope:
+
+- while the running app is not confirmed yet, as the other slot is then the only one known to be good: wait
+  `OTA_STABLE` seconds, or `activate` the confirmed slot first;
+- when the file is not this scope's app (or agent) for its processor;
+- while another update runs, and without its SHA-256.
+
+`otactl update-agent` works the same way on `ota/agent.A` and `agent.B`; the boot anchor confirms and reverts
+them. An agent that has run for a minute is confirmed before the other slot is overwritten; one that has
+not refuses. When neither pointer leads to an agent that runs, the anchor tries the two slots in turn. The anchor
+itself (`startup.sh`) is never updated over the network: a new one comes with a new stick.
+
 ## The load-bearing rules (from specs 01 / 09)
 
 - **Inherited fds only.** `/dev/Gpmc` and `/dev/fpga_key` are opened once by the boot chain and inherited
@@ -88,7 +100,8 @@ otactl power -shelly <plug-ip> cycle               # mains power-cycle through a
 `otactl` with no command lists them all (`exec`, `sh`, `put`, `get`, `app start|stop|restart`,
 `untakeover`, `reboot`, `discover`, `watch`, `version`) and the global flags
 (`-tcp`, `-nats`/`-device`, `-shelly`, `-stage`, `-timeout`). Uploads stage on the stick
-(`agent-slots/staging`), as the scope's root file system, `/tmp` included, is read-only.
+(`agent-slots/staging`), as the scope's root file system, `/tmp` included, is read-only. An update's upload
+is removed when the update ends, and what a cut copy left when the agent starts.
 
 ## Build
 
@@ -184,7 +197,7 @@ reached the agent, app serving); it exits non-zero if any check fails.
     agent.env             per-deployment env (OTA_LISTEN=, OTA_AUTO_TAKEOVER=, ...)
     state.json            the agent's state (taken_over)
     scope-settings.json   the app's settings
-    logs/                 boot.log, agent.log (rotated at 1 MiB), firstboot.log
+    logs/                 boot.log, agent.log (kept to 1 MiB, the one before beside it), firstboot.log
   agent-slots/
     A/app  B/app          A/B app binaries
     active  confirmed     app slot pointers
@@ -195,7 +208,9 @@ reached the agent, app serving); it exits non-zero if any check fails.
 
 `boot/agent.env.example` documents the common ones:
 
-- transport: `OTA_LISTEN` (default `:5900`), `OTA_NATS` (empty: TCP only), `OTA_DEVICE_ID`
+- transport: `OTA_LISTEN` (default `:5900`; an address that cannot be opened for 8 s gives way to `:5900`, one
+  on the loopback interface does not; with no port and no NATS the agent exits, and the boot anchor goes back),
+  `OTA_NATS` (empty: TCP only), `OTA_DEVICE_ID`
   (default `sds-<mac tail>`), `OTA_NKEY`, `OTA_CREDS`, `OTA_CA` (NATS auth), `OTA_HB_INTERVAL` (default 10 s);
 - takeover: `OTA_AUTO_TAKEOVER` (the stick ships it on; a stick that has taken over before also remembers it
   in `ota/state.json`), `OTA_TAKEOVER_DELAY`, `OTA_FACTORY_NAMES` (extra process-name hints);

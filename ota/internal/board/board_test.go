@@ -113,3 +113,40 @@ func TestProbeReportShape(t *testing.T) {
 		}
 	}
 }
+
+// The programs named are main packages of this repository: a renamed one
+// would make the agent refuse every update.
+// TRLC-LINKS: REQ-SDS-122
+func TestImagesAreThisRepositorys(t *testing.T) {
+	app, ag := (*Board)(nil).Images()
+	for _, p := range []string{app, ag} {
+		rel, ok := strings.CutPrefix(p, "github.com/labeth/open-sds1000cml/")
+		if !ok {
+			t.Errorf("%s is not of this repository", p)
+		}
+		if _, err := os.Stat("../../../" + rel + "/main.go"); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// The agents of the published releases know their programs by these names, and
+// one of them installs the next release's: another name, or another module
+// path, makes every scope in use refuse it. A change here needs a release in
+// between whose agent takes both names.
+// TRLC-LINKS: REQ-SDS-122
+func TestTheProgramNamesStayAsReleased(t *testing.T) {
+	const appModule, otaModule = "github.com/labeth/open-sds1000cml/app", "github.com/labeth/open-sds1000cml/ota"
+	if app, ag := (*Board)(nil).Images(); app != appModule+"/cmd/app" || ag != otaModule+"/cmd/agent" {
+		t.Errorf("the programs are %s and %s", app, ag)
+	}
+	for dir, module := range map[string]string{"app": appModule, "ota": otaModule} {
+		mod, err := os.ReadFile("../../../" + dir + "/go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if line, _, _ := strings.Cut(string(mod), "\n"); line != "module "+module {
+			t.Errorf("%s/go.mod: %s, want module %s", dir, line, module)
+		}
+	}
+}

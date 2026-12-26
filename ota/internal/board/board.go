@@ -14,6 +14,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -77,12 +78,15 @@ type Board struct {
 	// preIPs is the network as Land found it, for the re-assert after the kill.
 	preIPs []string
 
+	launched atomic.Bool // the app was launched by this process
+
 	agent *agent.Agent // set by Attach
 }
 
 var (
 	_ agent.Board    = (*Board)(nil)
 	_ agent.Attacher = (*Board)(nil)
+	_ agent.Imager   = (*Board)(nil)
 )
 
 // New finds the inherited boot descriptors named by bc.
@@ -124,7 +128,15 @@ func (b *Board) Watchdog() (hal.Watchdog, bool) { return b.wd, true }
 // inherits them without ExtraFiles plumbing.
 // TRLC-LINKS: REQ-SDS-028
 func (b *Board) LaunchEnv() ([]string, []*os.File) {
+	b.markLaunched()
 	return []string{"SCOPE_GPMC=" + b.bc.GpmcDev}, nil
+}
+
+// Images is this scope's app and agent, by their main packages: the only
+// programs an update installs.
+// TRLC-LINKS: REQ-SDS-122
+func (b *Board) Images() (app, agentPath string) {
+	return "github.com/labeth/open-sds1000cml/app/cmd/app", "github.com/labeth/open-sds1000cml/ota/cmd/agent"
 }
 
 // Alive reports whether pid runs.

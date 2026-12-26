@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -47,10 +48,7 @@ func (b *Board) factoryCandidates() []fdinherit.Holder {
 	ourExe, _ = filepath.EvalSymlinks(ourExe)
 	// Our own apps run from the slot root (A, B): one a previous
 	// agent generation left running is adopted (superviseLoop), not killed.
-	slotRoot, err := filepath.EvalSymlinks(b.cfg.SlotRoot)
-	if err != nil {
-		slotRoot = filepath.Clean(b.cfg.SlotRoot)
-	}
+	slotRoot := b.slotRoot()
 
 	var out []fdinherit.Holder
 	for _, h := range fdinherit.HoldersOf(b.bc.GpmcDev) {
@@ -61,7 +59,8 @@ func (b *Board) factoryCandidates() []fdinherit.Holder {
 		if h.Exe != "" {
 			if rp, err := filepath.EvalSymlinks(h.Exe); err == nil && rp == ourExe {
 				continue // another agent generation
-			} else if err == nil && strings.HasPrefix(rp, slotRoot+string(filepath.Separator)) {
+			}
+			if inDir(h.Exe, slotRoot) {
 				continue // our app, left by another agent generation
 			}
 		}
@@ -71,6 +70,65 @@ func (b *Board) factoryCandidates() []fdinherit.Holder {
 		out = append(out, h)
 	}
 	return out
+}
+
+// slotRoot is the app slots' directory as /proc names it.
+// TRLC-LINKS: REQ-SDS-027
+func (b *Board) slotRoot() string {
+	if p, err := filepath.EvalSymlinks(b.cfg.SlotRoot); err == nil {
+		return p
+	}
+	return filepath.Clean(b.cfg.SlotRoot)
+}
+
+// inDir reports whether the program exe (a /proc/<pid>/exe target, also one
+// whose file has been replaced since) runs from below dir.
+// TRLC-LINKS: REQ-SDS-027
+func inDir(exe, dir string) bool {
+	return strings.HasPrefix(exe, dir+string(filepath.Separator))
+}
+
+// ourAppHoldsBus reports whether a program from the app slots holds
+// /dev/Gpmc: one this agent started, or one an earlier agent left running.
+// TRLC-LINKS: REQ-SDS-027
+func (b *Board) ourAppHoldsBus() bool {
+	root := b.slotRoot()
+	return slices.ContainsFunc(fdinherit.HoldersOf(b.bc.GpmcDev), func(h fdinherit.Holder) bool { return inDir(h.Exe, root) })
+}
+
+// launchedFile holds the boot in which an app was last launched.
+const launchedFile = "ota-launched"
+
+// bootID is the kernel's name for this boot, "" when it has none.
+// TRLC-LINKS: REQ-SDS-027
+func bootID() string {
+	b, _ := os.ReadFile("/proc/sys/kernel/random/boot_id") // missing: no boot is known
+	return strings.TrimSpace(string(b))
+}
+
+// markLaunched notes, for this agent and for the ones after it, that our app
+// has had this scope since power-on.
+// TRLC-LINKS: REQ-SDS-027
+func (b *Board) markLaunched() {
+	if b.launched.Swap(true) {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(b.cfg.HealthDir, launchedFile), []byte(bootID()+"\n"), 0o600); err != nil {
+		b.logf("note the launch: %v", err)
+	}
+}
+
+// ourBoard reports whether the scope is known to be this board's although
+// its version does not read: our app runs, or was launched since power-on,
+// and the image in the FPGA is the app's own.
+// TRLC-LINKS: REQ-SDS-027
+func (b *Board) ourBoard() bool {
+	if b.launched.Load() || b.ourAppHoldsBus() {
+		return true
+	}
+	t, _ := os.ReadFile(filepath.Join(b.cfg.HealthDir, launchedFile)) // missing: none was launched
+	id := bootID()
+	return id != "" && strings.TrimSpace(string(t)) == id
 }
 
 // descendsFrom reports whether pid is a descendant of anc, up pid's parent
@@ -190,7 +248,12 @@ func (b *Board) stopGate(res *agent.TakeoverResult, force bool) bool {
 // found still holding /dev/Gpmc after the device is already marked
 // taken_over (a crash in the persist→kill window, or an init-respawned
 // factory app). It is the idempotent tail of the takeover: STOP →
-// idle-confirm → kill.
+// idle-confirm → kill. A stick that took over one scope and now boots in
+// another model (an SDS1000DL+ shares the stick layout) reads that model's
+// version: the factory app there is left running (res.Foreign), as the first
+// takeover does. Once our app has run since power-on, whichever agent started
+// it, the board is known to be ours, and a version that no longer reads is the
+// app's own image.
 // TRLC-LINKS: REQ-SDS-027
 func (b *Board) Reclaim(res *agent.TakeoverResult) {
 	if b.gpmcFD < 0 {
@@ -199,7 +262,14 @@ func (b *Board) Reclaim(res *agent.TakeoverResult) {
 		if err := b.factoryStop(); err != nil {
 			b.logf("reclaimBus: factory STOP failed: %v", err)
 		}
-		if err := b.confirmIdle(res, 8*time.Second); err != nil {
+		err := b.confirmIdle(res, takeoverIdleTimeout)
+		if errors.Is(err, errNotThisBoard) && !b.ourBoard() {
+			b.logf("reclaimBus: %v: the factory app keeps this scope", err)
+			res.Step("left to the factory app: %v", err)
+			res.Foreign = true
+			return
+		}
+		if err != nil {
 			b.logf("reclaimBus: idle-confirm: %v (killing anyway — already taken over)", err)
 		}
 	}

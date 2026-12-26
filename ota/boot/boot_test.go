@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +203,8 @@ func TestCrashLoopRevertsToConfirmed(t *testing.T) {
 		"OTA_AGENT_ACTIVE":    activeFile,
 		"OTA_AGENT_CONFIRMED": confirmedFile,
 		"OTA_AGENT_MAXFAILS":  "3",
-		"OTA_AGENT_RUNS":      "6",
+		// one less than A's own fast exits would need to go back to B
+		"OTA_AGENT_RUNS": "5",
 		// The loop times a run with whole seconds of date +%s, so a crash
 		// that straddles a second boundary lasts "1 s". With the default
 		// test STABLE of 1 s that run would count as stable (confirming B
@@ -284,5 +286,159 @@ func TestCommandsFileRuns(t *testing.T) {
 
 	if _, err := os.Stat(marker); err != nil {
 		t.Errorf("commands file did not run: %v", err)
+	}
+}
+
+// A run is timed by the time since power-on: the clock set forward while a
+// crashing agent runs does not confirm it.
+// TRLC-LINKS: REQ-SDS-176
+func TestAClockStepConfirmsNothing(t *testing.T) {
+	dir := t.TempDir()
+	otaDir, bin := filepath.Join(dir, "ota"), filepath.Join(dir, "bin")
+	agentB := filepath.Join(otaDir, "agent.B")
+	// Every look at the clock is a day after the last.
+	writeStub(t, filepath.Join(bin, "date"), `n=$(cat "`+dir+`/n" 2>/dev/null || echo 0); n=$((n + 86400)); echo $n > "`+dir+`/n"; echo $n`)
+	writeStub(t, filepath.Join(otaDir, "agent.A"), `exit 0`)
+	writeStub(t, agentB, `exit 1`)
+	for f, v := range map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"} {
+		if err := os.WriteFile(filepath.Join(otaDir, f), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	boot, _ := run(t, map[string]string{
+		"PATH":             bin + ":" + os.Getenv("PATH"),
+		"OTA_USB":          dir,
+		"OTA_DIR":          otaDir,
+		"OTA_AGENT_RUNS":   "4",
+		"OTA_AGENT_STABLE": "3600",
+	}, "agent-loop-stop", 6*time.Second)
+	if strings.Contains(boot, "agent-confirmed") || !strings.Contains(boot, "agent-revert B -> A") {
+		t.Errorf("a crashing agent under a clock that jumps:\n%s", boot)
+	}
+}
+
+// A mistake in agent.env or a commands file that hangs costs its own effect,
+// not the agent and with it the remote access that could mend it.
+// TRLC-LINKS: REQ-SDS-030
+func TestABrokenEnvOrCommandsFileStillStartsTheAgent(t *testing.T) {
+	for _, c := range []struct{ name, env, commands, log, id string }{
+		{name: "syntax error", env: "OTA_DEVICE_ID=mine\nif then (\n", log: "agent.env has an error"},
+		{name: "exit", env: "OTA_DEVICE_ID=mine\nexit 0\n", log: "agent.env has an error"},
+		{name: "a last line that is false", env: "OTA_DEVICE_ID=mine\n[ -n \"$NOTHING\" ] && OTA_LISTEN=:1\n", id: "mine"},
+		{name: "hanging commands", env: "OTA_DEVICE_ID=mine\n", commands: "exec sleep 600", log: "commands-stopped after 1s", id: "mine"},
+	} {
+		dir := t.TempDir()
+		otaDir := filepath.Join(dir, "ota")
+		writeStub(t, filepath.Join(otaDir, "agent.A"), `echo "id=$OTA_DEVICE_ID."`)
+		if err := os.WriteFile(filepath.Join(otaDir, "agent.env"), []byte(c.env), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if c.commands != "" {
+			writeStub(t, filepath.Join(dir, "commands"), c.commands)
+		}
+		boot, agent := run(t, map[string]string{
+			"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "1", "OTA_COMMANDS_MAX": "1",
+		}, "agent-loop-stop", 5*time.Second)
+		if !strings.Contains(boot, c.log) || !strings.Contains(agent, "id="+c.id+".") {
+			t.Errorf("%s: agent said %q, want id %q; boot.log:\n%s", c.name, agent, c.id, boot)
+		}
+	}
+}
+
+// When the confirmed agent itself will not run (its file damaged or gone, or
+// a bad update over it) the other slot is tried, and the two in turn: a
+// scope without an agent has no remote access. A stick that takes no write
+// does not stop that.
+// TRLC-LINKS: REQ-SDS-176
+func TestABrokenConfirmedAgentGivesWayToTheOther(t *testing.T) {
+	for _, c := range []struct {
+		name, agentA, agentB string // "" : the file is missing
+		readOnly             bool
+		want                 []string // the slots started, in order
+	}{
+		{name: "damaged", agentA: `exit 1`, agentB: `exit 0`, want: []string{"A", "A", "B", "B", "A"}},
+		{name: "missing", agentB: `exit 0`, want: []string{"A", "A", "B", "B"}},
+		{name: "no other", agentA: `exit 1`, want: []string{"A", "A", "A", "A", "A"}},
+		{name: "read-only stick", agentA: `exit 1`, agentB: `exit 0`, readOnly: true, want: []string{"A", "A", "B", "B", "A"}},
+	} {
+		dir := t.TempDir()
+		otaDir := filepath.Join(dir, "ota")
+		env := map[string]string{
+			"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "5",
+			"OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+		}
+		for slot, body := range map[string]string{"A": c.agentA, "B": c.agentB} {
+			if body != "" {
+				writeStub(t, filepath.Join(otaDir, "agent."+slot), body)
+			}
+		}
+		if c.readOnly { // the pointers' directory is missing: every write of them fails
+			env["OTA_AGENT_ACTIVE"] = filepath.Join(dir, "gone", "agent.active")
+			env["OTA_AGENT_CONFIRMED"] = filepath.Join(dir, "gone", "agent.confirmed")
+		}
+		boot, _ := run(t, env, "agent-loop-stop", 6*time.Second)
+		var got []string
+		for line := range strings.Lines(boot) {
+			if _, slot, ok := strings.Cut(strings.TrimSpace(line), "agent-start slot="); ok {
+				got = append(got, slot)
+			}
+		}
+		if len(got) < len(c.want) || !slices.Equal(got[:len(c.want)], c.want) {
+			t.Errorf("%s: started %v, want %v\n%s", c.name, got, c.want, boot)
+		}
+	}
+}
+
+// An update sent by an agent that has run long enough confirms that agent,
+// whatever marker it leaves: the update has overwritten the slot confirmed
+// before, and a bad new agent there goes back to the one that ran.
+// TRLC-LINKS: REQ-SDS-176
+func TestAnUpdateFromAProvenAgentConfirmsIt(t *testing.T) {
+	dir := t.TempDir()
+	otaDir := filepath.Join(dir, "ota")
+	agentA, active := filepath.Join(otaDir, "agent.A"), filepath.Join(otaDir, "agent.active")
+	// B runs, then puts a bad agent into A and leaves as agent.update does.
+	writeStub(t, filepath.Join(otaDir, "agent.B"), `[ -f "`+dir+`/once" ] && exit 0
+touch "`+dir+`/once"; sleep 2
+printf '#!/bin/sh\nexit 1\n' > "`+agentA+`"; chmod 755 "`+agentA+`"
+echo A > "`+active+`"; echo update > "`+filepath.Join(otaDir, "agent.intent")+`"`)
+	for f, v := range map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"} {
+		if err := os.WriteFile(filepath.Join(otaDir, f), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	boot, _ := run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "5", "OTA_AGENT_STABLE": "2",
+	}, "agent-loop-stop", 10*time.Second)
+	if !strings.Contains(boot, "agent-confirmed slot=B") || !strings.Contains(boot, "agent-revert A -> B") {
+		t.Errorf("a bad second update:\n%s", boot)
+	}
+}
+
+// Going back on a stick that took no write is remembered until the stick can
+// be written again, not until power-on: an update sent then is started,
+// although the pointer reads the same as when the agent was given up.
+// TRLC-LINKS: REQ-SDS-176
+func TestAnUpdateAfterAReadOnlyRevertIsStarted(t *testing.T) {
+	dir := t.TempDir()
+	otaDir := filepath.Join(dir, "ota")
+	ptrs := filepath.Join(dir, "gone") // missing at first: every write of a pointer fails
+	agentA := filepath.Join(otaDir, "agent.A")
+	writeStub(t, agentA, "exit 1")
+	// B takes over; in its third run the stick is writable again and a good
+	// agent is sent, which goes into A.
+	writeStub(t, filepath.Join(otaDir, "agent.B"), `echo x >> "`+dir+`/runs"
+[ "$(wc -l < "`+dir+`/runs")" -eq 3 ] || { echo restart > "`+otaDir+`/agent.intent"; exit 0; }
+printf '#!/bin/sh\necho new agent\nsleep 1\n' > "`+agentA+`.new"; chmod 755 "`+agentA+`.new"; mv "`+agentA+`.new" "`+agentA+`"
+mkdir "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo update > "`+otaDir+`/agent.intent"`)
+	boot, agentLog := run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "6", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+		"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
+	}, "agent-loop-stop", 10*time.Second)
+	if got := strings.Count(boot, "agent-start slot=B"); got != 3 {
+		t.Errorf("B started %d times, want 3: kept while the stick takes no write, given up for the update", got)
+	}
+	if !strings.Contains(agentLog, "new agent") {
+		t.Errorf("the new agent never ran:\n%s", boot)
 	}
 }

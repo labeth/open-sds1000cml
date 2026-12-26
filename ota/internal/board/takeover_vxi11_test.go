@@ -624,3 +624,92 @@ func TestTakeoverPersistFailureLeavesStateUntaken(t *testing.T) {
 		t.Error("a failed takeover armed the watchdog")
 	}
 }
+
+// A stick that has taken over and is moved to another model kills nothing
+// there: the version never reads as this board's, so the factory app keeps
+// the scope. On its own board the reclaim kills, idle or not, and also when
+// our app left an image of its own in the FPGA: one this process launched,
+// one an earlier agent left running, or one launched since power-on that has
+// ended.
+// TRLC-LINKS: REQ-SDS-027
+func TestReclaimLeavesAnotherModelAlone(t *testing.T) {
+	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
+		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
+	})
+	swapIdleTimeout(t, 300*time.Millisecond)
+	for _, c := range []struct {
+		name                string
+		ours, idle, started bool
+		adopted, before     bool
+		foreign             bool
+	}{
+		{name: "another model", idle: true, foreign: true},
+		{name: "our board", ours: true, idle: true},
+		{name: "our board, not idle", ours: true},
+		{name: "our image in the FPGA", idle: true, started: true},
+		{name: "an adopted app's image in the FPGA", idle: true, adopted: true},
+		{name: "the image of an earlier agent's app that ended", idle: true, before: true},
+	} {
+		_, b, gpmcPath := takeoverAgent(t, &fakeGpmc{versionOK: c.ours, idle: c.idle})
+		app := 0
+		if c.adopted {
+			app = spawnSlotApp(t, b, gpmcPath)
+		}
+		if c.before {
+			New(b.cfg, b.bc).LaunchEnv()
+		}
+		if c.started {
+			b.LaunchEnv()
+		}
+		pid := spawnGpmcHolder(t, b, gpmcPath)
+		res := &agent.TakeoverResult{Candidates: b.VendorHolders()}
+		b.Reclaim(res)
+		for end := time.Now().Add(3 * time.Second); !c.foreign && fdinherit.Alive(pid) && time.Now().Before(end); {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if res.Foreign != c.foreign || fdinherit.Alive(pid) != c.foreign {
+			t.Errorf("%s: foreign %v, factory app alive %v; %s", c.name, res.Foreign, fdinherit.Alive(pid), res.Summary())
+		}
+		if app > 0 && !fdinherit.Alive(app) {
+			t.Errorf("%s: our own app was killed", c.name)
+		}
+	}
+}
+
+// spawnSlotApp starts a program from slot A that holds path open and is no
+// child of this process, as an app that an earlier agent left running.
+// TRLC-LINKS: REQ-SDS-027
+func spawnSlotApp(t *testing.T, b *Board, path string) int {
+	t.Helper()
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := os.ReadFile(sleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Named sleep, as the program may be one that goes by its name.
+	bin := filepath.Join(b.cfg.SlotRoot, "A", "sleep")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, prog, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(t.Context(), "/bin/sh", "-c", `"$1" 30 < "$0" > /dev/null 2>&1 & echo $!`, path, bin).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	for end := time.Now().Add(5 * time.Second); !b.ourAppHoldsBus(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the slot's program is not seen on the bus")
+		}
+	}
+	return pid
+}
