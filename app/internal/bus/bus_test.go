@@ -3,6 +3,9 @@
 package bus
 
 import (
+	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/labeth/open-sds1000-board/iface"
@@ -161,7 +164,9 @@ func (p *fakePager) alloc(nbytes int) (*dmaBuf, error) {
 func newFakeDrainer(maxWords int) (*edmaDrainer, *fakeCC, *fakePager) {
 	cc := newFakeCC()
 	pg := &fakePager{cc: cc}
-	return &edmaDrainer{cc: cc, pg: pg, maxWords: maxWords, pollMax: 10}, cc, pg
+	d := &edmaDrainer{cc: cc, pg: pg, maxWords: maxWords, pollMax: 10, inv: func([]byte) {}}
+	d.persistent, _ = pg.alloc(maxWords * 2)
+	return d, cc, pg
 }
 
 // TRLC-LINKS: REQ-SDS-081
@@ -247,9 +252,8 @@ func TestDrainSplitsPagesAndBytes(t *testing.T) {
 			t.Fatalf("word %d: c1=%d c2=%d, want %d/%d", i, c1[i], c2[i], w>>8, uint8(w))
 		}
 	}
-	// No /dev/dcinv → a fresh buffer per drain, released afterwards.
-	if pg.allocs != 1 || pg.frees != 1 {
-		t.Errorf("fresh-buffer path: allocs=%d frees=%d, want 1/1", pg.allocs, pg.frees)
+	if pg.allocs != 1 || pg.frees != 0 {
+		t.Errorf("allocs=%d frees=%d, want the one buffer reused", pg.allocs, pg.frees)
 	}
 	if d.drain(c1, c2, 20481) {
 		t.Error("drain beyond maxWords must be refused")
@@ -259,8 +263,6 @@ func TestDrainSplitsPagesAndBytes(t *testing.T) {
 // TRLC-LINKS: REQ-SDS-081
 func TestDrainWordsPersistentWithInvalidate(t *testing.T) {
 	d, cc, pg := newFakeDrainer(4096)
-	buf, _ := pg.alloc(4096 * 2)
-	d.persistent = buf
 	invalidated := 0
 	d.inv = func(b []byte) { invalidated += len(b) }
 	dst := make([]uint16, 3000)
@@ -351,7 +353,6 @@ func TestCS1CycleGapSequence(t *testing.T) {
 // TRLC-LINKS: REQ-SDS-081
 func TestPopBytesPreservesPagesAndReusedCoherentBuffer(t *testing.T) {
 	e, cc, pg := newFakeDrainer(5000)
-	e.persistent, _ = pg.alloc(10000)
 	invalidations := 0
 	e.inv = func(b []byte) { invalidations++; b[0], b[1] = 0xab, 0x80 }
 	d := &Dev{edma: e}
@@ -413,7 +414,7 @@ func TestPopBytesIntoPinnedBufferInPlace(t *testing.T) {
 			t.Fatalf("word %d", i)
 		}
 	}
-	if len(cc.transfers) != 3 || pg.allocs != 1 || &invalidated[0] != &dst[0] || len(invalidated) != len(dst) {
+	if len(cc.transfers) != 3 || pg.allocs != 2 || &invalidated[0] != &dst[0] || len(invalidated) != len(dst) {
 		t.Fatalf("transfers %d allocs %d invalidated %d", len(cc.transfers), pg.allocs, len(invalidated))
 	}
 	want := []struct{ dst, bcnt uint32 }{{ring.phys[0] + 1000, (pageSize - 1000) / 2}, {ring.phys[1], pageSize / 2}, {ring.phys[2], 1000 / 2}}
@@ -423,8 +424,25 @@ func TestPopBytesIntoPinnedBufferInPlace(t *testing.T) {
 		}
 	}
 	// Outside the pinned buffer the bounce buffer serves as before.
-	e.persistent, _ = pg.alloc(8192)
 	if err := d.PopBytesChecked(25, make([]byte, 64)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Without the cache driver there is no DMA: a fresh buffer read back runs of
+// zeros as samples. The reads then go word by word.
+// TRLC-LINKS: REQ-SDS-081
+func TestNoDMAWithoutTheCacheDriver(t *testing.T) {
+	cc := newFakeCC()
+	pg := &fakePager{cc: cc}
+	d := &edmaDrainer{cc: cc, pg: pg, maxWords: 4096, pollMax: 10}
+	var said []string
+	err := d.makeCoherent(filepath.Join(t.TempDir(), "dcinv"), func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+	if err == nil || !strings.Contains(err.Error(), "stale zeros") || len(said) != 0 || pg.allocs != 0 {
+		t.Fatalf("no driver: %v, said %q, %d buffers", err, said, pg.allocs)
+	}
+	if err := d.makeCoherent("/dev/null", func(string, ...any) {}); err != nil || d.persistent == nil || d.inv == nil {
+		t.Fatalf("with a driver: %v", err)
+	}
+	d.close()
 }

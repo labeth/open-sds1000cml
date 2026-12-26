@@ -14,8 +14,8 @@
 //  1. nOE never de-asserts between pipelined reads unless GPMC_CONFIG6_1
 //     carries a same-CS cycle-to-cycle gap (gpmccfg.go, CYCLE2CYCLEDELAY=5).
 //  2. The EDMA is not cache-coherent: a reused buffer reads back stale lines.
-//     Either invalidate through /dev/dcinv (persistent buffer) or use a fresh,
-//     never-read buffer per drain.
+//     It is invalidated through /dev/dcinv, and without that there is no DMA:
+//     a fresh, never-read buffer gives runs of zeros too (makeCoherent).
 //
 // ENGMODEL-OWNER-UNIT: FU-APP-BUS
 
@@ -103,10 +103,10 @@ type edmaDrainer struct {
 	pg       pager
 	maxWords int
 	pollMax  int
-	// inv invalidates the D-cache lines of a buffer before readback (the
-	// /dev/dcinv path). nil → no invalidate available → a fresh buffer per drain.
+	// inv invalidates the D-cache lines of a buffer before readback
+	// (/dev/dcinv, makeCoherent).
 	inv        func(b []byte)
-	persistent *dmaBuf // reused buffer, only with inv
+	persistent *dmaBuf // the reused buffer
 	closeFn    func()
 	// yield sleeps through most of a transfer instead of polling it to the
 	// end (the stream pump's banks: at the fabric's fastest stream the bus
@@ -144,8 +144,8 @@ const (
 // minYieldSleep is the shortest transfer slept through.
 const minYieldSleep = 80 * time.Microsecond
 
-// newEDMADrainer maps the TPCC, validates the pagemap path once, and picks the
-// coherency strategy. Any failure returns an error and the caller stays on ioctl.
+// newEDMADrainer maps the TPCC, validates the pagemap path once, and makes the
+// drain coherent. Any failure returns an error and the caller stays on ioctl.
 // TRLC-LINKS: REQ-SDS-081
 func newEDMADrainer(maxWords int, logf func(string, ...any)) (*edmaDrainer, error) {
 	if maxWords <= 0 {
@@ -184,28 +184,46 @@ func newEDMADrainer(maxWords int, logf func(string, ...any)) (*edmaDrainer, erro
 		cc.close()
 		_ = pm.Close()
 	}
-	if fd, err := syscall.Open("/dev/dcinv", syscall.O_RDWR, 0); err == nil {
-		if buf, err := pg.alloc(maxWords * 2); err == nil {
-			d.persistent = buf
-			d.inv = func(b []byte) {
-				arg := [2]uint32{uint32(uintptr(unsafe.Pointer(&b[0]))), uint32(len(b))} //nolint:gosec // G103: the driver takes the buffer's address; the buffer outlives the ioctl
-				// The local driver only invalidates this bounded buffer's cache
-				// lines. It does not wait for DMA or any other device operation,
-				// and its one failure (a bad range) cannot happen for this
-				// buffer, proven by the allocation above.
-				_, _, _ = syscall.RawSyscall(syscall.SYS_IOCTL, uintptr(fd), dcinvIOC, uintptr(unsafe.Pointer(&arg[0]))) //nolint:gosec // G103: the system call takes its argument by address
-			}
-			prev := d.closeFn
-			d.closeFn = func() { prev(); _ = syscall.Close(fd) }
-			logf("bus: EDMA coherency via /dev/dcinv (persistent %d-word buffer)", maxWords)
-		} else {
-			_ = syscall.Close(fd)
-			logf("bus: /dev/dcinv present but pinned buffer failed (%v) — fresh buffer per drain", err)
-		}
-	} else {
-		logf("bus: no /dev/dcinv — fresh cache-cold buffer per drain")
+	if err := d.makeCoherent(DcinvPath, logf); err != nil {
+		d.close()
+		return nil, err
 	}
 	return d, nil
+}
+
+// makeCoherent gives the drainer its reused buffer and the invalidation of its
+// cache lines through the driver at dev. There is no DMA without it: a buffer
+// that was never read is cached all the same (the kernel's zero fill), and
+// records came back with runs of 64 zero bytes (dcinv/README.md).
+// TRLC-LINKS: REQ-SDS-081
+func (e *edmaDrainer) makeCoherent(dev string, logf func(string, ...any)) error {
+	fd, err := syscall.Open(dev, syscall.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("edma: %s, without which a transfer reads back stale zeros: %w", dev, err)
+	}
+	buf, err := e.pg.alloc(e.maxWords * 2)
+	if err != nil {
+		_ = syscall.Close(fd)
+		return fmt.Errorf("edma: the invalidated buffer: %w", err)
+	}
+	e.persistent = buf
+	e.inv = func(b []byte) {
+		arg := [2]uint32{uint32(uintptr(unsafe.Pointer(&b[0]))), uint32(len(b))} //nolint:gosec // G103: the driver takes the buffer's address; the buffer outlives the ioctl
+		// The local driver only invalidates this bounded buffer's cache
+		// lines. It does not wait for DMA or any other device operation,
+		// and its one failure (a bad range) cannot happen for this
+		// buffer, proven by the allocation above.
+		_, _, _ = syscall.RawSyscall(syscall.SYS_IOCTL, uintptr(fd), dcinvIOC, uintptr(unsafe.Pointer(&arg[0]))) //nolint:gosec // G103: the system call takes its argument by address
+	}
+	prev := e.closeFn
+	e.closeFn = func() {
+		if prev != nil {
+			prev()
+		}
+		_ = syscall.Close(fd)
+	}
+	logf("bus: EDMA coherency via %s (persistent %d-word buffer)", dev, e.maxWords)
+	return nil
 }
 
 // TRLC-LINKS: REQ-SDS-081
@@ -215,17 +233,7 @@ func (e *edmaDrainer) close() {
 	}
 }
 
-// TRLC-LINKS: REQ-SDS-081
-func (e *edmaDrainer) coherency() string {
-	if e.inv != nil {
-		return "dcinv"
-	}
-	return "fresh-buffer"
-}
-
 // pagemapPager: mmap(MAP_ANON) + mlock + /proc/self/pagemap PFN resolution.
-// The buffer is cache-cold from the CPU's point of view (nothing has read it),
-// which is what makes the no-dcinv path coherent.
 // TRLC-LINKS: REQ-SDS-081
 type pagemapPager struct{ pm *os.File }
 
@@ -373,13 +381,6 @@ func (e *edmaDrainer) drainWords(src uint32, dst []uint16, n int) bool {
 		return false
 	}
 	b := e.persistent
-	if b == nil {
-		var err error
-		if b, err = e.pg.alloc(n * 2); err != nil {
-			return false
-		}
-		defer b.release()
-	}
 	for base := 0; base < n; base += wordsPage {
 		w := wordsPage
 		if base+w > n {
@@ -389,9 +390,7 @@ func (e *edmaDrainer) drainWords(src uint32, dst []uint16, n int) bool {
 			return false
 		}
 	}
-	if e.inv != nil {
-		e.inv(b.buf[:n*2])
-	}
+	e.inv(b.buf[:n*2])
 	leWords(dst[:n], b.buf[:n*2])
 	return true
 }
@@ -446,22 +445,13 @@ func (e *edmaDrainer) drainBytes(src uint32, dst []byte) bool {
 	if len(dst)%2 != 0 || n <= 0 {
 		return false
 	}
-	if e.inv != nil {
-		if pb, off := e.pinnedAt(dst); pb != nil {
-			return e.drainPinned(src, pb, off, dst)
-		}
+	if pb, off := e.pinnedAt(dst); pb != nil {
+		return e.drainPinned(src, pb, off, dst)
 	}
 	if n > e.maxWords {
 		return false
 	}
 	b := e.persistent
-	if b == nil {
-		var err error
-		if b, err = e.pg.alloc(n * 2); err != nil {
-			return false
-		}
-		defer b.release()
-	}
 	for base := 0; base < n; base += wordsPage {
 		w := wordsPage
 		if base+w > n {
@@ -471,9 +461,7 @@ func (e *edmaDrainer) drainBytes(src uint32, dst []byte) bool {
 			return false
 		}
 	}
-	if e.inv != nil {
-		e.inv(b.buf[:n*2])
-	}
+	e.inv(b.buf[:n*2])
 	copy(dst, b.buf[:n*2])
 	return true
 }
@@ -485,13 +473,6 @@ func (e *edmaDrainer) drain(c1, c2 []uint8, n int) bool {
 		return false
 	}
 	b := e.persistent
-	if b == nil {
-		var err error
-		if b, err = e.pg.alloc(n * 2); err != nil {
-			return false
-		}
-		defer b.release()
-	}
 	for base := 0; base < n; base += wordsPage {
 		w := wordsPage
 		if base+w > n {
@@ -501,9 +482,7 @@ func (e *edmaDrainer) drain(c1, c2 []uint8, n int) bool {
 			return false
 		}
 	}
-	if e.inv != nil {
-		e.inv(b.buf[:n*2])
-	}
+	e.inv(b.buf[:n*2])
 	for i := range n {
 		c1[i] = b.buf[i*2+1]
 		c2[i] = b.buf[i*2]

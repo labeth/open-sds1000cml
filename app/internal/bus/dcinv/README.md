@@ -9,8 +9,8 @@ cannot write memory.
 
 The app embeds the prebuilt `dcinv.ko` (its sha256 is checked in `../dcinv_test.go`), writes it next
 to its own binary on the stick and `insmod`s it at start when `/dev/dcinv` is absent
-(`../dcinv.go`, `EnsureDcinv`), before the EDMA drain is enabled. Without it the drain uses a fresh
-buffer per transfer. Loading it is volatile (RAM only); a power cycle clears it.
+(`../dcinv.go`, `EnsureDcinv`), before the EDMA drain is enabled. Without it there is no DMA:
+records are read word by word, slower and right, and the log says so. Loading it is volatile (RAM only); a power cycle clears it.
 
 `dcinv.ko` was built against the unit's 3.2.0+ kernel: Bootlin armv7 gcc 7.3, linux-3.2
 `omap2plus_defconfig` with `MODVERSIONS`, vermagic `3.2.0+ mod_unload modversions ARMv7 p2v8`, and

@@ -266,8 +266,8 @@ func (d *Dev) EnableEDMA(maxWords int, logf func(string, ...any)) bool {
 		return false
 	}
 	d.edma = e
-	logf("bus: EDMA drain enabled (channel %d, %d words, CS1 cycle-gap=%d, coherency=%s)",
-		edmaChan, maxWords, cs1CycleGap, e.coherency())
+	logf("bus: EDMA drain enabled (channel %d, %d words, CS1 cycle-gap=%d)",
+		edmaChan, maxWords, cs1CycleGap)
 	return true
 }
 

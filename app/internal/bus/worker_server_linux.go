@@ -283,7 +283,8 @@ func RunAcquisitionWorker(gpmcFD, socketFD int, logf func(string, ...any)) error
 		return err
 	}
 	if !d.EnableEDMA(8192, logf) {
-		return errors.New("worker requires coherent EDMA")
+		// slower, and right: about 0.8 MB/s, so fast streams lose words and say so
+		logf("acquisition worker: records are read without DMA, word by word")
 	}
 	c, err := sramcapture.New(d)
 	if err != nil {
