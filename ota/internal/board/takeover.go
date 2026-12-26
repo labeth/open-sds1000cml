@@ -190,7 +190,11 @@ func (b *Board) stopGate(res *agent.TakeoverResult, force bool) bool {
 // found still holding /dev/Gpmc after the device is already marked
 // taken_over (a crash in the persist→kill window, or an init-respawned
 // factory app). It is the idempotent tail of the takeover: STOP →
-// idle-confirm → kill.
+// idle-confirm → kill. A stick that took over one scope and now boots in
+// another model (an SDS1000DL+ shares the stick layout) reads that model's
+// version: the factory app there is left running (res.Foreign), as the first
+// takeover does. Once this process has launched its app the board is known to
+// be ours, and a version that no longer reads is the app's own image.
 // TRLC-LINKS: REQ-SDS-027
 func (b *Board) Reclaim(res *agent.TakeoverResult) {
 	if b.gpmcFD < 0 {
@@ -199,7 +203,14 @@ func (b *Board) Reclaim(res *agent.TakeoverResult) {
 		if err := b.factoryStop(); err != nil {
 			b.logf("reclaimBus: factory STOP failed: %v", err)
 		}
-		if err := b.confirmIdle(res, 8*time.Second); err != nil {
+		err := b.confirmIdle(res, takeoverIdleTimeout)
+		if errors.Is(err, errNotThisBoard) && !b.launched.Load() {
+			b.logf("reclaimBus: %v: the factory app keeps this scope", err)
+			res.Step("left to the factory app: %v", err)
+			res.Foreign = true
+			return
+		}
+		if err != nil {
 			b.logf("reclaimBus: idle-confirm: %v (killing anyway — already taken over)", err)
 		}
 	}

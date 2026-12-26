@@ -14,6 +14,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -77,6 +78,8 @@ type Board struct {
 	// preIPs is the network as Land found it, for the re-assert after the kill.
 	preIPs []string
 
+	launched atomic.Bool // the app was launched by this process
+
 	agent *agent.Agent // set by Attach
 }
 
@@ -124,6 +127,7 @@ func (b *Board) Watchdog() (hal.Watchdog, bool) { return b.wd, true }
 // inherits them without ExtraFiles plumbing.
 // TRLC-LINKS: REQ-SDS-028
 func (b *Board) LaunchEnv() ([]string, []*os.File) {
+	b.launched.Store(true)
 	return []string{"SCOPE_GPMC=" + b.bc.GpmcDev}, nil
 }
 

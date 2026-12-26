@@ -624,3 +624,39 @@ func TestTakeoverPersistFailureLeavesStateUntaken(t *testing.T) {
 		t.Error("a failed takeover armed the watchdog")
 	}
 }
+
+// A stick that has taken over and is moved to another model kills nothing
+// there: the version never reads as this board's, so the factory app keeps
+// the scope. On its own board the reclaim kills, idle or not, and also when
+// the app this process launched left an image of its own in the FPGA.
+// TRLC-LINKS: REQ-SDS-027
+func TestReclaimLeavesAnotherModelAlone(t *testing.T) {
+	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
+		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
+	})
+	swapIdleTimeout(t, 300*time.Millisecond)
+	for _, c := range []struct {
+		name                string
+		ours, idle, started bool
+		foreign             bool
+	}{
+		{name: "another model", idle: true, foreign: true},
+		{name: "our board", ours: true, idle: true},
+		{name: "our board, not idle", ours: true},
+		{name: "our image in the FPGA", idle: true, started: true},
+	} {
+		_, b, gpmcPath := takeoverAgent(t, &fakeGpmc{versionOK: c.ours, idle: c.idle})
+		if c.started {
+			b.LaunchEnv()
+		}
+		pid := spawnGpmcHolder(t, b, gpmcPath)
+		res := &agent.TakeoverResult{Candidates: b.VendorHolders()}
+		b.Reclaim(res)
+		for end := time.Now().Add(3 * time.Second); !c.foreign && fdinherit.Alive(pid) && time.Now().Before(end); {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if res.Foreign != c.foreign || fdinherit.Alive(pid) != c.foreign {
+			t.Errorf("%s: foreign %v, factory app alive %v; %s", c.name, res.Foreign, fdinherit.Alive(pid), res.Summary())
+		}
+	}
+}
