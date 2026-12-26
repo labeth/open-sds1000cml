@@ -138,6 +138,10 @@ read_slot() {   # read a pointer file, echo A|B, default $2
     case "$_v" in A|B) echo "$_v" ;; *) echo "$2" ;; esac
 }
 
+uptime_s() {   # whole seconds since power-on: a clock set meanwhile does not move it
+    { read -r _up _ < /proc/uptime; } 2>/dev/null && echo "${_up%%.*}" || date +%s 2>/dev/null || echo 0
+}
+
 agent_loop() {
     # Default confirmed to A (the factory-installed slot) when no confirmed
     # pointer has been persisted yet — never to the active slot, so a
@@ -162,13 +166,13 @@ agent_loop() {
         rotate_log "$AGENTLOG"
         # Clear any stale intent marker so only THIS run's exit is classified.
         rm -f "$OTA_DIR/agent.intent" 2>/dev/null
-        start=$(date +%s 2>/dev/null || echo 0)
+        start=$(uptime_s)
         if [ -x "$bin" ]; then
             "$bin" >>"$AGENTLOG" 2>&1   # capture agent + app logs
         else
             log "agent-missing $bin"   # broken/absent agent:
         fi
-        end=$(date +%s 2>/dev/null || echo 0)
+        end=$(uptime_s)
         dur=$((end - start))
 
         # A deliberate agent exit (agent.restart / agent.update) drops an

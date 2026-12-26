@@ -286,3 +286,31 @@ func TestCommandsFileRuns(t *testing.T) {
 		t.Errorf("commands file did not run: %v", err)
 	}
 }
+
+// A run is timed by the time since power-on: the clock set forward while a
+// crashing agent runs does not confirm it.
+// TRLC-LINKS: REQ-SDS-176
+func TestAClockStepConfirmsNothing(t *testing.T) {
+	dir := t.TempDir()
+	otaDir, bin := filepath.Join(dir, "ota"), filepath.Join(dir, "bin")
+	agentB := filepath.Join(otaDir, "agent.B")
+	// Every look at the clock is a day after the last.
+	writeStub(t, filepath.Join(bin, "date"), `n=$(cat "`+dir+`/n" 2>/dev/null || echo 0); n=$((n + 86400)); echo $n > "`+dir+`/n"; echo $n`)
+	writeStub(t, filepath.Join(otaDir, "agent.A"), `exit 0`)
+	writeStub(t, agentB, `exit 1`)
+	for f, v := range map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"} {
+		if err := os.WriteFile(filepath.Join(otaDir, f), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	boot, _ := run(t, map[string]string{
+		"PATH":             bin + ":" + os.Getenv("PATH"),
+		"OTA_USB":          dir,
+		"OTA_DIR":          otaDir,
+		"OTA_AGENT_RUNS":   "4",
+		"OTA_AGENT_STABLE": "3600",
+	}, "agent-loop-stop", 6*time.Second)
+	if strings.Contains(boot, "agent-confirmed") || !strings.Contains(boot, "agent-revert B -> A") {
+		t.Errorf("a crashing agent under a clock that jumps:\n%s", boot)
+	}
+}
