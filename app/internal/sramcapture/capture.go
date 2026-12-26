@@ -63,6 +63,8 @@ type Capture struct {
 	queueWrites bool
 	pending     [][2]uint16
 	spanHook    func(done, total int) // between recall bursts (SetSpanHook)
+	logf        func(string, ...any)  // SetLog
+	oddHalts    int                   // halts given late or again
 	// envelopeOn: an envelope recall may have left the reducer enabled.
 	envelopeOn      bool
 	envelopeRejects int
@@ -739,6 +741,9 @@ func (cfg Config) Check() error { //nolint:gocyclo // one check per rule the fab
 	return nil
 }
 
+// ErrRuns is Arm's refusal while the last acquisition is not halted.
+var ErrRuns = errors.New("sramcapture: halt the current acquisition before rearming")
+
 // Arm configures and starts an acquisition of cfg, refusing a configuration
 // the fabric cannot run.
 // TRLC-LINKS: REQ-SDS-032, REQ-SDS-040, REQ-SDS-082
@@ -763,7 +768,7 @@ func (c *Capture) Arm(ctx context.Context, cfg Config) (err error) { //nolint:go
 	}()
 	s := c.armRead[0]
 	if s&4 == 0 || s&8 != 0 {
-		return errors.New("sramcapture: halt the current acquisition before rearming")
+		return ErrRuns
 	}
 	revision, e := c.read(13)
 	if e != nil {
@@ -944,15 +949,93 @@ func (c *Capture) Force(ctx context.Context) error {
 	return c.command(ctx, 4)
 }
 
+// haltLate is the time a halt has whose deadline passed before it was given.
+const haltLate = time.Second
+
 // Halt stops the acquisition and waits for the fabric to be ready.
+//
+// The halt is given even when ctx's deadline passed while another caller had
+// the bus, or the program had not the processor: a capture left running refuses
+// every arm after it. The fabric acknowledges a halt between an arm's command
+// and the record's start (the first words fill the write path, and a decimated
+// record waits for its filter's first sample) and starts the record all the same:
+// one that still runs is halted again.
 // TRLC-LINKS: REQ-SDS-082
 func (c *Capture) Halt(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if e := c.command(ctx, 5); e != nil {
-		return e
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		late, cancel := context.WithTimeout(context.WithoutCancel(ctx), haltLate)
+		defer cancel()
+		ctx = late
+		c.noteHalt("a halt had to wait past its deadline: given late")
 	}
-	return c.ready(ctx)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for again := false; ; {
+		if e := c.command(ctx, 5); e != nil {
+			return e
+		}
+		if runs, e := c.halted(ctx); e != nil || !runs {
+			return e
+		}
+		if !again {
+			c.noteHalt("a record started after its halt: halted again")
+		}
+		again = true
+	}
+}
+
+// busyWith names what keeps a fabric of status s from being ready.
+// TRLC-LINKS: REQ-SDS-082
+func busyWith(s uint16) string {
+	switch {
+	case s&64 == 0:
+		return "its clock is not locked"
+	case s&2048 != 0:
+		return "a converter snapshot is not back"
+	case s&8 != 0:
+		return "a record runs"
+	}
+	return "the record's start waits for samples, or the memory for its last words"
+}
+
+// SetLog attaches where the capture tells of a halt that came late or was given
+// again (nil: nowhere). Before the capture is used.
+// TRLC-LINKS: REQ-SDS-082
+func (c *Capture) SetLog(logf func(string, ...any)) { c.logf = logf }
+
+// noteHalt logs the first few odd halts and every hundredth. c.mu is held.
+// TRLC-LINKS: REQ-SDS-082
+func (c *Capture) noteHalt(what string) {
+	if c.oddHalts++; c.logf != nil && (c.oddHalts <= 5 || c.oddHalts%100 == 0) {
+		c.logf("sramcapture: %s (%d so far)", what, c.oddHalts)
+	}
+}
+
+// halted waits for the fabric to be ready after a halt; runs says that a record
+// started after it. The status is read once more past the deadline: the program
+// may have had no processor since the halt.
+// TRLC-LINKS: REQ-SDS-082
+func (c *Capture) halted(ctx context.Context) (runs bool, err error) {
+	spinUntil := time.Now().Add(waitSpin)
+	for {
+		end := ctx.Err()
+		s, e := c.read(1)
+		switch {
+		case e != nil:
+			return false, e
+		case s&4 != 0:
+			return false, nil
+		case end != nil:
+			return false, fmt.Errorf("sramcapture: halted, yet %s (status %04x): %w", busyWith(s), s, end)
+		case s&8 != 0:
+			return true, nil
+		}
+		if time.Now().After(spinUntil) {
+			time.Sleep(100 * time.Microsecond)
+		}
+	}
 }
 
 // WaitFrozen waits for the acquisition's record to freeze, letting other
