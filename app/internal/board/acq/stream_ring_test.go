@@ -17,6 +17,7 @@ type holdingBus struct {
 	held    int // the streams started when it was asked for; -1: never
 	pump    []bool
 	err     error
+	pumpErr error // of the pump switched on
 }
 
 // TRLC-LINKS: REQ-SDS-035
@@ -25,6 +26,9 @@ func (b *holdingBus) HoldIsolatedStreamRing() error { b.held = b.started(); retu
 // TRLC-LINKS: REQ-SDS-035
 func (b *holdingBus) SetIsolatedStreamPump(on bool) (bool, error) {
 	b.pump = append(b.pump, on)
+	if on {
+		return true, b.pumpErr
+	}
 	return true, nil
 }
 
@@ -104,5 +108,34 @@ func TestSoundWithoutTheRing(t *testing.T) {
 	}
 	if b.StreamRoom() == nil {
 		t.Error("the ring counts as held after the stream's end")
+	}
+}
+
+// A stream whose pump does not start gives the ring's memory back.
+// TRLC-LINKS: REQ-SDS-035
+func TestTheRingIsGivenBackWhenThePumpDoesNotStart(t *testing.T) {
+	for _, start := range []func(*Board) error{
+		func(b *Board) error {
+			return (*streamerFacet)(b).Start(hal.StreamSpec{Payload: hal.PayloadCodes, Channels: []int{0, 1}})
+		},
+		func(b *Board) error {
+			return b.peakStart(hal.StreamSpec{Payload: hal.PayloadChunks, Channels: []int{0, 1}})
+		},
+	} {
+		b, dm, _ := newDrumBoard(t)
+		b.mem = &peakOnDrum{drumMem: dm}
+		h := &holdingBus{Bus: b.panel.bus, pumpErr: errors.New("no real-time priority"), started: func() int { return 0 }}
+		b.panel.bus = h
+		if plan, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 1e-3, Mode: hal.Stream, Need: []hal.Feature{{Name: FeatureSound}}}); err != nil {
+			t.Fatal(err)
+		} else if err := b.Acquirer().Configure(plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := start(b); !errors.Is(err, h.pumpErr) {
+			t.Fatalf("started: %v", err)
+		}
+		if n := len(h.pump); h.pump[n-1] || b.pkRoom.held.Load() {
+			t.Errorf("the pump was told %v, held %v", h.pump, b.pkRoom.held.Load())
+		}
 	}
 }

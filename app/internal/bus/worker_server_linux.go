@@ -263,6 +263,8 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 		if d, ok := w.bus.(*Dev); ok {
 			var err error
 			if w.deadline, err = d.StartDecodedDeadline(); err != nil {
+				w.sOn = false // else a recall is refused as beside a stream
+				w.dropStreamRing()
 				return err
 			}
 			w.deadline.RaiseProcess()

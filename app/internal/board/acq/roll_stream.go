@@ -150,6 +150,7 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 		owned, err := pm.SetIsolatedStreamPump(true)
 		if err != nil {
 			_ = (*streamerFacet)(b).Stop()
+			b.GiveRing()
 			return err
 		}
 		if owned {

@@ -176,6 +176,7 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 		owned, err := p.SetIsolatedStreamPump(true)
 		if err != nil {
 			_ = s.Stop()
+			b.GiveRing()
 			return err
 		}
 		if owned {
