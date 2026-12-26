@@ -66,6 +66,16 @@ func (s scopeSource) LeaseMoments(d time.Duration) (first bool) {
 	return ok && x.LeaseMoments(d)
 }
 
+// LeaseSamples asks the engine for sampled records for d (MEAD?).
+// TRLC-LINKS: REQ-SDS-024, REQ-SDS-167
+func (s scopeSource) LeaseSamples(d time.Duration) {
+	if x, ok := s.Engine.(interface {
+		LeaseSamplesFor(holder string, d time.Duration)
+	}); ok {
+		x.LeaseSamplesFor("scpi", d)
+	}
+}
+
 // ForceTrigger forces a capture (FORCE, SCPI's FRTR).
 // TRLC-LINKS: REQ-SDS-167, REQ-SDS-011
 func (s scopeSource) ForceTrigger() {

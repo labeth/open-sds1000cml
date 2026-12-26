@@ -28,6 +28,7 @@ type (
 		SincePublish() time.Duration
 		ForceTrigger()
 		LeaseMoments(time.Duration) bool
+		LeaseSamples(time.Duration)
 	}
 	webScopeParts interface {
 		scpiScopeParts
@@ -107,6 +108,7 @@ type (
 		LeaseViewWindow(engine.ViewSurface, float64, float64, int, time.Duration)
 		AskView(surface int)
 		LeaseMoments(time.Duration) bool
+		LeaseSamplesFor(string, time.Duration)
 	}
 )
 
