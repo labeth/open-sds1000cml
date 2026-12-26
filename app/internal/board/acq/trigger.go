@@ -353,6 +353,9 @@ func (b *Board) busConfig(bus *prototrig.Bus, in *trigInputs, c *sramcapture.Con
 		}
 	}
 	c.Normal = false
+	if why := core.SerialRefusal(p); why != "" {
+		return hal.Refuse("serial trigger", why)
+	}
 	if arinc != 0 {
 		b.arincAux.Store(arinc)
 	}

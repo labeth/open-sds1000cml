@@ -3,6 +3,7 @@
 package streams
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/labeth/open-dso-core/decodedlines"
@@ -11,8 +12,8 @@ import (
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
-// Every protocol that streams through the FPGA's decoded events stops "on
-// error" in hardware: its stream's capture carries the decoder and a
+// Every protocol that streams through the FPGA's decoded events and whose
+// receiver reports errors stops "on error" in hardware: its stream's capture carries the decoder and a
 // sequence whose one element is the error token, so the first error the
 // decoder publishes once the record's history is in fires the trigger.
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
@@ -36,7 +37,6 @@ func TestDecodedStreamOnErrorPlansTheErrorToken(t *testing.T) {
 	}{
 		{"general", SerialParams{Proto: core.SerUART, Baud: 115200, Bits: 8, Parity: "none"}},
 		{"general", SerialParams{Proto: core.SerMIDI, Baud: 31250}},
-		{"general", SerialParams{Proto: core.SerI2C, ChA: 0, ChB: 1}},
 		{"general", SerialParams{Proto: core.SerSPI, ChA: 0, ChB: 1, SPIClockHz: 1000000}},
 		{"packet", SerialParams{Proto: core.SerCAN, Baud: 500000}},
 		{"packet", SerialParams{Proto: core.SerARINC, Baud: 100000, ARINCCodes: 0x8d72a15c}},
@@ -62,6 +62,16 @@ func TestDecodedStreamOnErrorPlansTheErrorToken(t *testing.T) {
 		if cfg.Sequence.Length != 1 || cfg.Sequence.Elements[0].Kind != sramcapture.SequenceError || cfg.Sequence.Qualify || !cfg.Normal {
 			t.Errorf("protocol %d (%s): sequence %+v", c.p.Proto, acq.HardwareSerialName(&cfg), cfg.Sequence)
 		}
+	}
+}
+
+// I2C's receiver reports no errors: a stream to stop on one is refused in
+// words, not started to run for ever.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestI2CStreamOnErrorIsRefused(t *testing.T) {
+	_, err := testStreams(nil, nil).BeginDecodedStream(t.Context(), SerialParams{Proto: core.SerI2C, ChB: 1}, StreamOnError, 0)
+	if err == nil || !strings.Contains(err.Error(), "reports no errors") {
+		t.Fatalf("a stream to stop on an I2C error: %v", err)
 	}
 }
 

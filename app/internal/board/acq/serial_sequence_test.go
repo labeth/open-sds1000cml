@@ -3,6 +3,8 @@
 package acq
 
 import (
+	"os"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -101,5 +103,43 @@ func TestFrameStartSequence(t *testing.T) {
 	}
 	if ok, at := core.MatchSequence(mil, core.SerialParams{Proto: core.SerMIL1553, Pattern: []core.PatternElem{{Kind: core.PatternData, Value: core.MILCommand, Mask: core.MILCommand}}}); !ok || at != 43 {
 		t.Fatalf("command word matched %v at %d, want 43", ok, at)
+	}
+}
+
+// The tokens a match may ask for on a bus are the events its receivers send:
+// read from the receivers themselves, on the general image and on the samples.
+// The UART's of the general image has none; the top level makes them from its
+// two outputs, a byte and a framing error.
+// TRLC-LINKS: REQ-SDS-013
+func TestTokensAreTheReceiversEvents(t *testing.T) {
+	const fpga = "../../../../fpga/"
+	for file, proto := range map[string]int{
+		"images/fast/uart_sample.v":    core.SerUART,
+		"images/general/i2c_trigger.v": core.SerI2C, "images/fast/i2c_sample.v": core.SerI2C,
+		"images/general/spi_trigger.v": core.SerSPI, "images/fast/spi_sample.v": core.SerSPI,
+		"images/packet/mil1553_trigger.v": core.SerMIL1553, "images/packet/sent_trigger.v": core.SerSENT,
+		"images/packet/can_trigger.v": core.SerCAN, "images/packet/flexray_trigger.v": core.SerFlexRay,
+		"images/packet/arinc429_trigger.v": core.SerARINC,
+		"images/line/manchester_trigger.v": core.SerManchester, "images/line/usbls_trigger.v": core.SerUSB,
+	} {
+		src, err := os.ReadFile(fpga + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sends := map[int]bool{}
+		for _, m := range regexp.MustCompile(`event_kind<=([^;]*);`).FindAllSubmatch(src, -1) {
+			for _, k := range regexp.MustCompile(`(?:8'd|^)([1-5])\b`).FindAllSubmatch(m[1], -1) {
+				sends[int(k[1][0]-'0')] = true
+			}
+		}
+		if !sends[core.PatternData] {
+			t.Fatalf("%s: no data event found: %v", file, sends)
+		}
+		for _, kind := range []int{core.PatternStart, core.PatternError} {
+			why := core.SerialRefusal(core.SerialParams{Proto: proto, Pattern: []core.PatternElem{{Kind: kind}}})
+			if sends[kind] != (why == "") {
+				t.Errorf("%s sends event %d: %v; a match on it: %q", file, kind, sends[kind], why)
+			}
+		}
 	}
 }
