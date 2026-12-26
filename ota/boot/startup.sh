@@ -158,6 +158,10 @@ uptime_s() {   # whole seconds since power-on: a clock set meanwhile does not mo
     { read -r _up _ < /proc/uptime; } 2>/dev/null && echo "${_up%%.*}" || date +%s 2>/dev/null || echo 0
 }
 
+write_slot() {   # $1 = pointer file, $2 = A|B: on the stick before it is in place
+    printf '%s\n' "$2" > "$1.tmp" 2>/dev/null && sync && mv -f "$1.tmp" "$1" 2>/dev/null && sync
+}
+
 agent_loop() {
     # Default confirmed to A (the factory-installed slot) when no confirmed
     # pointer has been persisted yet — never to the active slot, so a
@@ -166,11 +170,18 @@ agent_loop() {
     prev_active=""
     fails=0
     runs=0
+    revert=""   # the slot reverted to, and what the pointer file said after:
+    held=""     # on a stick that takes no write the file keeps the bad slot
     while :; do
         # Re-read the active pointer EVERY iteration: an agent self-update
         # (agent.update) flips ACTIVE_FILE and exits, and the loop must pick up
         # the new slot on the next spawn rather than caching the old one.
         active=$(read_slot "$ACTIVE_FILE" A)
+        if [ -n "$revert" ] && [ "$active" = "$held" ]; then
+            active=$revert
+        else
+            revert=""
+        fi
         if [ "$active" != "$prev_active" ] && [ -n "$prev_active" ]; then
             log "agent-active-changed $prev_active -> $active"
             fails=0   # a deliberate switch: give the new slot a clean count
@@ -201,28 +212,39 @@ agent_loop() {
             rm -f "$OTA_DIR/agent.intent" 2>/dev/null
         fi
 
-        if [ -n "$intent" ]; then
-            log "agent-intent $intent slot=$active"
-            fails=0
-        elif [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
-            # ran long enough -> this agent slot is trustworthy. Persist the
-            # confirmed pointer whenever the on-disk value doesn't already
-            # record this slot (so the FIRST stable run of the default slot
-            # writes it too — an absent file must not masquerade as confirmed).
+        if [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
+            # ran long enough -> this agent slot is trustworthy, however the run
+            # ended: a deliberate exit may be an update that has overwritten
+            # the slot confirmed before. Persist the confirmed pointer whenever
+            # the on-disk value doesn't already record this slot (so the FIRST
+            # stable run of the default slot writes it too — an absent file must
+            # not masquerade as confirmed).
+            [ -n "$intent" ] && log "agent-intent $intent slot=$active"
             confirmed=$active
             if [ "$(read_slot "$CONFIRMED_FILE" '')" != "$active" ]; then
-                printf '%s\n' "$active" > "$CONFIRMED_FILE" 2>/dev/null
+                write_slot "$CONFIRMED_FILE" "$active"
                 log "agent-confirmed slot=$active"
             fi
+            fails=0
+        elif [ -n "$intent" ]; then
+            log "agent-intent $intent slot=$active"
             fails=0
         else
             fails=$((fails + 1))
             log "agent-fastexit slot=$active $fails/$AGENT_MAXFAILS"
-            if [ "$fails" -ge "$AGENT_MAXFAILS" ] && [ "$active" != "$confirmed" ]; then
-                log "agent-revert $active -> $confirmed"
-                active=$confirmed
-                printf '%s\n' "$active" > "$ACTIVE_FILE" 2>/dev/null
-                prev_active=$active   # we made this change; don't re-trip the switch reset
+            # Go back to the confirmed slot; when that one is the failure (its
+            # file damaged, a bad update over it), try the other, and so on in
+            # turn: some agent is worth more than none.
+            to=$confirmed
+            if [ "$active" = "$confirmed" ]; then
+                case "$active" in A) to=B ;; *) to=A ;; esac
+            fi
+            if [ "$fails" -ge "$AGENT_MAXFAILS" ] && [ -x "$(agent_slot_path "$to")" ]; then
+                log "agent-revert $active -> $to"
+                write_slot "$ACTIVE_FILE" "$to"
+                revert=$to
+                held=$(read_slot "$ACTIVE_FILE" A)
+                prev_active=$to   # we made this change; don't re-trip the switch reset
                 fails=0
             fi
         fi
