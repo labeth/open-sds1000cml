@@ -295,6 +295,8 @@ requirements:
     request and the levels and rates it learns from the captures, and software decoding only places the trigger
     point on the match. SPI's and I2C's two lines are each sliced at the level learned on its own channel, at that
     channel's V/div and offset (ADR-LINE-LEVELS).
+    An ARINC 429 stream starts on the slicer levels of the decode it is started from, else on the ones the bus
+    trigger learned.
   verificationMethods:
   - inspection
   - test

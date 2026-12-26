@@ -84,8 +84,8 @@ func (d *DecodedStreams) BeginDecodedStream(ctx context.Context, p SerialParams,
 			}
 			d.h.loadImage(want)
 		}
-		if p.Proto == core.SerARINC && d.h.arincAux() == 0 {
-			return nil, fmt.Errorf("%w: show the bus decoded a moment, then start again", ErrLevelsLearning)
+		if p.Proto == core.SerARINC && p.ARINCCodes == 0 && d.h.arincAux() == 0 {
+			return nil, fmt.Errorf("%w: use fewer V/div on this line, or trigger on the bus once, then start again", ErrLevelsLearning)
 		}
 		return d.decodedStreamConfig(p, trig)
 	})
