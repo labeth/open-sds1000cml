@@ -215,6 +215,7 @@ func (e *edmaDrainer) makeCoherent(dev string, logf func(string, ...any)) error 
 		// buffer, proven by the allocation above.
 		_, _, _ = syscall.RawSyscall(syscall.SYS_IOCTL, uintptr(fd), dcinvIOC, uintptr(unsafe.Pointer(&arg[0]))) //nolint:gosec // G103: the system call takes its argument by address
 	}
+	e.inv(buf.buf) // the kernel's zero fill of it may still lie in the cache, over the first transfer
 	prev := e.closeFn
 	e.closeFn = func() {
 		if prev != nil {
