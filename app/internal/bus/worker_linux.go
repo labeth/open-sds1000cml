@@ -86,6 +86,8 @@ type workerClient struct {
 	failed    error
 	lost      chan error  // the error that ended the worker's service, once
 	gone      atomic.Bool // lost has it
+	closing   atomic.Bool // CloseWorker ends it: that is no loss
+	watch     *workerWatch
 	logf      func(string, ...any)
 	fast      bool
 	closeOnce sync.Once
@@ -149,8 +151,15 @@ func (d *Dev) StartWorker(executable string, logf func(string, ...any)) error {
 	if shared != nil {
 		c.shared, c.reply = shared[:workerStreamBytes:workerStreamBytes], shared[workerStreamBytes:]
 	}
+	c.watch = &workerWatch{worker: cmd.Process.Pid, thread: syscall.Gettid()}
+	ended := make(chan struct{})
+	go c.watch.run(ended)
 	go func() {
 		err := cmd.Wait()
+		close(ended)
+		if u, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok && !c.closing.Load() {
+			logf("bus: acquisition worker %d ended: %v; its VmRSS was %d kB at the most", cmd.Process.Pid, cmd.ProcessState, u.Maxrss)
+		}
 		c.done <- err
 		c.lose(fmt.Errorf("bus: the worker ended: %v", err)) //nolint:errorlint // nil too: it ended by itself
 	}()
@@ -189,6 +198,7 @@ func (d *Dev) CloseWorker() error {
 	}
 	c := d.remote
 	c.closeOnce.Do(func() {
+		c.closing.Store(true)
 		_ = c.conn.Close()
 		if c.gone.Load() { // it hangs, or is gone: it is not waited for
 			_ = c.cmd.Process.Kill()
@@ -337,6 +347,9 @@ func (c *workerClient) fail(err error) error {
 // TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
 func (c *workerClient) lose(err error) {
 	if c.lost != nil && c.gone.CompareAndSwap(false, true) {
+		if c.watch != nil && !c.closing.Load() {
+			c.logf("%s", c.watch.tell(err))
+		}
 		c.lost <- err
 	}
 }

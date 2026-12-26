@@ -192,6 +192,11 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 		if err := d.decodedTaken(web); err != nil {
 			return nil, err
 		}
+		if web { // the scope's own stream has asked (BeginDecodedStream)
+			if err := d.h.board().StreamRoom(); err != nil {
+				return nil, err
+			}
+		}
 		if cfg.Packet.Enabled && cfg.Packet.Protocol == sramcapture.PacketARINC && cfg.Packet.Aux == 0 {
 			if cfg.Packet.Aux = d.h.arincAux(); cfg.Packet.Aux == 0 {
 				return nil, errors.New("ARINC 429 levels are not known yet: show the signal with ARINC decoding and a manual threshold first")
@@ -245,7 +250,7 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 			return nil, err
 		}
 		d.decodedSession = nil
-		d.decodedBuffer = make([]sramcapture.DecodedEvent, decodedBufferLimit)
+		d.decodedBuffer = nil // made for the first events (bufferDecoded): none come where the worker builds the lines
 		d.decodedHead, d.decodedCount = 0, 0
 		if len(d.decodedScratch) != sramcapture.DecodedBatchMax {
 			d.decodedScratch = make([]sramcapture.DecodedEvent, sramcapture.DecodedBatchMax)

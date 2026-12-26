@@ -60,6 +60,9 @@ func (d *DecodedStreams) BeginDecodedStream(ctx context.Context, p SerialParams,
 		p.Pattern = []PatternElem{{Kind: core.PatternData, Value: value & core.UnitMask(p), Mask: core.UnitMask(p)}}
 	}
 	cfgValue, err := d.decodedCall(ctx, func() (cfg any, err error) {
+		if err := d.h.board().StreamRoom(); err != nil {
+			return nil, err // before the halt and the image: what runs goes on
+		}
 		// Hold the image until BeginDecodedCapture takes over: between the two
 		// owner calls the acquisition loop sees no session and puts the general
 		// image back, so a packet stream loads packet, general, packet (three

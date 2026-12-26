@@ -35,7 +35,7 @@ func (b *holdingBus) ReadIsolatedStream([]byte) (uint64, int, bool, error) { ret
 // starts none; the stream that ends gives it back.
 // TRLC-LINKS: REQ-SDS-035
 func TestTheRingIsTakenBeforeTheStream(t *testing.T) {
-	for _, short := range []error{nil, errors.New("a stream needs 11 MB of memory")} {
+	for _, short := range []error{nil, errors.New("bus worker: a stream needs 11 MB of memory")} {
 		b, m, _ := newDrumBoard(t)
 		h := &holdingBus{Bus: b.panel.bus, held: -1, err: short, started: func() int { return len(m.started) }}
 		b.panel.bus = h
@@ -46,7 +46,11 @@ func TestTheRingIsTakenBeforeTheStream(t *testing.T) {
 		}
 		st, _ := b.Streamer()
 		err := st.Start(hal.StreamSpec{Payload: hal.PayloadCodes, Channels: []int{0, 1}})
-		if !errors.Is(err, short) || h.held != 0 || (short != nil) != (len(m.started) == 0) {
+		why := ""
+		if no, ok := hal.AsRefusal(err); ok && hal.Passes(err) {
+			why = "bus worker: " + no.Reason
+		}
+		if (short == nil) != (err == nil) || short != nil && why != short.Error() || h.held != 0 || (short != nil) != (len(m.started) == 0) {
 			t.Fatalf("%v: %v, held at %d, %d streams", short, err, h.held, len(m.started))
 		}
 		if short != nil {
@@ -58,5 +62,47 @@ func TestTheRingIsTakenBeforeTheStream(t *testing.T) {
 		if len(h.pump) != 2 || h.pump[1] {
 			t.Errorf("the pump was told %v", h.pump)
 		}
+	}
+}
+
+// SOUND's stream is refused as the others are while the scope is short of the
+// memory: with the reason, before the worker is asked and the image is loaded; it
+// starts when the memory is back.
+// TRLC-LINKS: REQ-SDS-035, REQ-SDS-265
+func TestSoundWithoutTheRing(t *testing.T) {
+	b, m, _ := newDrumBoard(t)
+	h := &holdingBus{Bus: b.panel.bus, held: -1, started: func() int { return len(m.started) }}
+	b.panel.bus = h
+	short := errors.New("a stream needs 11 MB of memory, and the scope has 8 MB to spare")
+	b.SetRoomLook(func() error { return short })
+	if plan, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 1e-3, Mode: hal.Stream, Need: []hal.Feature{{Name: FeatureSound}}}); err != nil {
+		t.Fatal(err)
+	} else if err := b.Acquirer().Configure(plan); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := b.Streamer()
+	spec := hal.StreamSpec{Payload: hal.PayloadCodes, Channels: []int{0, 1}}
+	err := st.Start(spec)
+	if no, ok := hal.AsRefusal(err); !ok || !no.Passes || no.Reason != short.Error() || h.held != -1 || len(m.started) != 0 {
+		t.Fatalf("%v, held at %d, %d streams", err, h.held, len(m.started))
+	}
+	b.SetRoomLook(func() error { return nil })
+	if err := st.Start(spec); err != nil || len(m.started) != 1 {
+		t.Fatalf("the memory is back: %v, %d streams", err, len(m.started))
+	}
+	b.SetRoomLook(func() error { return short })
+	b.pkRoom.heldLook = func() error { return nil }
+	if err := b.StreamRoom(); err != nil {
+		t.Errorf("the memory it holds itself counts as short: %v", err)
+	}
+	b.pkRoom.heldLook = func() error { return short }
+	if err := b.StreamRoom(); !hal.Passes(err) {
+		t.Errorf("too little even with the ring's: %v", err)
+	}
+	if err := st.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if b.StreamRoom() == nil {
+		t.Error("the ring counts as held after the stream's end")
 	}
 }

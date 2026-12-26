@@ -132,6 +132,20 @@ func roomFor(need int, room func() (int, bool)) error {
 // TRLC-LINKS: REQ-SDS-035
 func RingRoom() error { return roomFor(workerStreamBytes-keepRing, memoryRoom) }
 
+// RingRoomHeld is RingRoom while a stream holds the ring's memory, which its end
+// gives back before the next one starts. ANY.
+// TRLC-LINKS: REQ-SDS-035
+func RingRoomHeld() error { return roomFor(workerStreamBytes-keepRing, withRing(memoryRoom)) }
+
+// withRing is room and the ring's memory.
+// TRLC-LINKS: REQ-SDS-035
+func withRing(room func() (int, bool)) func() (int, bool) {
+	return func() (int, bool) {
+		have, ok := room()
+		return have + workerStreamBytes - keepRing, ok
+	}
+}
+
 // kept is the part of the ring that is always there.
 // TRLC-LINKS: REQ-SDS-033, REQ-SDS-035
 func (r *sharedRing) kept() []byte { return r.b.buf[:r.keep:r.keep] }
