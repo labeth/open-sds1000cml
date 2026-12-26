@@ -14,6 +14,7 @@ import (
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
+	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-sds1000-board/analog"
 )
 
@@ -106,18 +107,10 @@ func (h *Handler) dialect() core.Dialect {
 		cmd{Pattern: "TRSE", Handler: h.setTRSE},
 		cmd{Pattern: "TRSE?", Handler: h.trseQuery},
 		// ARM_ACQUISITION: one single acquisition, as TRMD SINGLE.
-		cmd{Pattern: "ARM", Handler: func(*core.Call) error {
-			h.sc.SetSingle()
-			h.trmd = "SINGLE"
-			return nil
-		}},
+		cmd{Pattern: "ARM", Handler: func(c *core.Call) error { return h.runAs(c, "SINGLE") }},
 		// FORCE_TRIGGER: capture now, even while NORMAL or SINGLE waits.
-		cmd{Pattern: "FRTR", Handler: func(*core.Call) error { return instrument{h}.Force() }},
-		cmd{Pattern: "STOP", Handler: func(*core.Call) error {
-			h.sc.SetRunning(false)
-			h.trmd = "STOP"
-			return nil
-		}},
+		cmd{Pattern: "FRTR", Handler: h.force},
+		cmd{Pattern: "STOP", Handler: func(c *core.Call) error { return h.runAs(c, "STOP") }},
 		cmd{Pattern: "ACQW", Handler: h.setACQW},
 		cmd{Pattern: "ACQW?", Handler: func(c *core.Call) error {
 			modes := [...]string{"SAMPLING", "AVERAGE", "ERES", "PEAK_DETECT", "PRECISION"}
@@ -250,7 +243,7 @@ func (h *Handler) reset(c *core.Call) {
 	h.sc.SetRunning(true)
 	h.sc.SetTdiv(500e-6)
 	h.sc.SetTrigPosFrac(.5) // TRDL 0
-	h.trmd = "AUTO"
+
 	c.SetHeaderMode(core.HeaderShort)
 	h.wfSP, h.wfNP, h.wfFP, h.wfSN = 1, 0, 0, 0
 	for ch := range 2 { // told to the trigger's level and slope, which went with the trace
@@ -396,27 +389,67 @@ func (h *Handler) setTRDL(c *core.Call) error {
 
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setTRMD(c *core.Call) error {
-	arg := c.Arg()
-	switch arg {
-	case "AUTO":
-		h.sc.SetNorm(false)
-		h.sc.SetRunning(true)
-	case "NORM":
-		h.sc.SetNorm(true)
-		h.sc.SetRunning(true)
-	case "SINGLE":
-		h.sc.SetSingle() // true single-shot
-	case "STOP":
+	switch arg := c.Arg(); arg {
+	case "AUTO", "NORM", "SINGLE", "STOP":
+		return h.runAs(c, arg)
+	}
+	return c.Error(core.ErrHeader)
+}
+
+// runAsks are TRMD's modes as the panel's run control takes them.
+var runAsks = map[string]int{"AUTO": panel.RunAuto, "NORM": panel.RunNormal, "SINGLE": panel.RunSingle, "STOP": panel.RunStop}
+
+// runAs puts the scope in TRMD's mode, as its own keys do (runControl). What
+// they refuse is an error, never a silent success TRMD? then contradicts.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) runAs(c *core.Call, mode string) error {
+	if err := h.runControl(c.Unlocked, runAsks[mode]); err != nil {
+		h.logf("scpi: TRMD %s: %v", mode, err)
+		return c.Error(core.ErrSettingsConflict)
+	}
+	return nil
+}
+
+// force is the panel's Force key: a stopped scope refuses it, and so does one
+// that streams a bus.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) force(c *core.Call) (err error) {
+	p, ok := h.disp.(interface{ ForceNow() error })
+	if !ok {
+		return instrument{h}.Force()
+	}
+	c.Unlocked(func() { err = p.ForceNow() })
+	if err != nil {
+		h.logf("scpi: FRTR: %v", err)
+		return c.Error(core.ErrSettingsConflict)
+	}
+	return nil
+}
+
+// runControl runs, stops or arms: through the panel where there is one (a bus
+// stream is what stops, and refuses the rest; a decoded capture a page holds
+// ends), without the command lock, which the panel may read past; else on the
+// engine.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) runControl(unlocked func(func()), ask int) (err error) {
+	if p, ok := h.disp.(interface{ RunControl(ask int) (bool, error) }); ok {
+		unlocked(func() { _, err = p.RunControl(ask) })
+		return err
+	}
+	switch ask {
+	case panel.RunSingle:
+		h.sc.SetSingle()
+	case panel.RunStop:
 		h.sc.SetRunning(false)
 	default:
-		return c.Error(core.ErrHeader)
+		h.sc.SetNorm(ask == panel.RunNormal)
+		h.sc.SetRunning(true)
 	}
-	h.trmd = arg
 	return nil
 }
 
 // trmdQuery answers from the engine: RUN/STOP, SINGLE and AUTO/NORMAL change
-// on the panel and the web too, which never touch h.trmd.
+// on the panel and the web too.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) trmdQuery(c *core.Call) error {
 	st := h.sc.Snapshot()

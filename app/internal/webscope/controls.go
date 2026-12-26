@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-dso-core/webserver"
 	"github.com/labeth/open-sds1000-board/analog"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
@@ -59,18 +60,16 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 			return webserver.Applied{Err: "the channels do not switch here"}
 		}
 		sw.SetChannelOn(req.Ch, req.Value != 0)
-	case "run":
-		s.endWebCapture(ctx)
-		s.sc.SetRunning(req.Value != 0)
-	case "runtoggle":
-		s.endWebCapture(ctx)
-		// A single capture can stop between browser status polls. Toggle the
-		// current instrument state, not the browser's stale running flag.
-		on := !s.sc.Snapshot().Running
-		s.sc.SetRunning(on)
-		applied = 0
-		if on {
-			applied = 1
+	case "run", "runtoggle", "single":
+		on, err := s.runControl(ctx, req)
+		if err != nil {
+			return webserver.Applied{Err: err.Error()}
+		}
+		if req.Name == "runtoggle" {
+			applied = 0
+			if on {
+				applied = 1
+			}
 		}
 	case "norm":
 		s.sc.SetNorm(req.Value != 0)
@@ -90,9 +89,6 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 		applied = float64(s.lv.SetTrigLevelCode(uint16(req.Value)))
 	case "trigslope":
 		s.sc.SetTrigSlope(req.Value != 0)
-	case "single":
-		s.endWebCapture(ctx)
-		s.sc.SetSingle()
 	case "trigpos":
 		s.sc.SetTrigPosFrac(req.Value)
 	case "memdepth":
@@ -225,6 +221,35 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 		ok, errStr = false, "unknown control"
 	}
 	return webserver.Applied{OK: ok, Value: applied, Err: errStr}
+}
+
+// runControl is the page's Run, Run/Stop and Single, and whether the scope runs
+// then: through the panel where there is one, as the scope's own keys (a bus
+// stream is what stops, or refuses a Single), else on the engine.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-162
+func (s *Scope) runControl(ctx context.Context, req webserver.Control) (bool, error) {
+	ask := panel.RunStop
+	switch {
+	case req.Name == "single":
+		ask = panel.RunSingle
+	case req.Name == "runtoggle":
+		ask = panel.RunToggle
+	case req.Value != 0:
+		ask = panel.RunGo
+	}
+	if p, ok := s.panel.(interface{ RunControl(ask int) (bool, error) }); ok {
+		return p.RunControl(ask)
+	}
+	s.endWebCapture(ctx)
+	if ask == panel.RunSingle {
+		s.sc.SetSingle()
+		return true, nil
+	}
+	// A single capture can stop between browser status polls. Toggle the
+	// current instrument state, not the browser's stale running flag.
+	on := ask == panel.RunGo || ask == panel.RunToggle && !s.sc.Snapshot().Running
+	s.sc.SetRunning(on)
+	return on, nil
 }
 
 // endWebCapture ends a web page's decoded capture before Run, Run/Stop or

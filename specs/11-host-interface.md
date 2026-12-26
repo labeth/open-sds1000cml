@@ -293,7 +293,7 @@ argument returns the §3.4 error token.
 | Comm / util | `CHDR ON\|OFF\|SHORT` `BUZZ ON\|OFF` `INR?` `CMR?` `ALST?` | header echo, buzzer, internal/comm/all status registers |
 | Channel (`Cn:…`) | `Cn:VDIV <v>` `Cn:OFST <v>` `Cn:CPL <enum>` `Cn:ATTN <x>` `Cn:BWL ON\|OFF` `Cn:TRA ON\|OFF` `Cn:UNIT <enum>` `Cn:SKEW <s>` `Cn:INVS ON\|OFF` | `n`∈{1,2}. `VDIV`/`OFST` in probe-tip volts like `TRLV` and `PAVA?` (`ATTN` 10: `VDIV 5` = the 0.5 V/div BNC range; sci/SI accepted). `CPL` coupling (`A1M`/`D1M`/`GND` form). `ATTN` probe factor, 1 or more. `UNIT` is `V` and `SKEW` 0: another value would change nothing and is refused (range error). `BWL` 20 MHz limit. `TRA` trace, `INVS` invert (the same shadow as the CH tabs' Invert row; `PAVA?` and `CRVA?` answer the inverted volts the screen shows; `WF?` transfers the acquired codes and `MEAD?` times the acquired edges, while the web's file exports follow the display) |
 | Timebase | `TDIV <s>` `TRDL <s>` | seconds/div; trigger delay (position) |
-| Trigger | `TRMD <mode>` `TRSE <src>` `TRSL <slope>` `TRCP <cpl>` `TRLV <v>` `TRLV2 <v>` | `TRMD`∈{`AUTO`,`NORM`,`SINGLE`,`STOP`}; `TRSL`∈{`POS`,`NEG`,`WINDOW`}; `TRLV`/`TRLV2` level in volts; `TRSE EDGE,SR,<C1\|C2>[,HT,OFF]` selects the edge trigger, another type or a hold-off is refused (range error), a missing `SR` too (header error); `TRSE?` answers the running type, whoever set it: `EDGE`, `GLIT` (pulse), `SLEW` (slope), `TV`, `SERIAL` |
+| Trigger | `TRMD <mode>` `TRSE <src>` `TRSL <slope>` `TRCP <cpl>` `TRLV <v>` `TRLV2 <v>` | `TRMD`∈{`AUTO`,`NORM`,`SINGLE`,`STOP`}, as the scope's Run/Stop, Single and trigger-mode keys do them (`ARM`, `STOP` and `FRTR` too): `STOP` ends a bus stream, which refuses the others (`Settings conflict`), and each ends a decoded capture a web page holds; `TRSL`∈{`POS`,`NEG`,`WINDOW`}; `TRLV`/`TRLV2` level in volts; `TRSE EDGE,SR,<C1\|C2>[,HT,OFF]` selects the edge trigger, another type or a hold-off is refused (range error), a missing `SR` too (header error); `TRSE?` answers the running type, whoever set it: `EDGE`, `GLIT` (pulse), `SLEW` (slope), `TV`, `SERIAL` |
 | Run-state verbs | `ARM` `STOP` `FRTR` `ASET` (`AUTO_SETUP`) | value-less momentary actions (no query form): arm/run, stop, force-trigger, auto-setup |
 | Acquire | `ACQW <mode>` `AVGA <n>` `SAST?` `SARA?` `SANU?` `XYDS ON\|OFF` | acq mode (sample/peak/average/eres); `ACQW AVERAGE,<n>` sets the count too, 1 to 256; `ACQW?` answers `PRECISION` while the panel runs it, which a host cannot select; `AVGA` average count; X-Y display |
 | Waveform | `WFSU <pairs>` `Cn:WF? DAT2\|DESC` | §4 / §3.5 |
@@ -319,6 +319,7 @@ them; a controller may receive them):
 | Unknown command / unmapped verb | `Undefined header` |
 | Channel suffix out of range (e.g. `C9`) | `Header suffix out of range` |
 | Argument value outside range | `Data out of range` |
+| A setting or an action the scope refuses as it stands (this firmware) | `Settings conflict` |
 | Unknown macro/`*DDT` header | `Macro header not found` |
 
 The full IEEE-488.2 error-token set (`Command error`, `Numeric data error`, `Query INTERRUPTED`,

@@ -289,7 +289,7 @@ requirements:
   appliesTo:
   - FU-APP-ENGINE
   notes: Source-derived contract; source presence is not evidence of a passing hardware qualification. A web page's
-    decoded capture ends on the scope's run-control keys, DEFAULT SETUP and a page's Run, Run/Stop and Single, and
+    decoded capture ends on the scope's run-control keys, DEFAULT SETUP, a page's Run, Run/Stop and Single and SCPI's TRMD, ARM and STOP, and
     by itself after 2 minutes without a client call; the LCD names it while it holds the acquisition. The registered
     matchers are the FPGA images' protocol matchers (ADR-SERIAL-HARDWARE-TRIGGER); the engine plans them from the
     request and the levels and rates it learns from the captures, and software decoding only places the trigger
