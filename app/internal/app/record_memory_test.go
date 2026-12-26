@@ -12,6 +12,7 @@ import (
 
 	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
 // sine is a 1 kHz sine rising through its middle at the trigger, of another
@@ -176,8 +177,8 @@ func TestACaptureAllocatesNoRecord(t *testing.T) {
 				r.stop()
 			}},
 		}
-		sample.FlatLine(1 << 20)  // made once for all, as long as the longest record a search of Auto meets
-		for _, s := range steps { // warm
+		sample.FlatLine(4 * int(sramcapture.Words)) // made once for all: as long as the longest record of the memory, which a search of Auto may meet
+		for _, s := range steps {                   // warm
 			s.do()
 		}
 		for _, s := range steps {
