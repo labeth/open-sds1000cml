@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/bits"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/labeth/open-dso-core/decode"
@@ -761,6 +762,16 @@ func (d *DecodedStreams) softDrain(s *softStream) {
 // few tenths of a second, one that stays is not waited for.
 const softStartsMax = 10
 
+// refusal is an error in the user's words: without the name of the part of the
+// app that gave it.
+type refusal struct{ err error }
+
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (r refusal) Error() string { return strings.TrimPrefix(r.err.Error(), "bus worker: ") }
+
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (r refusal) Unwrap() error { return r.err }
+
 // softStartFailed counts a start that failed, or faulted before its first
 // word; at softStartsMax in a row the stream ends and says why, as nothing
 // will come. It reports that end.
@@ -770,7 +781,7 @@ func (d *DecodedStreams) softStartFailed(s *softStream, err error) bool {
 		return false
 	}
 	s.noteLost(d.h.clock().Now())
-	s.err, s.phase = fmt.Errorf("the stream does not start: %w", err), softDone
+	s.err, s.phase = fmt.Errorf("the stream does not start: %w", refusal{err}), softDone
 	if s.client {
 		s.client = false
 		d.ctap.end(s.err.Error())

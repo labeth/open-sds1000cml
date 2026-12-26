@@ -82,3 +82,17 @@ func TestAStreamWithoutAWordEnds(t *testing.T) {
 		t.Fatalf("phase %d, error %v", s.phase, s.err)
 	}
 }
+
+// A stream without the memory for its ring says so in the user's words, not with
+// the name of the process that refused.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestARefusedStreamNamesNoProcess(t *testing.T) {
+	d, s, _ := unstartedStream(t)
+	fault := errors.New("bus worker: not enough memory for the stream")
+	for range softStartsMax {
+		d.softStartFailed(s, fault)
+	}
+	if _, err := d.softStatus(s.id); err == nil || strings.Contains(err.Error(), "bus worker") || !strings.HasSuffix(err.Error(), "start: not enough memory for the stream") || !errors.Is(err, fault) {
+		t.Errorf("the status says %v", err)
+	}
+}
