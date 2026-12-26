@@ -104,6 +104,9 @@ type Handler struct {
 	invs       atomic.Uint32
 	onInverted func(ch int, on, byHand bool) // told of its changes; nil: nobody
 
+	// noMoments: a wait for the live mean and RMS ended with none (askMoments).
+	noMoments atomic.Bool
+
 	wfSP int
 	wfNP int
 	wfFP int

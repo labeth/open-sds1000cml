@@ -100,14 +100,18 @@ const (
 )
 
 // askMoments has channel ch's mean and RMS read of the live records' samples,
-// which they are only while asked for, and at the first question waits for a
-// frame that has them.
+// which they are only while asked for, and waits for a frame that has them: at
+// the first question, and after a setting, until the captures at it are read. A
+// scope that reads none is waited for once.
 // TRLC-LINKS: REQ-SDS-021, REQ-SDS-024
 func (h *Handler) askMoments(ch int) {
 	x, ok := h.sc.(interface {
 		LeaseMoments(d time.Duration) (first bool)
 	})
-	if !ok || !x.LeaseMoments(momentsFor) {
+	if !ok {
+		return
+	}
+	if first := x.LeaseMoments(momentsFor); !first && h.noMoments.Load() {
 		return
 	}
 	for end := time.Now().Add(momentsWait); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
@@ -119,9 +123,11 @@ func (h *Handler) askMoments(ch int) {
 			}
 		})
 		if !due || !h.sc.Snapshot().Running {
+			h.noMoments.Store(false)
 			return
 		}
 	}
+	h.noMoments.Store(true)
 }
 
 // measure measures channel ch on the published frame as the screen does;
