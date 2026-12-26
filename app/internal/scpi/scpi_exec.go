@@ -840,10 +840,11 @@ func (h *Handler) channelCommands() []cmd {
 		// truth — Inverted() feeds the web status snapshot and the LCD HUD,
 		// and both render paths mirror the trace about the display centre.
 		// What reads the screen follows it: PAVA? and CRVA? answer the
-		// inverted volts, and what the trigger is set in goes with the trace
+		// inverted volts, math, X-Y, zones and the navigator are drawn of
+		// them, and what the trigger is set in goes with the trace
 		// (OnInverted). The record does not: WF? transfers the acquired
-		// codes and MEAD? times the acquired edges, as decode, math, X-Y/FFT
-		// and the mask and zone tests see them.
+		// codes and MEAD? times the acquired edges, as the bus decoder and
+		// Bode see them.
 		{Pattern: "C#:INVS", Handler: func(c *core.Call) error {
 			on, ok := core.ParseOnOff(c.Arg())
 			if !ok {
