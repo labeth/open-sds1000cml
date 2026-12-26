@@ -464,3 +464,91 @@ func TestTheDistTreeHasItsPointers(t *testing.T) {
 		}
 	}
 }
+
+// started lists the slots a boot log says were started, in order.
+// TRLC-LINKS: REQ-SDS-176
+func started(boot string) []string {
+	var got []string
+	for line := range strings.Lines(boot) {
+		if _, slot, ok := strings.Cut(strings.TrimSpace(line), "agent-start slot="); ok {
+			got = append(got, slot)
+		}
+	}
+	return got
+}
+
+// The agent that took over from a bad one on a stick that takes no write
+// stays: when it ends the bad one is not started again, although the pointer
+// file still names it, and the pointer is put right as soon as the stick
+// takes it. A full stick is the hard case: it takes an empty file.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheRevertHoldsUntilThePointerIsStored(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	for _, c := range []struct{ name, block, free string }{
+		// every write of the pointer fails
+		{name: "read-only", block: `chmod 555 "$P"`, free: `chmod 755 "$P"`},
+		// the file can be made and not filled
+		{name: "full", block: `ln -sf /dev/full "$P/agent.active.tmp"; ln -sf /dev/full "$P/agent.confirmed.tmp"`, free: `rm -f "$P"/*.tmp`},
+	} {
+		for _, mended := range []bool{false, true} {
+			dir := t.TempDir()
+			otaDir, ptrs := filepath.Join(dir, "ota"), filepath.Join(dir, "ptrs")
+			if err := os.MkdirAll(ptrs, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(ptrs, 0o755) })
+			for f, v := range map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"} {
+				if err := os.WriteFile(filepath.Join(ptrs, f), []byte(v), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeStub(t, filepath.Join(otaDir, "agent.B"), `P="`+ptrs+`"; `+c.block+`; exit 1`)
+			// A is ended on purpose each time; in its second run the stick may be
+			// writable again.
+			then := c.block
+			if mended {
+				then = c.free
+			}
+			writeStub(t, filepath.Join(otaDir, "agent.A"), `P="`+ptrs+`"; echo x >> "`+dir+`/runs"
+if [ "$(wc -l < "`+dir+`/runs")" -ge 2 ]; then `+then+`; else `+c.block+`; fi
+echo restart > "`+otaDir+`/agent.intent"`)
+			boot, _ := run(t, map[string]string{
+				"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "6", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+				"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
+			}, "agent-loop-stop", 20*time.Second)
+			if got, want := started(boot), []string{"B", "B", "A", "A", "A", "A"}; !slices.Equal(got, want) {
+				t.Errorf("%s, mended %v: started %v, want %v", c.name, mended, got, want)
+			}
+			want := "B"
+			if mended {
+				want = "A"
+			}
+			if b, _ := os.ReadFile(filepath.Join(ptrs, "agent.active")); strings.TrimSpace(string(b)) != want {
+				t.Errorf("%s, mended %v: the pointer holds %q, want %s\n%s", c.name, mended, b, want, boot)
+			}
+		}
+	}
+}
+
+// An update from an agent that has run for a while leaves agent.updated and no
+// intent: after a revert that was not stored the new agent is started,
+// although the pointer reads the same as before.
+// TRLC-LINKS: REQ-SDS-176
+func TestAnUpdateMarkerEndsTheRevert(t *testing.T) {
+	dir := t.TempDir()
+	otaDir, ptrs := filepath.Join(dir, "ota"), filepath.Join(dir, "gone")
+	agentA := filepath.Join(otaDir, "agent.A")
+	writeStub(t, agentA, "exit 1")
+	writeStub(t, filepath.Join(otaDir, "agent.B"), `sleep 3
+printf '#!/bin/sh\necho new agent\n' > "`+agentA+`.new"; chmod 755 "`+agentA+`.new"; mv "`+agentA+`.new" "`+agentA+`"
+mkdir -p "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo A > "`+otaDir+`/agent.updated"`)
+	boot, agentLog := run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "4", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "2",
+		"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
+	}, "agent-loop-stop", 20*time.Second)
+	if !strings.Contains(agentLog, "new agent") || !strings.Contains(boot, "agent-confirmed slot=B") {
+		t.Errorf("the new agent did not run:\n%s", boot)
+	}
+}
