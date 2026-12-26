@@ -128,7 +128,7 @@ func (b *Board) Watchdog() (hal.Watchdog, bool) { return b.wd, true }
 // inherits them without ExtraFiles plumbing.
 // TRLC-LINKS: REQ-SDS-028
 func (b *Board) LaunchEnv() ([]string, []*os.File) {
-	b.launched.Store(true)
+	b.markLaunched()
 	return []string{"SCOPE_GPMC=" + b.bc.GpmcDev}, nil
 }
 
