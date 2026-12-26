@@ -129,6 +129,9 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	case "videoparams":
 		s.sc.SetVideoParams(req.Std, req.Line, req.Neg)
 	case "acqmode":
+		if st := s.sc.Snapshot(); st.AcqRefused(int(req.Value)) != nil {
+			return webserver.Applied{Err: st.AcqRefused(int(req.Value)).Error()}
+		}
 		s.sc.SetAcqMode(int(req.Value))
 	case "precisionrate":
 		if sc, supported := s.sc.(interface{ SetPrecisionRate(float64) float64 }); supported {

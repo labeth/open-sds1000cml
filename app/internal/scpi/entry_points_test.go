@@ -85,3 +85,23 @@ func TestATTNTakesTheScopesProbeFactors(t *testing.T) {
 		}
 	}
 }
+
+// Peak detect is refused where the scope has none, as on its ACQ tab, and ACQW?
+// answers the mode the records are taken in.
+// TRLC-LINKS: REQ-SDS-024
+func TestACQWAnswersWhatIsRecorded(t *testing.T) {
+	h, fs, _ := newHFE(t)
+	fs.stats.PeakWhy = "for 200 us/div and slower"
+	calls := len(fs.calls)
+	if got := do(t, h, "ACQW PEAK_DETECT"); got != "Settings conflict\n" || len(fs.calls) != calls {
+		t.Errorf("peak detect where there is none: %q, the engine got %v", got, fs.calls[calls:])
+	}
+	fs.stats.AcqMode = 3 // chosen where there was one
+	if got := do(t, h, "ACQW?"); got != "ACQW SAMPLING\n" {
+		t.Errorf("normal records answer %q", got)
+	}
+	fs.stats.PeakWhy = ""
+	if got := do(t, h, "ACQW?"); got != "ACQW PEAK_DETECT\n" {
+		t.Errorf("peak detect answers %q", got)
+	}
+}

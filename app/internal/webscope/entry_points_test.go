@@ -4,7 +4,9 @@ package webscope
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/labeth/open-dso-core/uimodel/panel"
@@ -47,5 +49,20 @@ func TestPageRunControlIsThePanels(t *testing.T) {
 	p.refuse = errors.New("the bus stream is running - Run/Stop stops it")
 	if out := post(t, s, "single", 1); out["ok"] != false || out["err"] != p.refuse.Error() {
 		t.Errorf("a refused Single: %v", out)
+	}
+}
+
+// The page's Peak detect is refused with the reason the scope's own ACQ tab
+// gives where there is none.
+// TRLC-LINKS: REQ-SDS-162
+func TestPagePeakDetectIsRefusedWhereThereIsNone(t *testing.T) {
+	fs := &fakeScope{}
+	fs.stats.PeakWhy = "for 200 us/div and slower"
+	s := newServer(fs, nil, nil, nil)
+	if out := post(t, s, "acqmode", 3); out["ok"] != false || !strings.Contains(fmt.Sprint(out["err"]), fs.stats.PeakWhy) {
+		t.Errorf("peak detect where there is none: %v", out)
+	}
+	if out := post(t, s, "acqmode", 1); out["ok"] != true {
+		t.Errorf("average: %v", out)
 	}
 }

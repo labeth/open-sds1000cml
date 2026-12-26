@@ -114,7 +114,8 @@ func (h *Handler) dialect() core.Dialect {
 		cmd{Pattern: "ACQW", Handler: h.setACQW},
 		cmd{Pattern: "ACQW?", Handler: func(c *core.Call) error {
 			modes := [...]string{"SAMPLING", "AVERAGE", "ERES", "PEAK_DETECT", "PRECISION"}
-			m := h.sc.Snapshot().AcqMode
+			st := h.sc.Snapshot()
+			m := st.AcqRuns()
 			if m < 0 || m >= len(modes) {
 				return c.Error(core.ErrDataOutOfRange)
 			}
@@ -404,10 +405,17 @@ var runAsks = map[string]int{"AUTO": panel.RunAuto, "NORM": panel.RunNormal, "SI
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) runAs(c *core.Call, mode string) error {
 	if err := h.runControl(c.Unlocked, runAsks[mode]); err != nil {
-		h.logf("scpi: TRMD %s: %v", mode, err)
-		return c.Error(core.ErrSettingsConflict)
+		return h.refused(c, err)
 	}
 	return nil
+}
+
+// refused is the answer to what the scope refuses as it stands, its reason in the
+// log.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) refused(c *core.Call, err error) error {
+	h.logf("scpi: refused: %v", err)
+	return c.Error(core.ErrSettingsConflict)
 }
 
 // force is the panel's Force key: a stopped scope refuses it, and so does one
@@ -420,8 +428,7 @@ func (h *Handler) force(c *core.Call) (err error) {
 	}
 	c.Unlocked(func() { err = p.ForceNow() })
 	if err != nil {
-		h.logf("scpi: FRTR: %v", err)
-		return c.Error(core.ErrSettingsConflict)
+		return h.refused(c, err)
 	}
 	return nil
 }
@@ -628,6 +635,9 @@ func (h *Handler) setACQW(c *core.Call) error {
 	case "SAMPLING", "SAMPLE":
 		h.sc.SetAcqMode(coreengine.AcqNormal)
 	case "PEAK_DETECT", "PEAK":
+		if st := h.sc.Snapshot(); st.AcqRefused(coreengine.AcqPeak) != nil {
+			return h.refused(c, st.AcqRefused(coreengine.AcqPeak))
+		}
 		h.sc.SetAcqMode(coreengine.AcqPeak)
 	case "AVERAGE", "AVG":
 		h.sc.SetAcqMode(coreengine.AcqAverage)
