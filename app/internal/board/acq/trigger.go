@@ -283,8 +283,11 @@ func (b *Board) trigConfig(s *hal.TriggerSpec, in *trigInputs, tp *trigPart) err
 	}
 	least := in.codes(ch, g.Levels.Hysteresis, minHysteresis)
 	b.planHysteresis(c, least)
-	if g.Node == hal.NodeEdge {
+	switch g.Node { //nolint:exhaustive // the others compare in receivers of their own, on raw samples
+	case hal.NodeEdge:
 		tp.edge = in.edgeLevel(ch, g.Levels.High, least)
+	case hal.NodePulse, hal.NodeVideo: // both edges count: the level stays as set
+		tp.edge = edgeLevel{pair: true, least: least}
 	}
 	return nil
 }

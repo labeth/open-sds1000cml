@@ -147,9 +147,9 @@ func (b *Board) planHysteresis(c *sramcapture.Config, minCodes uint8) {
 	// scale leaves a 4-code band elsewhere, and a level within the cores'
 	// spread of the baseline fires on raw noise (2 V/div at 0.4 V and 5 V/div
 	// at 1.6 V trigger with no edge in the frame).
-	// The edge trigger and the qualifier read the raw codes at every timebase
-	// (ADR-EDGE-TRIGGER-RAW), decimated records too: the band spans the
-	// cores' offsets there as well.
+	// The protocol receivers read the raw codes at every timebase, decimated
+	// records too: the band spans the cores' offsets there as well. For the edge
+	// comparator edgeLevel.band goes on from here, by what a plan's reads.
 	c.TriggerHysteresis = minCodes
 	off := b.trig.offsets
 	if off == nil {

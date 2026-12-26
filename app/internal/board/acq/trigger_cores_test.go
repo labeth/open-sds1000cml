@@ -256,3 +256,104 @@ func TestThePeakStreamFiresAtTheLevelSet(t *testing.T) {
 		}
 	}
 }
+
+// In every plan a square of .3 divisions triggers from its middle, and one of four
+// divisions at every level from .2 divisions above the side that the edge comes from to
+// the other side: the re-arm band spans the cores only where one core alone fires.
+// Peak detect kept that band, and did not trigger in the lowest .52 divisions.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-011, REQ-SDS-016
+func TestTheReArmBandOfEveryPlan(t *testing.T) {
+	const period, rearm, rail = 2000, 5, 1 // samples, codes, codes
+	offsets := [2][5]float64{{-4.5, 6.5, -4.4, 5.4, -3}, {.8, -2.6, 1.2, .7, -.1}}
+	type edges = func(c *sramcapture.Config, n int, raw func(i int) uint8) []int
+	plans := map[string]func(t *testing.T) (*Board, edges){}
+	for name, decim := range map[string]int{"full rate": 1, "decimated": 16} {
+		plans[name] = func(t *testing.T) (*Board, edges) {
+			t.Helper()
+			b, _ := coredBoard(t, offsetFrontEnd{vdiv: [2]float64{1, 1}}, decim)
+			return b, comparator
+		}
+	}
+	for name, tdiv := range map[string]float64{"peak detect, 500 us/div": 500e-6, "peak detect, 10 ms/div": 10e-3} {
+		plans[name] = func(t *testing.T) (*Board, edges) {
+			t.Helper()
+			b, _, _, _ := newPeakBoard(t)
+			b.SetFrontEnd(offsetFrontEnd{vdiv: [2]float64{1, 1}})
+			stagePeak(t, b, tdiv, hal.Rising)
+			return b, averagedComparator
+		}
+	}
+	for name, plan := range plans {
+		t.Run(name, func(t *testing.T) {
+			b, fires := plan(t)
+			cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}}
+			for ch := range offsets {
+				for k, off := range offsets[ch] {
+					cal.Offset[ch][k] = off
+				}
+			}
+			b.SetInterleaveCalibration(cal)
+			rng := rand.New(rand.NewPCG(3, 4))
+			check := func(ch int, slope hal.Slope, low, codes, over float64) {
+				t.Helper()
+				lv := low + over
+				if slope == hal.Falling {
+					lv = low + codes - over
+				}
+				if err := b.Trigger().Program(levelSpec(ch, slope, (lv-128)/CodesPerDiv)); err != nil {
+					t.Fatal(err)
+				}
+				c := b.Staged()
+				f := fires(&c, 20*period, func(i int) uint8 {
+					v := low + min(max(rng.NormFloat64()*.4, -1.2), 1.2)
+					if i%period >= period/2 {
+						v += codes
+					}
+					return uint8(math.Round(v + offsets[ch][i%5]))
+				})
+				for _, i := range f {
+					if slope == hal.Rising {
+						i += period / 2
+					}
+					if i%period > 40 {
+						t.Errorf("C%d %v, %g codes from %g, level %g in: a fire at no edge", ch+1, slope, codes, low, over)
+						return
+					}
+				}
+				if len(f) < 19 || len(f) > 20 {
+					t.Errorf("C%d %v, %g codes from %g, level %g in: %d fires for 20 edges (level %d, band %d)", ch+1, slope, codes, low, over, len(f), c.TriggerLevel, c.TriggerHysteresis)
+				}
+			}
+			for ch := range 2 {
+				for _, slope := range []hal.Slope{hal.Rising, hal.Falling} {
+					for low := 120.0; low < 121; low += .1 { // wherever the middle lies between two codes
+						check(ch, slope, low, 7.5, 3.75)
+					}
+					for over := float64(rearm); over <= 100-rail; over++ {
+						check(ch, slope, 78, 100, over)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A pulse fires on the same comparator's crossings: its band follows the plan too, and
+// a receiver of its own on the raw samples keeps the cores' span.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016
+func TestTheReArmBandOfAPulse(t *testing.T) {
+	for decim, want := range map[int]uint8{1: 13, 16: minHysteresis} {
+		b, _ := coredBoard(t, offsetFrontEnd{vdiv: [2]float64{1, 1}}, decim)
+		tp := &trigPart{edge: edgeLevel{pair: true, least: minHysteresis}}
+		b.planHysteresis(&tp.cfg, minHysteresis)
+		var c sramcapture.Config
+		composeInto(&c, &b.planned, tp)
+		if c.TriggerHysteresis != want {
+			t.Errorf("decimated by %d: band %d, want %d", decim, c.TriggerHysteresis, want)
+		}
+		tp.edge = edgeLevel{}
+		if composeInto(&c, &b.planned, tp); c.TriggerHysteresis != 13 {
+			t.Errorf("a receiver's, decimated by %d: band %d", decim, c.TriggerHysteresis)
+		}
+	}
+}
