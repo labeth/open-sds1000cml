@@ -108,7 +108,7 @@ func (b *Board) rollStart(spec hal.StreamSpec) error {
 		return hal.Refuse("roll", "stage a roll plan first")
 	}
 	if len(spec.Channels) == 0 || len(spec.Channels) > 2 || slices.ContainsFunc(spec.Channels, func(c int) bool { return c < 0 || c > 1 }) {
-		return hal.Refuse("stream channels", "the record holds C1 and C2")
+		return hal.Refuse("stream channels", "the record holds CH1 and CH2")
 	}
 	if b.imageLoaded == ImageStream {
 		// the stream image streams; the chunks are captured on the general one
