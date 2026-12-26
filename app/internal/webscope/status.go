@@ -42,6 +42,8 @@ type statusReply struct {
 	On2           *bool         `json:"on2,omitempty"`
 	Cpl1          int           `json:"cpl1"` // 0=DC 1=AC 2=GND
 	Cpl2          int           `json:"cpl2"`
+	Bwl1          *int          `json:"bwl1,omitempty"` // 1: the 20 MHz limit is on; none on a front end without it
+	Bwl2          *int          `json:"bwl2,omitempty"`
 	Inv1          bool          `json:"inv1"` // display-level trace invert (SCPI Cn:INVS shadow — the truth)
 	// TrigRepeat is the scope's COMPARE caption on the trigger source: whether
 	// it repeats capture after capture, which a master or a mask needs; warn
@@ -154,6 +156,15 @@ func (s *Scope) status() any {
 		rep.Probe2 = s.fe.ProbeFactor(1)
 		rep.Cpl1 = s.fe.Coupling(0)
 		rep.Cpl2 = s.fe.Coupling(1)
+		if bw, can := s.fe.(interface{ BWL(ch int) bool }); can {
+			var on [2]int
+			for ch := range on {
+				if bw.BWL(ch) {
+					on[ch] = 1
+				}
+			}
+			rep.Bwl1, rep.Bwl2 = &on[0], &on[1]
+		}
 		// The trigger level is input-referred to its source channel through
 		// that channel's per-detent cal (slope + zero) AND its probe. Also
 		// publish the active {zero, cpv} so the browser converts drag→code with

@@ -44,6 +44,11 @@ func TestWebFollowsTheScopeSheet(t *testing.T) {
 		}
 	}
 	r := newRemoteRig(t)
-	r.pc.SetInverter(panel.Inverter2(&rigInverter{}))
+	// one front end and one invert, as on the scope: the sheet's and the status's
+	inv := &rigInverter{}
+	r.pc.SetInverter(panel.Inverter2(inv))
+	sv := newServer(r.eng, r.fe, r.pc, nil)
+	sv.SetInvertSource(inv.Inverted)
+	r.gate.h = sv.Handler()
 	wsDriver(t, "web_follow_browser.mjs", r.app.URL)
 }

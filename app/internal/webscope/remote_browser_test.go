@@ -295,6 +295,7 @@ type remoteRig struct {
 	app, ctrl *httptest.Server
 	pc        *panel.Controller
 	eng       *remoteEngine
+	fe        *analog.FrontEnd // the panel's
 	gate      *remoteGate
 }
 
@@ -326,7 +327,7 @@ func newRemoteRig(tb testing.TB, before ...func(*panel.Controller, *remoteEngine
 	stop := make(chan struct{})
 	go pc.Run(stop, nil)
 	gate := &remoteGate{h: newServer(eng, nil, pc, nil).Handler()}
-	r := &remoteRig{pc: pc, eng: eng, gate: gate}
+	r := &remoteRig{pc: pc, eng: eng, fe: fe, gate: gate}
 	r.app = httptest.NewServer(gate)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/reset", func(w http.ResponseWriter, _ *http.Request) {
