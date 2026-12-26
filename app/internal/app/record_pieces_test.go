@@ -27,7 +27,7 @@ func TestALongRecordIsNotCopiedForAProgram(t *testing.T) {
 		return b.TotalAlloc - a.TotalAlloc
 	}
 	var reply []byte
-	if got := alloc(func() { reply = r.SCPI.Exec([]byte("C1:WF? DAT2\n")) }); got > n*3/2 {
+	if got := alloc(func() { reply = r.SCPI.Exec([]byte("C1:WF? DAT2\n")) }); !raceBuild && got > n*3/2 {
 		t.Errorf("a waveform of %d bytes takes %d", n, got)
 	}
 	const head = "C1:WF ALL,#9002097152"
