@@ -192,3 +192,26 @@ func TestRollChunkOutlivesALease(t *testing.T) {
 		t.Fatal("a stop kept the chunk in flight")
 	}
 }
+
+// A roll in chunks captures on the general image, whichever stream image a
+// decoded stream left loaded.
+// TRLC-LINKS: REQ-SDS-010
+func TestRollChunksLeaveTheStreamImages(t *testing.T) {
+	for _, image := range []string{ImageStream, ImageBits} {
+		b, _, sw := newDrumBoard(t)
+		plan, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 100e-3, Mode: hal.RollMode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Acquirer().Configure(plan); err != nil {
+			t.Fatal(err)
+		}
+		b.imageLoaded = image
+		if err := b.rollStart(hal.StreamSpec{Payload: hal.PayloadChunks, Channels: []int{0, 1}}); err != nil {
+			t.Fatal(err)
+		}
+		if sw.loaded != "general" {
+			t.Errorf("on the %s image: loaded %q", image, sw.loaded)
+		}
+	}
+}
