@@ -169,3 +169,58 @@ func TestASmallSquareTriggersBetweenItsLevels(t *testing.T) {
 		}
 	}
 }
+
+// averagedComparator is the stream image's edge comparator on a decimated capture
+// (selected_trigger under STREAM_CAPTURE): sram_edge_pair on the precision filter's
+// words, each an average over the cores, without the sustain.
+func averagedComparator(c *sramcapture.Config, n int, raw func(i int) uint8) []int {
+	const word = 20 // samples: every core four times
+	at := *c
+	at.DecimationLog2 = 0
+	fires := comparator(&at, n/word, func(i int) uint8 {
+		sum := 0
+		for k := range word {
+			sum += int(raw(i*word + k))
+		}
+		return uint8((sum + word/2) / word)
+	})
+	for i := range fires {
+		fires[i] *= word
+	}
+	return fires
+}
+
+// Peak detect runs on the stream image, whose comparator reads averages over the cores:
+// it fires at the level set too, which takes the level without the cores' offsets. Sent
+// with them it fired .26 divisions above on a rising edge, .18 below on a falling one.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-011, REQ-SDS-016
+func TestThePeakStreamFiresAtTheLevelSet(t *testing.T) {
+	b, _, _, _ := newPeakBoard(t)
+	b.SetFrontEnd(offsetFrontEnd{vdiv: [2]float64{1, 1}})
+	cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}}
+	for k, off := range [5]float64{-4.5, 6.5, -4.4, 5.4, -3} {
+		cal.Offset[0][k] = off
+	}
+	b.SetInterleaveCalibration(cal)
+	for _, slope := range []hal.Slope{hal.Rising, hal.Falling} {
+		stagePeak(t, b, 500e-6, slope)
+		for _, div := range []float64{-2, 0, .4, 2.5} {
+			if err := b.Trigger().Program(levelSpec(0, slope, div)); err != nil {
+				t.Fatal(err)
+			}
+			at := b.levelScale(0).Word(div)
+			ramp := func(i int) float64 {
+				v := float64(i)/100 - 20
+				if slope == hal.Falling {
+					v = -v
+				}
+				return at + v
+			}
+			c := b.Staged()
+			f := averagedComparator(&c, 4000, func(i int) uint8 { return uint8(math.Round(min(max(ramp(i)+cal.Offset[0][i%5], 0), 255))) })
+			if len(f) != 1 || math.Abs(ramp(f[0])-at) > 1.1 {
+				t.Errorf("%v, level %g div, code %d for %.1f: fires at %v", slope, div, c.TriggerLevel, at, f)
+			}
+		}
+	}
+}
