@@ -109,7 +109,7 @@ type cursorReader interface {
 // crva answers Cn:CRVA? HREL|VREL from the panel's manual cursors, in the
 // LCD readout's own mapping (10 time divisions, 8 voltage divisions at the
 // displayed V/div): HREL = dt, 1/dt and the channel's volts at both time
-// cursors; VREL = dV and both cursor levels. OFF when the cursors are off. The
+// cursors, **** where a live picture is a band there (measure.CodeAt); VREL = dV and both cursor levels. OFF when the cursors are off. The
 // volts are the channel's as drawn, coupled and inverted, as the panel reads them.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) crva(c *core.Call, ch int, arg string) error {
@@ -187,9 +187,9 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 			centre = float64(f.Len()) * posFrac
 		}
 		for k := range val {
-			i := int(math.Round(centre + (x[k]-posFrac)*float64(f.WinPoints)))
-			if i >= 0 && i < f.Len() {
-				val[k] = shown((float64(sig[i])-sample.Mid8)*vpc - off)
+			code, is := measure.CodeAt(f, ch, sig, centre+(x[k]-posFrac)*float64(f.WinPoints))
+			if is == measure.AtValue {
+				val[k] = shown((code-sample.Mid8)*vpc - off)
 			}
 		}
 	})

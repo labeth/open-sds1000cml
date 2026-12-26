@@ -4,6 +4,7 @@ package scpi
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,5 +87,27 @@ func TestMEADOfALivePicture(t *testing.T) {
 	fs.frame, sc.then = &slow, nil
 	if got := replyValue(t, do(t, h, "C1-C2:MEAD? PHA")); math.Abs(got-90) > 3 {
 		t.Errorf("slow signals: phase %g degrees, want 90", got)
+	}
+}
+
+// The volts at a time cursor of a live picture are none where it is a band, and
+// rounded down to a sample as the panel's are.
+// TRLC-LINKS: REQ-SDS-024
+func TestCRVAOnABand(t *testing.T) {
+	const n = 4096
+	c := make([]uint8, n)
+	for i := range c {
+		c[i] = uint8(103 + 50*(i%2))
+	}
+	h, fs := newH(t)
+	h.disp = &fakeCursors{on: true, x: [2]float64{.25, .75}}
+	fs.stats.TdivS, fs.stats.TrigPosFrac = 1e-3, .5
+	fs.frame = &sample.Frame{SampleS: 1e-2 / n, TriggerAt: n / 2, WinPoints: n, Content: sample.PeakPairs, Traces: []sample.Trace{{Codes8: c, Valid: n}, {Ch: 1, Codes8: c, Valid: n}}}
+	if out := do(t, h, "C1:CRVA? HREL"); !strings.HasSuffix(out, ",****,****\n") {
+		t.Errorf("on a band: %q", out)
+	}
+	fs.frame.Content, fs.frame.TriggerAt = sample.RawFullRate, n/2+.7 // between two samples: the earlier
+	if out := do(t, h, "C1:CRVA? HREL"); !strings.HasSuffix(out, ","+sciV(-1)+","+sciV(-1)+"\n") {
+		t.Errorf("of samples: %q", out)
 	}
 }
