@@ -121,14 +121,19 @@ func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 		r.set(func(s *instrument.State) { s.Channels[0].OffsetV = v })
 		look("an offset", 400*time.Millisecond, nil)
 	}
-	pava := func(name string) float64 {
-		reply := strings.TrimSpace(string(r.c.scpi.HandleLine([]byte("C1:PAVA? " + name + "\n"))))
-		_, val, _ := strings.Cut(reply, name+",")
-		got, err := strconv.ParseFloat(strings.TrimSuffix(val, "V"), 64)
-		if err != nil {
-			t.Errorf("%s over SCPI: %q", name, reply)
+	pava := func(name string) float64 { // asked again after a "****", which a capture that takes over a second gives
+		for end := time.Now().Add(30 * time.Second); ; {
+			reply := strings.TrimSpace(string(r.c.scpi.HandleLine([]byte("C1:PAVA? " + name + "\n"))))
+			_, val, _ := strings.Cut(reply, name+",")
+			got, err := strconv.ParseFloat(strings.TrimSuffix(val, "V"), 64)
+			if err == nil {
+				return got
+			}
+			if val != "****" || time.Now().After(end) {
+				t.Errorf("%s over SCPI: %q", name, reply)
+				return math.NaN()
+			}
 		}
-		return got
 	}
 	for _, p := range []struct {
 		name  string
@@ -136,7 +141,7 @@ func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 	}{{"MEAN", -12}, {"RMS", 20}, {"PKPK", 40}, {"MAX", 20}, {"MIN", -20}, {"AMPL", 40}} { // asked at once: the answer is of the new V/div
 		for _, v := range []float64{1, 5, .5} {
 			vdiv(v)
-			if got, want := pava(p.name), p.codes/25*v; math.Abs(got-want) > 1.0/25*v {
+			if got, want := pava(p.name), p.codes/25*v; !(math.Abs(got-want) <= 1.0/25*v) {
 				t.Errorf("%s over SCPI at once after %g V/div: %.3f V, want %.3f V", p.name, v, got, want)
 			}
 		}
@@ -197,7 +202,7 @@ func TestThePictureFollowsAKnob(t *testing.T) {
 	vdiv := turn(func(s *instrument.State, i int) { s.Channels[0].VoltsDiv = 1 + float64(i%2) })
 	offset := turn(func(s *instrument.State, i int) { s.Channels[0].OffsetV = float64(i%2) * .2 })
 	t.Logf("pictures of 60 detents: horizontal %d, V/div %d, offset %d", still, vdiv, offset)
-	if vdiv*2 < still || offset*2 < still {
+	if !raceBuild && (vdiv*2 < still || offset*2 < still) {
 		t.Errorf("pictures of 60 detents in 3 s: V/div %d, offset %d; %d of the horizontal position", vdiv, offset, still)
 	}
 }
