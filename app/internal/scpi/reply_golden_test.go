@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-dso-core/uimodel"
 	"github.com/labeth/open-sds1000cml/app/internal/board"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
@@ -25,7 +26,6 @@ type goldenDisplay struct {
 	fakeDisplay
 	on            [2]bool
 	cursors, meas bool
-	x, y          [2]float64
 	buttons       []string
 }
 
@@ -34,8 +34,8 @@ func (d *goldenDisplay) SetTraceOn(ch int, on bool)    { d.on[ch] = on }
 func (d *goldenDisplay) CursorsOn() bool               { return d.cursors }
 func (d *goldenDisplay) SetCursorsOn(on bool)          { d.cursors = on }
 func (d *goldenDisplay) AddMeas(id string, _ int) bool { d.meas = id != ""; return d.meas }
-func (d *goldenDisplay) CursorState() (bool, int, [2]float64, [2]float64) {
-	return d.cursors, 0, d.x, d.y
+func (d *goldenDisplay) CursorReadout(int) uimodel.CursorReadout {
+	return uimodel.CursorReadout{On: d.cursors, Time: [2]float64{-5e-6, 5e-6}, Trace: [2]float64{.04, .04}, Level: [2]float64{.004, -.004}}
 }
 
 func (d *goldenDisplay) InjectButtonWait(b string, _ time.Duration) bool {
@@ -68,7 +68,7 @@ func goldenFull(tb testing.TB) *Handler {
 	fs := goldenScope()
 	fe := &fakeFE{fs: fs, probe: [2]float64{1, 1}}
 	h := New(fs, liveFE{fe}, board.New(fs, fe), nil, func() []byte { return []byte("BMPDATA") }, tb.Logf)
-	h.disp = &goldenDisplay{on: [2]bool{true, true}, x: [2]float64{.25, .75}, y: [2]float64{.25, .75}}
+	h.disp = &goldenDisplay{on: [2]bool{true, true}}
 	h.SetSetupMemory(&fakeSetupFiles{files: map[string]bool{}})
 	return h
 }

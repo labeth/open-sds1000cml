@@ -349,8 +349,9 @@ out-of-range value is rejected and the setting left unchanged (no transfer occur
 
 ### 3.6 Cursor values and channel delay
 
-`Cn:CRVA? HREL|VREL` reads the panel's manual cursors in the LCD readout's mapping (10 time
-divisions, 8 voltage divisions at the displayed V/div, probe-tip volts):
+`Cn:CRVA? HREL|VREL` answers the panel's own reading of its manual cursors: the times, and the
+probe-tip volts of the trace there, that the LCD readout shows, zoomed or panned and on a stopped
+record whose time/div was changed since too:
 
 | Query | Reply |
 |---|---|
@@ -359,7 +360,10 @@ divisions, 8 voltage divisions at the displayed V/div, probe-tip volts):
 | cursors off | `C1:CRVA OFF` |
 
 `Ca-Cb:MEAD? <param>` (a, b ∈ {1,2}, a ≠ b) is the delay from a channel-a edge to a channel-b edge
-on the published frame, at 50 % of each channel's swing (10 % hysteresis), interpolated:
+on the published frame, at 50 % of each channel's swing (10 % hysteresis), interpolated. The edges
+are the acquired ones, whatever `INVS` says: with one of the two channels inverted, `PHA` is 180
+degrees from the picture. On a stopped record `TDIV?` and `TRDL?` answer the settings of now; the
+record's own times are in its `WF? DESC` (`HORIZ_INTERVAL`, `HORIZ_OFFSET`):
 `FRR FRF FFR FFF` (first rising/falling of a → first rising/falling of b), `LRR LRF LFR LFF`
 (last edges), `SKEW` (rising edges nearest the trigger) in seconds, and `PHA` (phase of b's rising edge
 over a's period, degrees, ±180). Reply `Ca-Cb:MEAD <param>,<value>` with `%.6E` and `S` (no unit for
