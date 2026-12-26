@@ -302,10 +302,11 @@ func (t *clientTap) post(b []byte) error {
 	}
 	session := binary.LittleEndian.Uint32(b[4:])
 	through := binary.LittleEndian.Uint64(b[8:])
-	n := int(binary.LittleEndian.Uint32(b[16:]))
-	if n > len(b)/20 {
+	count := binary.LittleEndian.Uint32(b[16:])
+	if uint64(count) > uint64(len(b)/20) {
 		return core.ErrNotFrames
 	}
+	n := int(count)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.info.Active || session != t.inboxSess {

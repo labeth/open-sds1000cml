@@ -687,3 +687,15 @@ func TestClientFramesAreBoundedInTheirSpans(t *testing.T) {
 		t.Errorf("room for %d spans kept", cap(tp.spans))
 	}
 }
+
+// A count of frames past a 32-bit int is refused, and changes nothing.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestClientFramesCountIsUnsigned(t *testing.T) {
+	var tp clientTap
+	tp.begin(ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}, 100)
+	b := clientFramesBody(9, 1<<40, nil)
+	binary.LittleEndian.PutUint32(b[16:], 0xffffffff)
+	if err := tp.post(b); !errors.Is(err, core.ErrNotFrames) || tp.decoded != 100 {
+		t.Errorf("%v, decoded through %d", err, tp.decoded)
+	}
+}
