@@ -741,3 +741,33 @@ func TestANewSessionSparesTheWordsBeingSent(t *testing.T) {
 		t.Error("no word is taken after the reply was sent")
 	}
 }
+
+// Each time a page takes the decode it is a new session: frames it decoded before the
+// scope had it back are refused, and the page starts afresh.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestEachHandoverIsASession(t *testing.T) {
+	var tp clientTap
+	info := ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}
+	seen := map[uint32]bool{}
+	for i := range 6 {
+		if i == 4 {
+			info.Session++ // the next stream
+		}
+		tp.begin(info, 0)
+		cw, release := tp.read(0, 1<<20, 0, nil)
+		release()
+		if seen[cw.Info.Session] {
+			t.Errorf("session %d came again", cw.Info.Session)
+		}
+		for old := range seen {
+			if err := tp.post(clientFramesBody(old, 0, nil)); err == nil {
+				t.Errorf("frames of session %d taken in %d", old, cw.Info.Session)
+			}
+		}
+		if err := tp.post(clientFramesBody(cw.Info.Session, 0, nil)); err != nil {
+			t.Error(err)
+		}
+		seen[cw.Info.Session] = true
+		tp.end("the page stopped asking")
+	}
+}

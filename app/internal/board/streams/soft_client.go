@@ -46,6 +46,7 @@ type clientTap struct {
 	frames     []core.ClientFrame
 	spans      []core.ClientSpan
 	inboxSess  uint32
+	session    uint32 // the last session's number
 	decoded    uint64 // the stream index the page decoded through
 	lastI0     uint64 // the start of the last frame posted
 	havePosted bool
@@ -102,6 +103,12 @@ func (t *clientTap) begin(info ClientStreamInfo, index uint64) {
 	if t.buf == nil {
 		t.buf = make([]byte, core.ClientTapBytes)
 	}
+	// A stream's second session (the page paused, the scope decoded) has a number of
+	// its own, so that what the page still sends of its first is refused.
+	if info.Session <= t.session {
+		info.Session = t.session + 1
+	}
+	t.session = info.Session
 	t.info = info
 	t.chunks, t.first = t.chunks[:0], 0
 	for _, p := range t.pins {
