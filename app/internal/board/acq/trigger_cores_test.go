@@ -287,11 +287,7 @@ func TestTheReArmBandOfEveryPlan(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b, fires := plan(t)
 			cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}}
-			for ch := range offsets {
-				for k, off := range offsets[ch] {
-					cal.Offset[ch][k] = off
-				}
-			}
+			cal.Offset = offsets
 			b.SetInterleaveCalibration(cal)
 			rng := rand.New(rand.NewPCG(3, 4))
 			check := func(ch int, slope hal.Slope, low, codes, over float64) {
