@@ -190,7 +190,9 @@ func TestTheAcquisitionModesWork(t *testing.T) {
 			t.Errorf("nobody said that the %s takes a coarser record: %q", name, said)
 		}
 	}
-	if len(said) > 8 { // once each time a mode is switched on
+	// once each time a mode is switched on: two in each of four rounds, and the
+	// enhanced resolution once more after the precision, if the engine has got to it
+	if len(said) > 9 {
 		t.Errorf("said %d times: %q", len(said), said)
 	}
 }
