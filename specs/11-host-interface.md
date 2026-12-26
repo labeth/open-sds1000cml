@@ -297,7 +297,7 @@ argument returns the §3.4 error token.
 | Run-state verbs | `ARM` `STOP` `FRTR` `ASET` (`AUTO_SETUP`) | value-less momentary actions (no query form): arm/run, stop, force-trigger, auto-setup |
 | Acquire | `ACQW <mode>` `AVGA <n>` `SAST?` `SARA?` `SANU?` `XYDS ON\|OFF` | acq mode (sample/peak/average/eres); `ACQW AVERAGE,<n>` sets the count too, 1 to 256; `ACQW?` answers `PRECISION` while the panel runs it, which a host cannot select; `AVGA` average count; X-Y display |
 | Waveform | `WFSU <pairs>` `Cn:WF? DAT2\|DESC` | §4 / §3.5 |
-| Measure / cursor | `PACU` `PAVA?` `CRMS` `CRVA?` `CRST` `MEAD?` | parameter/cursor measurement |
+| Measure / cursor | `PACU` `PAVA?` `CRMS` `CRVA?` `CRST` `MEAD?` | parameter/cursor measurement; `PACU <param>,<source>` puts that measurement of that channel on the display beside those chosen (`NDUTY`, which it does not have: `Data out of range`) |
 | Display | `GRDS` `INTS` `PESU` `MENU` | grid / intensity / persistence / menu (`MENU ON` opens the workspace's settings sheet as Menu On/Off does, `OFF` closes a sheet, the byte picker or the view list; spec 08 §7.2) |
 | Save / recall | `*SAV` `*RCL` `PNSU` `STPN` `RCPN` | setups & panel memory |
 | Pass/Fail | `PFDD` `PFDS` `PFCT` `PFST` `PFSL` `PFCM` | mask test display/source/control/state/select/compare |

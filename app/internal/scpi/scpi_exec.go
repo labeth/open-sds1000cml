@@ -686,8 +686,8 @@ func (h *Handler) setCRMS(c *core.Call) error {
 	return nil
 }
 
-// setPACU: PACU <param>,<source> puts a measurement on the display: the
-// measurement panel shows every parameter of the channels.
+// setPACU: PACU <param>,<source> puts a measurement on the display, beside those
+// chosen there; one the display does not have (NDUTY) is refused.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setPACU(c *core.Call) error {
 	f := strings.Split(c.Arg(), ",")
@@ -695,16 +695,17 @@ func (h *Handler) setPACU(c *core.Call) error {
 	if len(f) != 2 {
 		return c.Error(core.ErrHeader)
 	}
-	if _, known := meas.Lookup(strings.TrimSpace(f[0])); !known {
+	p, known := meas.Lookup(strings.TrimSpace(f[0]))
+	if !known {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	if src := strings.TrimSpace(f[1]); src != "C1" && src != "C2" {
+	src := strings.TrimSpace(f[1])
+	if src != "C1" && src != "C2" {
 		return c.Error(core.ErrHeaderSuffixRange)
 	}
-	if !ok {
+	if !ok || !cm.AddMeas(p.ID(), int(src[1]-'1')) {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	cm.SetMeasOn(true)
 	return nil
 }
 

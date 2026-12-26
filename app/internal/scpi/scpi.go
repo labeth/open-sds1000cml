@@ -144,7 +144,7 @@ type SetupFiles interface {
 type cursorMeasure interface {
 	CursorsOn() bool
 	SetCursorsOn(on bool)
-	SetMeasOn(on bool)
+	AddMeas(id string, ch int) bool
 }
 
 // SetSetupMemory wires *SAV/*RCL (and STPN/RCPN when the store keeps named

@@ -29,11 +29,11 @@ type goldenDisplay struct {
 	buttons       []string
 }
 
-func (d *goldenDisplay) TraceOn(ch int) bool        { return d.on[ch] }
-func (d *goldenDisplay) SetTraceOn(ch int, on bool) { d.on[ch] = on }
-func (d *goldenDisplay) CursorsOn() bool            { return d.cursors }
-func (d *goldenDisplay) SetCursorsOn(on bool)       { d.cursors = on }
-func (d *goldenDisplay) SetMeasOn(on bool)          { d.meas = on }
+func (d *goldenDisplay) TraceOn(ch int) bool           { return d.on[ch] }
+func (d *goldenDisplay) SetTraceOn(ch int, on bool)    { d.on[ch] = on }
+func (d *goldenDisplay) CursorsOn() bool               { return d.cursors }
+func (d *goldenDisplay) SetCursorsOn(on bool)          { d.cursors = on }
+func (d *goldenDisplay) AddMeas(id string, _ int) bool { d.meas = id != ""; return d.meas }
 func (d *goldenDisplay) CursorState() (bool, int, [2]float64, [2]float64) {
 	return d.cursors, 0, d.x, d.y
 }

@@ -60,7 +60,7 @@ type (
 		CursorState() (bool, int, [2]float64, [2]float64)
 		CursorsOn() bool
 		SetCursorsOn(bool)
-		SetMeasOn(bool)
+		AddMeas(string, int) bool
 		TraceOn(int) bool
 		SetTraceOn(int, bool)
 		ClearMask()
