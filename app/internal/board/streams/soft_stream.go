@@ -15,6 +15,7 @@ import (
 	"github.com/labeth/open-dso-core/decode"
 	"github.com/labeth/open-dso-core/decodedlines"
 	core "github.com/labeth/open-dso-core/engine"
+	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	"github.com/labeth/open-sds1000cml/app/internal/bus"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
@@ -397,6 +398,9 @@ func (d *DecodedStreams) beginSoftStream(ctx context.Context, p SerialParams, tr
 		if d.decodedSession != nil || d.soft != nil {
 			return nil, errors.New("a decoded stream is already running")
 		}
+		if err := d.h.board().StreamRoom(); err != nil {
+			return nil, err // before the halt and the image: what runs goes on
+		}
 		want := acq.ImageQualify
 		if bits {
 			want = acq.ImageBits
@@ -577,27 +581,23 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		}
 		return nil
 	}
+	if err := d.h.board().TakeRing(); err != nil {
+		return err
+	}
 	if s.ring {
 		// The on-chip stream's slack is 33 ms at the most a ring plan
 		// streams: the worker's pump is running before the stream starts (it
 		// waits for it), so the first words do not wait for its set-up.
 		if err := pump(); err != nil {
-			return err
-		}
-	} else if h, ok := d.h.bus().(streamHolder); ok {
-		if err := h.HoldIsolatedStreamRing(); err != nil {
+			d.h.board().GiveRing()
 			return err
 		}
 	}
 	err := s.startFabric(cfg, func(c sramcapture.Config) error { return d.h.memory().StartStreamRing(ctx, c, s.log, plan.pace()) },
 		func(c sramcapture.Config) error { return d.h.memory().StartStream(ctx, c, true, true, plan.pace()) }, d.h.logf)
 	if err != nil {
-		if s.pump != nil {
-			_, _ = s.pump.SetIsolatedStreamPump(false)
-			s.pump = nil
-		} else if p, ok := d.h.bus().(streamPumper); ok {
-			_, _ = p.SetIsolatedStreamPump(false) // the ring's memory
-		}
+		s.pump = nil
+		d.h.board().GiveRing()
 		return err
 	}
 	now := d.h.clock().Now()
@@ -648,12 +648,8 @@ func (d *DecodedStreams) softStreamStop(s *softStream) {
 	if !s.streaming {
 		return
 	}
-	if s.pump != nil {
-		if _, err := s.pump.SetIsolatedStreamPump(false); err != nil {
-			d.h.busErr(err)
-		}
-		s.pump = nil
-	}
+	s.pump = nil
+	d.h.board().GiveRing()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	if err := d.h.memory().StopStream(ctx); err != nil {
 		d.h.busErr(err)
@@ -774,14 +770,19 @@ func (r refusal) Unwrap() error { return r.err }
 
 // softStartFailed counts a start that failed, or faulted before its first
 // word; at softStartsMax in a row the stream ends and says why, as nothing
-// will come. It reports that end.
+// will come. Without the memory for its ring it ends at once: who started it
+// starts it again when there is. It reports that end.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
 func (d *DecodedStreams) softStartFailed(s *softStream, err error) bool {
-	if s.fails++; s.fails < softStartsMax || s.phase != softStreaming {
+	short := hal.Passes(err)
+	if s.fails++; s.fails < softStartsMax && !short || s.phase != softStreaming {
 		return false
 	}
 	s.noteLost(d.h.clock().Now())
 	s.err, s.phase = fmt.Errorf("the stream does not start: %w", refusal{err}), softDone
+	if short {
+		s.err = err
+	}
 	if s.client {
 		s.client = false
 		d.ctap.end(s.err.Error())

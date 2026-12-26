@@ -138,13 +138,13 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 	if cfg.DecimationLog2 < 8 {
 		return hal.Refuse("stream rate", "the fabric streams decimated records only (2^8 samples a word or more)")
 	}
-	if err := b.takeRing(); err != nil {
+	if err := b.TakeRing(); err != nil {
 		return err
 	}
 	if b.imageLoaded != ImageStream || st.reload {
 		st.reload = false
 		if err := b.loadFresh(ImageStream); err != nil {
-			b.giveRing()
+			b.GiveRing()
 			return err
 		}
 	}
@@ -159,7 +159,7 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := b.mem.StartStreamMarked(ctx, scfg, sramcapture.StreamMarkMode{Rise: marks && mc.Rise, Fall: marks && mc.Fall}); err != nil {
-		b.giveRing()
+		b.GiveRing()
 		return err
 	}
 	st.mu.Lock()

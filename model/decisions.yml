@@ -2253,8 +2253,8 @@ decisions:
   - The trigger and retained-record handling are unchanged; the trigger hint and loss counts travel with the lines.
   - Bench (uartcnt counter, every byte checked) - 921600 Bd continuous for 3 min, 16 648 944 bytes at
     91.7 k/s, zero breaks, losses or decode errors (before, the queue overflowed after about a minute). The worker
-    allocates its 65536-line transcript once at start; growing it mid-stream copied megabytes and overflowed the
-    FPGA queue.
+    allocates its transcript (65536 lines then, 32768 now, twice what the GUI keeps) once at start; growing it
+    mid-stream copied megabytes and overflowed the FPGA queue.
   - Line batches carry one byte per 8-bit unit (34-byte UART lines, about 1900 per packet), which lifted the GUI's
     pull past 1.5 MBd; /api/stream/lines.bin serves the same format to clients.
   - Bench - 921600 Bd lossless (3 min, 16.6 M bytes). 1.5 MBd - the GUI keeps up (60 s lossless, 9.08 M

@@ -38,6 +38,10 @@ func (s streamSource) BeginDecodedStream(ctx context.Context, p SerialParams, tr
 	return streamview.ID(id), err
 }
 
+// StreamRoom is why the scope has no memory for a stream now.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func (s streamSource) StreamRoom() error { return s.e.h.board().StreamRoom() }
+
 // ReadDecodedBatchInto reads the stream's queued events.
 // TRLC-LINKS: REQ-SDS-018
 func (s streamSource) ReadDecodedBatchInto(ctx context.Context, id streamview.ID, dst []decodedlines.Event) (int, error) {

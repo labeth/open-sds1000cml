@@ -110,13 +110,13 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 		return hal.Refuse("roll stream", "this build has no stream image")
 	}
 	st := &b.stream
-	if err := b.takeRing(); err != nil {
+	if err := b.TakeRing(); err != nil {
 		return hal.Refuse("roll stream", ringReason(err))
 	}
 	if b.imageLoaded != ImageStream || st.reload {
 		st.reload = false
 		if err := b.loadFresh(ImageStream); err != nil {
-			b.giveRing()
+			b.GiveRing()
 			return err
 		}
 	}
@@ -130,7 +130,7 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 	err := b.mem.StartStream(ctx, cfg, true, true, sramcapture.StreamPace{})
 	cancel()
 	if err != nil {
-		b.giveRing()
+		b.GiveRing()
 		return err
 	}
 	st.mu.Lock()

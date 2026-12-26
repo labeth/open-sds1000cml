@@ -79,6 +79,8 @@ type peakRoom struct {
 	why  atomic.Pointer[string] // why there is none; "": there is
 	till atomic.Int64           // a stream was refused the ring: why stands until then (ns)
 	look func() error           // nil: bus.RingRoom
+	// heldLook is look while a stream holds the ring; nil: bus.RingRoomHeld
+	heldLook func() error
 }
 
 // peakMarks is what the comparator marks.
@@ -123,12 +125,7 @@ func (b *Board) ringWhy() string {
 		return *b.pkRoom.why.Load()
 	}
 	if at := b.pkRoom.at.Load(); at == 0 || now-at > int64(peakRoomEvery) || now < at {
-		why := ""
-		if err := b.ringRoom(); err != nil {
-			why = err.Error()
-		}
-		b.pkRoom.why.Store(&why)
-		b.pkRoom.at.Store(now)
+		return b.lookRoom()
 	}
 	if why := b.pkRoom.why.Load(); why != nil {
 		return *why
@@ -136,39 +133,98 @@ func (b *Board) ringWhy() string {
 	return ""
 }
 
-// takeRing takes the memory of the stream's ring, before the stream's image is
-// loaded: a scope without it keeps the image it captures on. A peak capture's
-// stream ends first, whose end gives the ring back. OWNER.
+// lookRoom looks at the scope's memory now, for ringWhy too: why it is short of
+// what a stream takes, "" when it is not. ANY.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-035
-func (b *Board) takeRing() error {
+func (b *Board) lookRoom() string {
+	why := ""
+	if err := b.ringRoom(); err != nil {
+		why = ringReason(err)
+	}
+	b.pkRoom.why.Store(&why)
+	b.pkRoom.at.Store(b.now().UnixNano())
+	return why
+}
+
+// SetRoomLook has the memory for a stream (StreamRoom) told by look in place of
+// the system (a test's scope that is short of it); set before the owner runs.
+// TRLC-LINKS: REQ-SDS-035
+func (b *Board) SetRoomLook(look func() error) { b.pkRoom.look = look }
+
+// StreamRoom refuses a stream while the scope has not the memory for one; nil
+// when it has, and on a board without a worker. The ring of a stream that runs
+// counts as there: it is given back before the next starts. Every stream asks it before it touches anything: those of the ring
+// (the roll's Stream, Peak, SOUND, the buses decoded in software) through
+// TakeRing, and those the FPGA decodes, which take no ring but fill the
+// worker's transcript and the app's while they run: started with less, the
+// kernel ended the worker 19 s later. ANY.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func (b *Board) StreamRoom() error {
+	if _, ok := b.panel.bus.(streamHolder); !ok {
+		return nil
+	}
+	if b.pkRoom.held.Load() {
+		look := b.pkRoom.heldLook
+		if look == nil {
+			look = bus.RingRoomHeld
+		}
+		if err := look(); err != nil {
+			return hal.RefuseNow("stream", err.Error())
+		}
+		return nil
+	}
+	if why := b.lookRoom(); why != "" {
+		return hal.RefuseNow("stream", why)
+	}
+	return nil
+}
+
+// TakeRing takes the memory of the stream's ring, before the stream's image is
+// loaded: a scope without it keeps the image it captures on, and says so
+// (StreamRoom, and the worker's own look as it takes the memory). A peak capture's
+// stream ends first, whose end gives the ring back. It is the one way to the
+// ring. OWNER.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-018, REQ-SDS-035
+func (b *Board) TakeRing() error {
 	b.peakOff()
 	h, ok := b.panel.bus.(streamHolder)
 	if !ok {
 		return nil
+	}
+	if err := b.StreamRoom(); err != nil {
+		return err
 	}
 	if err := h.HoldIsolatedStreamRing(); err != nil {
 		why := ringReason(err)
 		b.pkRoom.why.Store(&why)
 		b.pkRoom.at.Store(0)
 		b.pkRoom.till.Store(b.now().Add(ringShortFor).UnixNano())
-		return err
+		return hal.RefuseNow("stream", why)
 	}
 	b.pkRoom.held.Store(true)
 	return nil
 }
 
-// giveRing gives the ring's memory back after a stream that did not start. OWNER.
-// TRLC-LINKS: REQ-SDS-035
-func (b *Board) giveRing() {
+// GiveRing gives the ring's memory back after a stream that ended, or did not
+// start. OWNER.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func (b *Board) GiveRing() {
 	if p, ok := b.panel.bus.(streamPumper); ok {
-		_, _ = p.SetIsolatedStreamPump(false)
+		if _, err := p.SetIsolatedStreamPump(false); err != nil && b.panel.writeErr != nil {
+			b.panel.writeErr(err)
+		}
 	}
 	b.pkRoom.held.Store(false)
 }
 
-// ringReason is the worker's refusal of the ring in the user's words.
+// ringReason is a refusal of the ring in the user's words, whoever gave it.
 // TRLC-LINKS: REQ-SDS-035
-func ringReason(err error) string { return strings.TrimPrefix(err.Error(), "bus worker: ") }
+func ringReason(err error) string {
+	if r, ok := hal.AsRefusal(err); ok {
+		return r.Reason
+	}
+	return strings.TrimPrefix(err.Error(), "bus worker: ")
+}
 
 // planPeak is request r's plan of the stream's extremes with trigger t, or why there is
 // none.
@@ -239,13 +295,13 @@ func (b *Board) peakStream(cfg sramcapture.Config, marks peakMarks) error {
 	if !ok {
 		return hal.Refuse("peak detect", noPeakDetect)
 	}
-	if err := b.takeRing(); err != nil {
+	if err := b.TakeRing(); err != nil {
 		return hal.Refuse(hal.ModeRefusal, ringReason(err))
 	}
 	if b.imageLoaded != ImageStream || b.stream.reload {
 		b.stream.reload = false
 		if err := b.loadFresh(ImageStream); err != nil {
-			b.giveRing()
+			b.GiveRing()
 			return err
 		}
 	}

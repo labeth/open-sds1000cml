@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -190,5 +191,52 @@ func TestALargeReadComesInParts(t *testing.T) {
 	}
 	if most > keepRing || calls != 3+2 {
 		t.Errorf("%d calls of %d bytes at the most", calls, most)
+	}
+}
+
+// While a stream runs, the ring's memory counts as there for the next one.
+// TRLC-LINKS: REQ-SDS-035
+func TestTheHeldRingCountsAsThere(t *testing.T) {
+	need := workerStreamBytes - keepRing
+	for _, c := range []struct {
+		free int
+		ok   bool
+	}{{ringSpare, true}, {ringSpare - 1, false}} {
+		room := withRing(func() (int, bool) { return c.free, true })
+		if err := roomFor(need, room); (err == nil) != c.ok {
+			t.Errorf("%d bytes free: %v", c.free, err)
+		}
+	}
+}
+
+// A worker without the shared ring makes its own only when the scope has the
+// memory for it.
+// TRLC-LINKS: REQ-SDS-035
+func TestAPrivateRingAsksForTheMemory(t *testing.T) {
+	room := workerStreamBytes + ringSpare - 1
+	w := &acquisitionWorker{room: func() (int, bool) { return room, true }}
+	if err := w.holdStreamRing(); err == nil || !strings.Contains(err.Error(), "MB to spare") || w.sring != nil {
+		t.Fatalf("short: %v, %d bytes", err, len(w.sring))
+	}
+	room++
+	if err := w.holdStreamRing(); err != nil || len(w.sring) != workerStreamBytes {
+		t.Fatalf("enough: %v, %d bytes", err, len(w.sring))
+	}
+	room = 0 // it has it
+	if err := w.holdStreamRing(); err != nil {
+		t.Error(err)
+	}
+	if w.dropStreamRing(); w.sring != nil {
+		t.Error("not given back")
+	}
+}
+
+// What a stream takes after its start stays under what is kept to spare: the
+// transcript at its longest and the garbage behind it.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func TestTheTranscriptFitsTheSpare(t *testing.T) {
+	const line = 88 // bytes on the scope's 32-bit processor
+	if n := workerLineCapacity * line * (100 + workerGCPercent) / 100; n > workerStreamBytes-keepRing+ringSpare {
+		t.Errorf("%d bytes of transcript", n)
 	}
 }

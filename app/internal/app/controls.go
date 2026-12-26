@@ -92,6 +92,16 @@ func (a *modelAnalog) change(ch int, set func()) {
 	}
 }
 
+// Whole runs fn with no setting between the front end and the model: what fn
+// reads of both belongs together (the page's scales and the settings its
+// readings are of). fn sets nothing.
+// TRLC-LINKS: REQ-SDS-015, REQ-SDS-164
+func (a *modelAnalog) Whole(fn func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	fn()
+}
+
 // project puts channel ch's setting into the model and reports whether
 // there is one; mu is held.
 // TRLC-LINKS: REQ-SDS-015

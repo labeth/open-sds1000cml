@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime/debug"
 	"syscall"
 	"time"
 	"unsafe"
@@ -53,14 +54,15 @@ type acquisitionWorker struct {
 	sFirst             uint64 // ordinal of the word at sHead
 	sFault             error
 	sring              []byte
-	shared             *sharedRing   // the ring shared with the app; nil: sring is the worker's own, while a stream runs
-	sLastPump          time.Time     // diagnostics for a lost stream:
-	sMaxGap, sMaxDrain time.Duration // longest pump-to-pump gap and bank drain
-	sKept              bool          // it was said that the ring's memory cannot be given back
-	sShared            bool          // sring is the ring shared with the app
-	sRate              float64       // input words a second, as the pump has drained them
-	sEvery             time.Duration // the pump's look interval at that rate (0: streamPumpEvery)
-	sBank              int           // words in a drained bank
+	shared             *sharedRing        // the ring shared with the app; nil: sring is the worker's own, while a stream runs
+	room               func() (int, bool) // the memory the scope has to spare; nil: memoryRoom
+	sLastPump          time.Time          // diagnostics for a lost stream:
+	sMaxGap, sMaxDrain time.Duration      // longest pump-to-pump gap and bank drain
+	sKept              bool               // it was said that the ring's memory cannot be given back
+	sShared            bool               // sring is the ring shared with the app
+	sRate              float64            // input words a second, as the pump has drained them
+	sEvery             time.Duration      // the pump's look interval at that rate (0: streamPumpEvery)
+	sBank              int                // words in a drained bank
 	// sBacklog: the drum held a backlog at the last look; sSpin is when
 	// the worker began looking without pause for it (zero: not spinning).
 	sBacklog bool
@@ -261,8 +263,15 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 	return nil
 }
 
-// workerLines bounds the worker's transcript: about a million 8-bit units.
-const workerLineCapacity = 65536
+// workerLineCapacity bounds the worker's transcript: about half a million 8-bit
+// units, twice what the app keeps of it. A line is 88 bytes on the scope, and
+// its memory is taken as the stream fills it: 2.9 MB in all, after the start.
+const workerLineCapacity = 32768
+
+// workerGCPercent is the garbage the worker's heap may gather before a
+// collection, in percent of what is live: as the app's. At Go's default a
+// stream's transcript could double in garbage behind it.
+const workerGCPercent = 50
 
 // RunAcquisitionWorker is an alternate entry point in the same release binary.
 // Only the worker touches GPMC after the parent's startup handshake. Socket EOF
@@ -280,6 +289,7 @@ func RunAcquisitionWorker(gpmcFD, socketFD int, logf func(string, ...any)) error
 	if err != nil {
 		return err
 	}
+	debug.SetGCPercent(workerGCPercent)
 	w := &acquisitionWorker{
 		bus: d, capture: c, logf: logf, ring: make([]byte, workerQueueEvents*sramcapture.DecodedEventBytes),
 		linesStore: decodedlines.New(0, workerLineCapacity),
@@ -313,6 +323,13 @@ func (w *acquisitionWorker) mapStreamRing() {
 func (w *acquisitionWorker) holdStreamRing() error {
 	if w.shared == nil {
 		if w.sring == nil {
+			room := w.room
+			if room == nil {
+				room = memoryRoom
+			}
+			if err := roomFor(workerStreamBytes, room); err != nil {
+				return err
+			}
 			w.sring = make([]byte, workerStreamBytes)
 		}
 		return nil
