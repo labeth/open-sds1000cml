@@ -143,7 +143,7 @@ func (b *Board) peakStart(spec hal.StreamSpec) error {
 	st.markMu.Lock()
 	st.marksOn = false
 	st.markMu.Unlock()
-	b.peak = peakState{on: true, plan: p, chans: slices.Clone(spec.Channels), first: true, scaleSeen: b.panel.scaleGen.Load()}
+	b.peak = peakState{on: true, plan: p, chans: slices.Clone(spec.Channels), first: true, scaleSeen: b.panel.scaleGen.Load(), settle: b.settledAt}
 	b.state = hal.Armed
 	// With a bus worker (the instrument), the worker drains the banks at its
 	// FIFO service into a ring, so the app's scheduling cannot lose words.
@@ -362,7 +362,7 @@ func (b *Board) streamWrites() {
 func (b *Board) writeFrontEnd() (bool, error) {
 	wrote, err := b.frontEnd.write()
 	if wrote {
-		b.movedAt = b.now()
+		b.moved(frontEndSettle)
 		b.panel.scaleGen.Add(1)
 	}
 	switch {

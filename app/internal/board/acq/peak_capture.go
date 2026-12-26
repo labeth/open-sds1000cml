@@ -32,7 +32,7 @@ const (
 	// words kept beyond those a capture needs.
 	peakSlack = 64
 	// peakSettle is how long after a front-end change no capture begins.
-	peakSettle = 50 * time.Millisecond
+	peakSettle = frontEndSettle
 	// peakRoomEvery is how long the memory's state is taken to stand.
 	peakRoomEvery = time.Second
 	// peakIdle ends the stream when no capture has been taken from it for this long: the

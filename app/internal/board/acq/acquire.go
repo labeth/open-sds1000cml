@@ -245,8 +245,12 @@ func (a *acquirerFacet) Arm() error {
 	// The offset DACs a range's change staged, and the level's, before the
 	// capture: written after it, they moved the trace within the record.
 	b.flushPanel()
-	settle := b.stopped || !b.movedAt.IsZero() // a peak stream runs on across an offset moved alone
-	b.settleFrontEnd()
+	settle := b.stopped || !b.settledAt.IsZero() // a peak stream runs on across an offset moved alone
+	if b.planned.peaks {
+		b.settledAt = time.Time{} // the stream runs on: its capture leaves out the words of the settling (peakArm)
+	} else {
+		b.settleFrontEnd()
+	}
 	b.takeRecordAt(b.armFrontEnd())
 	cfg := b.staged()
 	var err error

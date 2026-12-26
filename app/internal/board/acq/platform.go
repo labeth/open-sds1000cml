@@ -64,30 +64,44 @@ func (p *platformFacet) Service() {
 // TRLC-LINKS: REQ-SDS-001
 func (b *Board) flushPanel() (level bool, code uint16) {
 	level, code = b.panel.flush()
-	if b.panel.moved {
-		b.panel.moved, b.movedAt = false, b.now()
+	if d := b.panel.moved; d > 0 {
+		b.panel.moved = 0
+		b.moved(d)
 	}
 	return level, code
 }
 
-// frontEndSettle is how long the input is given after the last relay, gain,
-// offset or level write before a capture starts. The vendor's own arm waits
-// 2 ms after its DAC writes (spec 09 section 4), five times what the relays
-// need (400 us, spec 06 section 4.4). The step of an AC-coupled input lasts
-// far longer than any wait here: its record shows it, as the signal it is.
-const frontEndSettle = 2 * time.Millisecond
+// How long the input is given after a write before a capture starts.
+const (
+	// frontEndSettle is that after a relay, gain or offset write. The trace
+	// comes to rest over several milliseconds: 2 ms after a V/div change a
+	// CML+'s record of 4 ms lay 5 codes off in the mean, one of 18 ms 1 code, and
+	// what was captured 40 ms later none. It is the time a peak stream leaves too.
+	frontEndSettle = 50 * time.Millisecond
+	// levelSettle is that after the comparator's level alone, which no sample
+	// goes through: the wait of the vendor's own arm (spec 09 section 4).
+	levelSettle = 2 * time.Millisecond
+)
 
-// settleFrontEnd waits out what is left of frontEndSettle; nothing when
+// moved notes a write to the front end that takes d to settle.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
+func (b *Board) moved(d time.Duration) {
+	if at := b.now().Add(d); at.After(b.settledAt) {
+		b.settledAt = at
+	}
+}
+
+// settleFrontEnd waits until what was written has settled; nothing when
 // nothing was written of late, as at every arm of a running acquisition.
 // TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
 func (b *Board) settleFrontEnd() {
-	if b.movedAt.IsZero() {
+	if b.settledAt.IsZero() {
 		return
 	}
-	if d := frontEndSettle - b.now().Sub(b.movedAt); d > 0 {
+	if d := b.settledAt.Sub(b.now()); d > 0 {
 		b.pause(min(d, frontEndSettle)) // a clock set back meanwhile waits no longer
 	}
-	b.movedAt = time.Time{}
+	b.settledAt = time.Time{}
 }
 
 // Worker is nil: the composition starts the acquisition worker itself

@@ -49,8 +49,9 @@ type panelPort struct {
 	// the data captured across one.
 	scaleGen atomic.Uint64
 
-	// moved: a flush wrote an offset or level DAC since Arm last looked.
-	moved bool
+	// moved is the settling time of the offset and level DACs flushed since
+	// flushPanel last looked; 0: none was.
+	moved time.Duration
 
 	// lampLag hears how long a lamp word waited for its flush.
 	lampLag func(time.Duration)
@@ -150,8 +151,11 @@ func (p *panelPort) flush() (level bool, code uint16) {
 	p.offDirty = [2]bool{}
 	p.mu.Unlock()
 	p.flushLamps()
-	p.moved = p.moved || level || offDirty[0] || offDirty[1]
+	if level {
+		p.moved = max(p.moved, levelSettle)
+	}
 	if offDirty[0] || offDirty[1] {
+		p.moved = max(p.moved, frontEndSettle)
 		p.scaleGen.Add(1)
 	}
 	if offDirty[0] && !p.pair(cs3OffC1Lo, cs3OffC1Hi, off[0]) {

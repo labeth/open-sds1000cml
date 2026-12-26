@@ -96,18 +96,23 @@ func TestTheFrontEndSettlesBeforeTheArm(t *testing.T) {
 	if _, err := b.FrontEnd().Set(0, c); err != nil {
 		t.Fatal(err)
 	}
-	step("a new V/div", "range", "offset", "settle 2ms", "arm")
+	step("a new V/div", "range", "offset", "settle 50ms", "arm")
 	step("the next arm", "arm")
 	b.StageOffsetDAC(0, 9100)
-	step("a new offset", "offset", "settle 2ms", "arm")
+	step("a new offset", "offset", "settle 50ms", "arm")
 	b.StageLevelDAC(31000)
 	step("a new level", "level", "settle 2ms", "arm")
 
 	// Written by the owner's own turn just before: what is left is waited.
 	b.StageOffsetDAC(0, 9200)
 	b.Platform().Service()
-	now = now.Add(1500 * time.Microsecond)
-	step("half settled", "settle 500µs", "arm")
+	now = now.Add(35 * time.Millisecond)
+	step("half settled", "settle 15ms", "arm")
+	b.StageOffsetDAC(0, 9250)
+	b.Platform().Service()
+	now = now.Add(10 * time.Millisecond)
+	b.StageLevelDAC(31100)
+	step("a level after an offset", "level", "settle 40ms", "arm")
 	b.StageOffsetDAC(0, 9300)
 	b.Platform().Service()
 	now = now.Add(time.Second)
@@ -138,5 +143,24 @@ func TestAPlainReArmWaitsForNothing(t *testing.T) {
 	}
 	if sleeps != 0 || len(o.log) != 100 || slices.ContainsFunc(o.log, func(s string) bool { return s != "arm" }) {
 		t.Errorf("100 plain re-arms: %d waits, steps %v", sleeps, o.log)
+	}
+}
+
+// A roll that starts while the front end settles leaves out what is captured
+// until it has.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-015
+func TestARollStartsOnASettledFrontEnd(t *testing.T) {
+	b := New(Config{Memory: &fakeMem{freezeAt: 3, caps: map[string]bool{}}, Panel: &cs3Log{}})
+	now := time.Unix(1000, 0)
+	b.SetLog(nil, func() time.Time { return now })
+	b.StageOffsetDAC(0, 9100)
+	b.Platform().Service()
+	b.plan.Mode = hal.RollMode
+	b.plan.Request.TimePerDivS = .1
+	if err := b.rollStart(hal.StreamSpec{Channels: []int{0}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.roll.settle.Sub(now); got != frontEndSettle {
+		t.Errorf("chunks are kept from %v after the offset on, want %v", got, frontEndSettle)
 	}
 }
