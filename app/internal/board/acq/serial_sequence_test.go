@@ -3,6 +3,7 @@
 package acq
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/labeth/open-dso-core/decode"
@@ -32,6 +33,19 @@ func TestPlanSequence(t *testing.T) {
 	c = PlanSequence(core.SerialParams{Proto: core.SerI2C, Bytes: []int{1, 2, 3, 4, 5}})
 	if c.Length != 5 || c.Qualify || c.Elements[0] != (sramcapture.SequenceElement{Kind: 2, Value: 1, Mask: 0x1ff}) {
 		t.Fatalf("I2C %+v", c)
+	}
+	// An I2C START is followed by the address byte: the receiver sends START,
+	// the address with its flag, then the data.
+	addr := sramcapture.SequenceElement{Kind: 2, Value: 0x100, Mask: 0x100}
+	c = PlanSequence(core.SerialParams{Proto: core.SerI2C, Pattern: []core.PatternElem{{Kind: 1}, {Kind: 2, Value: 0x12, Mask: 0xff}}})
+	if want := []sramcapture.SequenceElement{{Kind: 1}, addr, {Kind: 2, Value: 0x12, Mask: 0x1ff}}; c.Length != 3 || !slices.Equal(c.Elements[:3], want) {
+		t.Fatalf("I2C SOF 12 %+v", c)
+	}
+	if c = PlanSequence(core.SerialParams{Proto: core.SerI2C, Pattern: []core.PatternElem{{Kind: 1}}}); c.Length != 2 || c.Elements[1] != addr {
+		t.Fatalf("I2C SOF %+v", c)
+	}
+	if c = PlanSequence(core.SerialParams{Proto: core.SerI2C, Pattern: append([]core.PatternElem{{Kind: 1}}, make([]core.PatternElem, 31)...)}); c.Length != 0 {
+		t.Fatalf("I2C SOF and 31 units take 33 elements: %+v", c)
 	}
 	c = PlanSequence(core.SerialParams{Proto: core.SerManchester, Bits: 16, Pattern: []core.PatternElem{{Kind: 2, Value: 0xA50A, Mask: 0xFF0F}}})
 	if c.Length != 1 || c.Elements[0] != (sramcapture.SequenceElement{Kind: 2, Value: 0xA50A, Mask: 0xFF0F}) || !c.EndBadValue {
