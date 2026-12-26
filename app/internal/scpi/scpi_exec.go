@@ -253,7 +253,9 @@ func (h *Handler) reset(c *core.Call) {
 	h.trmd = "AUTO"
 	c.SetHeaderMode(core.HeaderShort)
 	h.wfSP, h.wfNP, h.wfFP, h.wfSN = 1, 0, 0, 0
-	h.invs.Store(0)
+	for ch := range 2 { // told to the trigger's level and slope, which went with the trace
+		h.SetInverted(ch, false)
+	}
 	h.tra = [2]bool{true, true}
 	h.cpl = [2]string{"D1M", "D1M"}
 	h.attn = [2]float64{1, 1}
