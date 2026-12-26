@@ -249,6 +249,9 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 	w.sRate, w.sEvery, w.sBank = 0, 0, 0
 	w.sBacklog, w.sSpin, w.sRateAt = false, time.Time{}, time.Time{}
 	if on {
+		if d, ok := w.bus.(*Dev); ok {
+			d.forgetStreamTiming()
+		}
 		if err := w.holdStreamRing(); err != nil {
 			w.sOn = false
 			return err

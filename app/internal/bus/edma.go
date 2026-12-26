@@ -112,10 +112,10 @@ type edmaDrainer struct {
 	// end (the stream pump's banks: at the fabric's fastest stream the bus
 	// is busy most of the time, and polling it kept the core from the app).
 	// nsPerWord is the transfer time a 16-bit word learned from transfers
-	// polled from their start; every yieldLearn-th one is.
+	// polled from their start (yieldLearn, learnWords).
 	yield     bool
 	nsPerWord float64
-	transfers int
+	transfers int // since the last it was learned from
 	// slack is how much earlier than the transfer's end a yield sleep asks
 	// to wake: learned from the polls left after each sleep, so a prompt
 	// wake (the real-time worker) does not poll most of the slack away.
@@ -126,8 +126,16 @@ type edmaDrainer struct {
 	pinned []*dmaBuf
 }
 
-// yieldLearn: one transfer in this many is polled whole to learn its time.
+// yieldLearn: once in this many transfers one is polled whole to learn its time.
 const yieldLearn = 32
+
+// learnWords is the shortest transfer its time is learned from: a shorter one
+// is mostly its set-up and the clock calls about it.
+const learnWords = wordsPage / 2
+
+// maxNsPerWord bounds the time learned: a word takes some 50 ns, about 180 at
+// the slow timing. More was a transfer that something held up.
+const maxNsPerWord = 400
 
 // yieldOvershoot is how much longer than asked the device sleeps (about
 // 110 us): a sleep through a transfer asks that much less.
@@ -310,9 +318,9 @@ func (e *edmaDrainer) runParam(src, dst, bcnt uint32) bool {
 	learn, slept := false, false
 	if e.yield {
 		e.transfers++
-		learn = e.nsPerWord == 0 || e.transfers%yieldLearn == 0
+		learn = bcnt >= learnWords && (e.nsPerWord == 0 || e.transfers >= yieldLearn)
 		if learn {
-			t0 = time.Now()
+			t0, e.transfers = time.Now(), 0
 		} else if d := time.Duration(e.nsPerWord * float64(bcnt)); d >= minYieldSleep {
 			// The shortest sleep outlasts a page's transfer (about 100 us):
 			// the bank is late by the difference, which the fabric's FIFO
@@ -337,8 +345,8 @@ func (e *edmaDrainer) runParam(src, dst, bcnt uint32) bool {
 				}
 			}
 			e.cc.W(offShadow0+offICR+hi, cb)
-			if learn && bcnt > 0 {
-				e.nsPerWord = float64(time.Since(t0)) / float64(bcnt)
+			if learn {
+				e.nsPerWord = min(float64(time.Since(t0))/float64(bcnt), maxNsPerWord)
 			}
 			return true
 		}
@@ -370,6 +378,14 @@ func (d *Dev) SetStreamYield(on bool) bool {
 	}
 	d.edma.yield = on
 	return true
+}
+
+// forgetStreamTiming has the next stream learn a transfer's time afresh.
+// TRLC-LINKS: REQ-SDS-035
+func (d *Dev) forgetStreamTiming() {
+	if d.edma != nil {
+		d.edma.nsPerWord, d.edma.slack, d.edma.transfers = 0, 0, 0
+	}
 }
 
 // drainWords drains n words from the fixed pop port at src into dst — one

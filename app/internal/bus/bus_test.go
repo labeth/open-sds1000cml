@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labeth/open-sds1000-board/iface"
 )
@@ -445,4 +446,65 @@ func TestNoDMAWithoutTheCacheDriver(t *testing.T) {
 		t.Fatalf("with a driver: %v", err)
 	}
 	d.close()
+}
+
+// slowCC is a DMA whose every transfer takes at least wait.
+type slowCC struct {
+	*fakeCC
+	wait time.Duration
+	from time.Time
+}
+
+func (c *slowCC) W(off, v uint32) {
+	c.fakeCC.W(off, v)
+	if off == offShadow0+offESR+4 {
+		c.from = time.Now()
+	}
+}
+
+func (c *slowCC) R(off uint32) uint32 {
+	if off == offShadow0+offIPR+4 && time.Since(c.from) < c.wait {
+		return 0
+	}
+	return c.fakeCC.R(off)
+}
+
+// The time a word takes is learned from transfers long enough to tell it: a
+// tiny one is mostly its set-up, and the pages after it slept milliseconds too
+// long. It is bounded too, and a new stream learns it afresh.
+// TRLC-LINKS: REQ-SDS-035
+func TestTheTransferTimeIsLearnedFromWholePages(t *testing.T) {
+	e, cc, _ := newFakeDrainer(20480)
+	slow := &slowCC{fakeCC: cc, wait: 100 * time.Microsecond}
+	e.cc, e.pollMax, e.yield = slow, 1<<30, true
+	run := func(words uint32) {
+		t.Helper()
+		if !e.runParam(burstPortPhys, 0x80001000, words) {
+			t.Fatal("the transfer did not end")
+		}
+	}
+	run(16)
+	if e.nsPerWord != 0 {
+		t.Fatalf("learned %.0f ns a word from 16 words", e.nsPerWord)
+	}
+	run(wordsPage)
+	if e.nsPerWord < 40 || e.nsPerWord > maxNsPerWord {
+		t.Fatalf("learned %.0f ns a word from a page in 100 us", e.nsPerWord)
+	}
+	e.nsPerWord = 50
+	for range 2 * yieldLearn {
+		run(16)
+	}
+	if e.nsPerWord != 50 {
+		t.Fatalf("tiny transfers changed it to %.0f ns", e.nsPerWord)
+	}
+	slow.wait = 20 * time.Millisecond // held up: no transfer takes this
+	run(wordsPage)
+	if e.nsPerWord != maxNsPerWord {
+		t.Fatalf("a held-up page: %.0f ns a word", e.nsPerWord)
+	}
+	(&Dev{edma: e}).forgetStreamTiming()
+	if e.nsPerWord != 0 || e.slack != 0 {
+		t.Fatal("a new stream keeps the old one's time")
+	}
 }
