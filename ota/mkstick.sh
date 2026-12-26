@@ -84,15 +84,17 @@ ver() { git -C "$repo" describe --tags --always --dirty 2>/dev/null || echo dev;
 
 # Lay the full tree (base OTA layout + the app slots) into a directory. Shared by
 # the mounted-stick, format, and zip paths.
+# The files belong to whoever writes the stick: FAT keeps no owner, and as root
+# (--format) cp -a fails there over files of the user who built them.
 write_files() {
   mnt=$1
-  cp -a "$tree/startup.sh" "$tree/commands" "$mnt/"
+  cp -R "$tree/startup.sh" "$tree/commands" "$mnt/"
   # License + safety text ride along on the stick (MIT requires the notice with
   # all copies; the takeover firmware reaches the user with safety text present).
-  [ -f "$repo/LICENSE" ]    && cp -a "$repo/LICENSE"    "$mnt/LICENSE.txt"
-  [ -f "$repo/SAFETY.txt" ] && cp -a "$repo/SAFETY.txt" "$mnt/SAFETY.txt"
-  [ -f "$repo/THIRD_PARTY_LICENSES.txt" ] && cp -a "$repo/THIRD_PARTY_LICENSES.txt" "$mnt/THIRD_PARTY_LICENSES.txt"
-  mkdir -p "$mnt/ota"; cp -a "$tree/ota/." "$mnt/ota/"
+  [ -f "$repo/LICENSE" ]    && cp "$repo/LICENSE"    "$mnt/LICENSE.txt"
+  [ -f "$repo/SAFETY.txt" ] && cp "$repo/SAFETY.txt" "$mnt/SAFETY.txt"
+  [ -f "$repo/THIRD_PARTY_LICENSES.txt" ] && cp "$repo/THIRD_PARTY_LICENSES.txt" "$mnt/THIRD_PARTY_LICENSES.txt"
+  mkdir -p "$mnt/ota"; cp -R "$tree/ota/." "$mnt/ota/"
   for d in A B staging; do mkdir -p "$mnt/agent-slots/$d"; done
   cp -f "$appbin"  "$mnt/agent-slots/A/app"
   cp -f "$appbin"  "$mnt/agent-slots/B/app"
@@ -180,8 +182,11 @@ format_stick() {
   mnt=$(mktemp -d)
   echo ">> mounting $part -> $mnt ..."
   mount "$part" "$mnt"
+  # A step that fails leaves no stick mounted behind.
+  trap 'umount "$mnt" 2>/dev/null; rmdir "$mnt" 2>/dev/null' EXIT
   populate "$mnt"
   umount "$mnt"; rmdir "$mnt"
+  trap - EXIT
   echo ">> $dev is ready. Move it to the scope and REBOOT (power-cycle) the scope;"
   echo "   it will boot straight into the clean-room app. Then: checkdev.sh <ip>"
 }

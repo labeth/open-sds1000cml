@@ -211,6 +211,7 @@ agent_loop() {
         bin=$(agent_slot_path "$active")
         log "agent-start slot=$active"
         rotate_log "$AGENTLOG"
+        rotate_log "$LOG"
         # Clear any stale intent marker so only THIS run's exit is classified.
         # One that cannot be removed (a read-only stick) says nothing.
         rm -f "$OTA_DIR/agent.intent" "$OTA_DIR/agent.updated" 2>/dev/null

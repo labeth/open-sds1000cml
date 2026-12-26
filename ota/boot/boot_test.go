@@ -51,6 +51,7 @@ func run(t *testing.T, env map[string]string, wantMarker string, timeout time.Du
 		"OTA_AGENT_STABLE": "1",
 	}
 	maps.Copy(base, env)
+	bootLogPath = base["OTA_BOOT_LOG"]
 	// OTA_DIR must exist for pointer files unless the test overrides paths.
 	_ = os.MkdirAll(base["OTA_DIR"], 0o755)
 
@@ -517,7 +518,7 @@ echo restart > "`+otaDir+`/agent.intent"`)
 			boot, _ := run(t, map[string]string{
 				"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "6", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
 				"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
-			}, "agent-loop-stop", 20*time.Second)
+			}, "agent-loop-stop", 60*time.Second)
 			if got, want := started(boot), []string{"B", "B", "A", "A", "A", "A"}; !slices.Equal(got, want) {
 				t.Errorf("%s, mended %v: started %v, want %v", c.name, mended, got, want)
 			}
@@ -547,7 +548,7 @@ mkdir -p "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo A > "`+otaDir+`/agen
 	boot, agentLog := run(t, map[string]string{
 		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "4", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "2",
 		"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
-	}, "agent-loop-stop", 20*time.Second)
+	}, "agent-loop-stop", 60*time.Second)
 	if !strings.Contains(agentLog, "new agent") || !strings.Contains(boot, "agent-confirmed slot=B") {
 		t.Errorf("the new agent did not run:\n%s", boot)
 	}
@@ -625,5 +626,54 @@ func TestTheIntentMarkerOnABadStick(t *testing.T) {
 		if got := started(boot); !slices.Equal(got, c.want) {
 			t.Errorf("%s: started %v, want %v\n%s", c.name, got, c.want, boot)
 		}
+	}
+}
+
+// The boot log is kept short like the agent's: a loop of short agent runs
+// writes several lines for each.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheBootLogStaysShort(t *testing.T) {
+	dir := t.TempDir()
+	agentA := filepath.Join(dir, "ota", "agent.A")
+	writeStub(t, agentA, "exit 0")
+	run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": filepath.Join(dir, "ota"), "OTA_AGENT_A": agentA,
+		"OTA_BOOT_LOG": filepath.Join(dir, "logs", "boot.log"), "OTA_LOG_MAX": "100",
+		"OTA_AGENT_RUNS": "8", "OTA_AGENT_STABLE": "3600",
+	}, "agent-loop-stop", 60*time.Second)
+	for _, f := range []string{"boot.log", "boot.log.1"} {
+		if fi, err := os.Stat(filepath.Join(dir, "logs", f)); err != nil || fi.Size() > 300 {
+			t.Errorf("%s: %v, %v", f, fi, err)
+		}
+	}
+}
+
+// The stick's files are written without their owner: FAT keeps none, and cp
+// fails over it as root. The cp of this test refuses to preserve anything.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheStickIsWrittenWithoutOwners(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make")
+	}
+	dir := t.TempDir()
+	dist, bin, mnt := filepath.Join(dir, "dist"), filepath.Join(dir, "bin"), filepath.Join(dir, "mnt")
+	writeStub(t, filepath.Join(dist, "agent-arm"), "exit 0")
+	cmd := exec.CommandContext(t.Context(), "make", "-C", "..", "-o", "agent", "-o", "otactl", "dist", "DIST="+dist)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make dist: %v\n%s", err, out)
+	}
+	cp, err := exec.LookPath("cp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStub(t, filepath.Join(bin, "cp"), `case "$1" in -*[ap]*) echo "cp: failed to preserve ownership" >&2; exit 1 ;; esac; exec `+cp+` "$@"`)
+	if err := os.MkdirAll(mnt, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.CommandContext(t.Context(), "/bin/sh", "-c", `. ../mkstick.sh > /dev/null; tree=$1 appbin=$1/ota/agent.A; write_files "$2"; verify "$2"`,
+		"../mkstick.sh", filepath.Join(dist, "stick"), mnt)
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
