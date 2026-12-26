@@ -595,8 +595,8 @@ const decodedIdlePause = time.Millisecond
 
 // decodedIdle is the owner loop's pass while a decoded capture runs: the
 // events are pumped elsewhere, so it waits on the FIFO service, or a little
-// between passes when the worker builds the lines (a pass with nothing to
-// do spun a whole core).
+// between passes when the worker holds the events or builds the lines (a pass
+// with nothing to do spun a whole core).
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
 func (d *DecodedStreams) decodedIdle() {
 	if d.decodedError != nil {
@@ -608,7 +608,7 @@ func (d *DecodedStreams) decodedIdle() {
 			d.decodedError = err
 		}
 		d.decodedService.maxPause = max(d.decodedService.maxPause, time.Since(stage))
-	} else if d.decodedLines {
+	} else {
 		d.h.clock().Sleep(decodedIdlePause)
 	}
 }

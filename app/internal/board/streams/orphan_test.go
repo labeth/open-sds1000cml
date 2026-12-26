@@ -96,3 +96,23 @@ func TestAStreamNobodyWaitsForDoesNotStart(t *testing.T) {
 		t.Fatalf("%v, active %v", err, d.Active())
 	}
 }
+
+// The owner's pass waits a little while a decoded capture runs in any mode: without
+// the line mode and with no service of its own it asked the worker without a pause.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
+func TestADecodedCapturePassWaits(t *testing.T) {
+	for _, lines := range []bool{false, true} {
+		d, _ := reloadStreams(t, &loadRecorder{})
+		h, ok := d.h.(*boardHost)
+		if !ok {
+			t.Fatal("no board host")
+		}
+		c := &handClock{now: time.Unix(1000, 0)}
+		h.clk = c.clock()
+		d.decodedSession, d.decodedLines = &sramcapture.DecodedCapture{}, lines
+		at := c.now
+		if d.decodedIdle(); !c.now.After(at) {
+			t.Errorf("lines %v: no wait", lines)
+		}
+	}
+}
