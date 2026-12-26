@@ -92,6 +92,10 @@ func TestCoreHUDOverTheModel(t *testing.T) {
 		if !ok {
 			t.Fatalf("no recorded HUD for %q", s.name)
 		}
+		if huds[1].ScaleGen == 0 {
+			t.Errorf("%s: the HUD does not say of which settings it is", s.name)
+		}
+		huds[1].ScaleGen = 0 // a count of the settings made, not one of them
 		if d := hudFieldsDiffer(huds[0], huds[1]); len(d) > 0 {
 			t.Errorf("%s: over the model the HUD differs in %v", s.name, d)
 		}
