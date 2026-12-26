@@ -43,6 +43,7 @@ func refReply(s *Server, cols int, full bool, since uint64) wire.FrameReply {
 	s.sc.WithFrame(func(f *sample.Frame) {
 		rep = s.buildReply(f, cols, full, since, off, vpc, posFrac, st.Running && !st.Single)
 	})
+	rep.As = [2]wire.ReadAs{{Probe: 1}, {Probe: 1}} // no probe factor and no invert is set
 	return rep
 }
 
