@@ -123,6 +123,43 @@ func TestEveryDecodedStreamAsksForTheMemory(t *testing.T) {
 	}
 }
 
+// The system says there is room and the worker, asked for the ring, that there is not:
+// the stream is refused with the worker's reason before what runs is halted and an
+// image is loaded, and for the seconds that stands the panel, which asks each second,
+// is told it without another try.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035, REQ-SDS-240
+func TestASoftStreamTakesTheRingBeforeTheImage(t *testing.T) {
+	images, bus := &loadRecorder{bits: true}, &roomBus{err: errors.New("bus worker: " + errShort.Error())}
+	d, b := roomStreams(t, bus, images)
+	b.SetRoomLook(func() error { return nil })
+	p := SerialParams{Proto: core.SerDMX, Baud: 250e3, Threshold: 128, HaveThr: true}
+	if _, err := d.BeginDecodedStream(t.Context(), p, StreamManual, 0); !refusedShort(err) || len(images.loads) != 0 {
+		t.Fatalf("%v, loaded %v", err, images.loads)
+	}
+	if err := d.StreamSource().(interface{ StreamRoom() error }).StreamRoom(); !refusedShort(err) { //nolint:errcheck,forcetypeassert // the panel's own question
+		t.Errorf("the panel is told %v", err)
+	}
+}
+
+// A soft stream that ends before its first step gives the ring back.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func TestASoftStreamEndedAtOnceGivesTheRingBack(t *testing.T) {
+	bus := &roomBus{}
+	d, b := roomStreams(t, bus, &loadRecorder{bits: true})
+	b.SetRoomLook(func() error { return nil })
+	p := SerialParams{Proto: core.SerDMX, Baud: 250e3, Threshold: 128, HaveThr: true}
+	id, err := d.BeginDecodedStream(t.Context(), p, StreamManual, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.EndDecodedCapture(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if bus.taken != 1 || bus.given != 1 {
+		t.Errorf("the ring taken %d times, given back %d", bus.taken, bus.given)
+	}
+}
+
 // A page's decoded capture is refused the same way, and the events' buffer is not
 // made before events come.
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-035
@@ -155,7 +192,8 @@ func TestASoftStreamWithoutTheRingEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 		b := acq.New(acq.Config{Memory: capture, Panel: bus})
-		b.SetImages(&loadRecorder{bits: true})
+		images := &loadRecorder{bits: true}
+		b.SetImages(images)
 		b.SetRoomLook(func() error { return nil })
 		d := NewBoardStreams(b, bus, t.Logf)
 		d.Attach(&ownerRecorder{})
@@ -164,8 +202,9 @@ func TestASoftStreamWithoutTheRingEnds(t *testing.T) {
 		s.phase, s.ring, s.bits = softStreaming, ring, false
 		s.id = sramcapture.RecordIdentity{Epoch: softEpochBase | 1, Record: 1}
 		d.soft = s
+		d.h.noteStreamLoss(0) // the next start loads the image again
 		d.softStep()
-		if s.phase != softDone || !refusedShort(s.err) || s.streaming || bus.taken != 0 {
+		if s.phase != softDone || !refusedShort(s.err) || s.streaming || bus.taken != 0 || len(images.loads) != 0 {
 			t.Fatalf("ring %v: phase %d, %v, taken %d", ring, s.phase, s.err, bus.taken)
 		}
 		if _, err := d.softStatus(s.id); !refusedShort(err) {

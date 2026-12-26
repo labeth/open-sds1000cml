@@ -120,15 +120,25 @@ func (b *Board) ringWhy() string {
 	if _, ok := b.panel.bus.(streamHolder); !ok || b.pkRoom.held.Load() {
 		return ""
 	}
-	now := b.now().UnixNano()
-	if left := b.pkRoom.till.Load() - now; left > 0 && left <= int64(ringShortFor) {
-		return *b.pkRoom.why.Load()
+	if why := b.ringRefused(); why != "" {
+		return why
 	}
+	now := b.now().UnixNano()
 	if at := b.pkRoom.at.Load(); at == 0 || now-at > int64(peakRoomEvery) || now < at {
 		return b.lookRoom()
 	}
 	if why := b.pkRoom.why.Load(); why != nil {
 		return *why
+	}
+	return ""
+}
+
+// ringRefused is why the worker refused the ring, for ringShortFor after it did; ""
+// then. ANY.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-035
+func (b *Board) ringRefused() string {
+	if left := b.pkRoom.till.Load() - b.now().UnixNano(); left > 0 && left <= int64(ringShortFor) {
+		return *b.pkRoom.why.Load()
 	}
 	return ""
 }
@@ -152,9 +162,10 @@ func (b *Board) lookRoom() string {
 func (b *Board) SetRoomLook(look func() error) { b.pkRoom.look = look }
 
 // StreamRoom refuses a stream while the scope has not the memory for one; nil
-// when it has, and on a board without a worker. The ring of a stream that runs
-// counts as there: it is given back before the next starts. Every stream asks it before it touches anything: those of the ring
-// (the roll's Stream, Peak, SOUND, the buses decoded in software) through
+// when it has, and on a board without a worker. What the worker refused stays refused
+// for ringShortFor. The ring of a stream that runs counts as there: it is given back
+// before the next starts. Every stream asks it before it touches anything: those of
+// the ring (the roll's Stream, Peak, SOUND, the buses decoded in software) through
 // TakeRing, and those the FPGA decodes, which take no ring but fill the
 // worker's transcript and the app's while they run: started with less, the
 // kernel ended the worker 19 s later. ANY.
@@ -173,7 +184,11 @@ func (b *Board) StreamRoom() error {
 		}
 		return nil
 	}
-	if why := b.lookRoom(); why != "" {
+	why := b.ringRefused() // the system's word may differ, and each try costs one
+	if why == "" {
+		why = b.lookRoom()
+	}
+	if why != "" {
 		return hal.RefuseNow("stream", why)
 	}
 	return nil

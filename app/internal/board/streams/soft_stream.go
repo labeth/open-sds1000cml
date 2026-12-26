@@ -79,6 +79,7 @@ type softStream struct {
 	value   int
 	mask    int
 	gapFree bool
+	ringed  bool // it holds the ring's memory
 	quiet   float64
 	phase   softPhase
 	err     error
@@ -411,6 +412,16 @@ func (d *DecodedStreams) beginSoftStream(ctx context.Context, p SerialParams, tr
 			return nil, fmt.Errorf("this build has no %s FPGA image to stream %s", want, dec.Name)
 		}
 		d.h.soundYield()
+		if gapFree {
+			if err := d.takeRing(s); err != nil {
+				return nil, err
+			}
+			defer func() {
+				if d.soft != s { // refused after all
+					d.giveRing(s)
+				}
+			}()
+		}
 		if err := d.h.memory().Halt(ctx); err != nil {
 			return nil, err
 		}
@@ -545,6 +556,26 @@ func (s *softStream) modeText(elapsed time.Duration) string {
 	return t
 }
 
+// takeRing takes the memory of the ring for stream s: before an FPGA image is loaded
+// for it, which one refused would load for nothing at each try.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func (d *DecodedStreams) takeRing(s *softStream) error {
+	if err := d.h.board().TakeRing(); err != nil {
+		return err
+	}
+	s.ringed = true
+	return nil
+}
+
+// giveRing gives the ring's memory back if stream s holds it.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-035
+func (d *DecodedStreams) giveRing(s *softStream) {
+	if s.ringed {
+		s.ringed = false
+		d.h.board().GiveRing()
+	}
+}
+
 // softStreamStart starts the stream image's continuous peak stream.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240, REQ-SDS-035
 func (d *DecodedStreams) softStreamStart(s *softStream) error {
@@ -552,12 +583,17 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 	if s.bits {
 		image = acq.ImageBits
 	}
-	if err := d.h.freshStreamImage(image); err != nil {
-		return err
-	}
 	plan := softPlan{log: int(s.log), period: s.period, bits: s.bits}
 	if r := plan.wordRate(); r > decode.StreamBusWords {
 		return fmt.Errorf("a stream of %.3g M words a second is past the bus's %.3g M", r/1e6, decode.StreamBusWords/1e6)
+	}
+	// Taken as it began too; a roll stream that ran on until now gave it back.
+	if err := d.takeRing(s); err != nil {
+		return err
+	}
+	if err := d.h.freshStreamImage(image); err != nil {
+		d.giveRing(s)
+		return err
 	}
 	ch := uint8(s.p.ChA & 1)
 	cfg := sramcapture.Config{
@@ -581,15 +617,12 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		}
 		return nil
 	}
-	if err := d.h.board().TakeRing(); err != nil {
-		return err
-	}
 	if s.ring {
 		// The on-chip stream's slack is 33 ms at the most a ring plan
 		// streams: the worker's pump is running before the stream starts (it
 		// waits for it), so the first words do not wait for its set-up.
 		if err := pump(); err != nil {
-			d.h.board().GiveRing()
+			d.giveRing(s)
 			return err
 		}
 	}
@@ -597,7 +630,7 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		func(c sramcapture.Config) error { return d.h.memory().StartStream(ctx, c, true, true, plan.pace()) }, d.h.logf)
 	if err != nil {
 		s.pump = nil
-		d.h.board().GiveRing()
+		d.giveRing(s)
 		return err
 	}
 	now := d.h.clock().Now()
@@ -645,11 +678,11 @@ func (s *softStream) noteLost(now time.Time) {
 // softStreamStop ends the stream session, if one runs.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240, REQ-SDS-035
 func (d *DecodedStreams) softStreamStop(s *softStream) {
+	d.giveRing(s)
 	if !s.streaming {
 		return
 	}
 	s.pump = nil
-	d.h.board().GiveRing()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	if err := d.h.memory().StopStream(ctx); err != nil {
 		d.h.busErr(err)
