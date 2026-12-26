@@ -189,20 +189,26 @@ func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 // TRLC-LINKS: REQ-SDS-008, REQ-SDS-015
 func TestThePictureFollowsAKnob(t *testing.T) {
 	r, _ := tailRig(t)
-	turn := func(detent func(s *instrument.State, i int)) (shown uint64) {
-		time.Sleep(300 * time.Millisecond)
-		was := r.Model.Snapshot().Published
-		for i := range 60 {
-			r.set(func(s *instrument.State) { detent(s, i) })
-			time.Sleep(50 * time.Millisecond)
-		}
-		return r.Model.Snapshot().Published - was
+	// the settings take turns, so that a host busy for a while is as busy for each
+	names := [3]string{"horizontal", "V/div", "offset"}
+	detents := [3]func(s *instrument.State, i int){
+		func(s *instrument.State, i int) { s.DelayS = float64(i%2) * 100e-6 },
+		func(s *instrument.State, i int) { s.Channels[0].VoltsDiv = 1 + float64(i%2) },
+		func(s *instrument.State, i int) { s.Channels[0].OffsetV = float64(i%2) * .2 },
 	}
-	still := turn(func(s *instrument.State, i int) { s.DelayS = float64(i%2) * 100e-6 })
-	vdiv := turn(func(s *instrument.State, i int) { s.Channels[0].VoltsDiv = 1 + float64(i%2) })
-	offset := turn(func(s *instrument.State, i int) { s.Channels[0].OffsetV = float64(i%2) * .2 })
-	t.Logf("pictures of 60 detents: horizontal %d, V/div %d, offset %d", still, vdiv, offset)
-	if !raceBuild && (vdiv*2 < still || offset*2 < still) {
-		t.Errorf("pictures of 60 detents in 3 s: V/div %d, offset %d; %d of the horizontal position", vdiv, offset, still)
+	var shown [3]uint64
+	for i := range 60 * len(detents) {
+		k, n := i/10%len(detents), i%10
+		if n == 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
+		was := r.Model.Snapshot().Published
+		r.set(func(s *instrument.State) { detents[k](s, n+1) })
+		time.Sleep(50 * time.Millisecond)
+		shown[k] += r.Model.Snapshot().Published - was
+	}
+	t.Logf("pictures of 60 detents: %v %d", names, shown)
+	if !raceBuild && (shown[1]*2 < shown[0] || shown[2]*2 < shown[0]) {
+		t.Errorf("pictures of 60 detents in 3 s: %v %d", names, shown)
 	}
 }
