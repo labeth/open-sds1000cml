@@ -113,3 +113,19 @@ func TestProbeReportShape(t *testing.T) {
 		}
 	}
 }
+
+// The programs named are main packages of this repository: a renamed one
+// would make the agent refuse every update.
+// TRLC-LINKS: REQ-SDS-122
+func TestImagesAreThisRepositorys(t *testing.T) {
+	app, ag := (*Board)(nil).Images()
+	for _, p := range []string{app, ag} {
+		rel, ok := strings.CutPrefix(p, "github.com/labeth/open-sds1000cml/")
+		if !ok {
+			t.Errorf("%s is not of this repository", p)
+		}
+		if _, err := os.Stat("../../../" + rel + "/main.go"); err != nil {
+			t.Error(err)
+		}
+	}
+}

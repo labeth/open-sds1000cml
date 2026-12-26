@@ -86,6 +86,7 @@ type Board struct {
 var (
 	_ agent.Board    = (*Board)(nil)
 	_ agent.Attacher = (*Board)(nil)
+	_ agent.Imager   = (*Board)(nil)
 )
 
 // New finds the inherited boot descriptors named by bc.
@@ -129,6 +130,13 @@ func (b *Board) Watchdog() (hal.Watchdog, bool) { return b.wd, true }
 func (b *Board) LaunchEnv() ([]string, []*os.File) {
 	b.launched.Store(true)
 	return []string{"SCOPE_GPMC=" + b.bc.GpmcDev}, nil
+}
+
+// Images is this scope's app and agent, by their main packages: the only
+// programs an update installs.
+// TRLC-LINKS: REQ-SDS-122
+func (b *Board) Images() (app, agentPath string) {
+	return "github.com/labeth/open-sds1000cml/app/cmd/app", "github.com/labeth/open-sds1000cml/ota/cmd/agent"
 }
 
 // Alive reports whether pid runs.
