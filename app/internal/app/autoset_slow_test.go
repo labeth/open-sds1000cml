@@ -69,12 +69,19 @@ func TestAutosetFitsTheSameEveryTime(t *testing.T) {
 func TestAutosetOfABusIsOneAnswer(t *testing.T) {
 	const rigs, presses = 10, 10
 	starts := [][3]string{{}, {"5us", "500mV", "0V"}, {"100us", "2V", "0V"}, {"2ms", "200mV", "0V"}, {"1us", "1V", "-3V"}}
+	atOnce := rigs
+	if raceBuild { // as many as the host gives their captures in time: AUTO ends when none comes for 4 s
+		atOnce = 2
+	}
+	turn := make(chan struct{}, atOnce)
 	var mu sync.Mutex
 	got := map[string]int{}
 	t.Run("rigs", func(t *testing.T) {
 		for i := range rigs {
 			t.Run(strconv.Itoa(i), func(t *testing.T) {
 				t.Parallel()
+				turn <- struct{}{}
+				defer func() { <-turn }()
 				at := rand.New(rand.NewSource(int64(i)))
 				b := siggen.NewBank(2)
 				bus := fmt.Sprintf(",200000,3.3,1.65,data=9f3ac5170081e42b,idle=97e-6,noise=%g", []float64{.01, .04}[i%2])
