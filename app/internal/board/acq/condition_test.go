@@ -4,6 +4,7 @@ package acq
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -47,6 +48,37 @@ func TestScreenWindow(t *testing.T) {
 	}
 }
 
+// offsetMem recalls a flat line at code 128 as the converters of cal digitize it: each
+// with its own offset.
+type offsetMem struct {
+	rampMem
+	cal *InterleaveCalibration
+}
+
+// TRLC-LINKS: REQ-SDS-016
+func (m *offsetMem) RecallForward(_ context.Context, offset, count uint32, dst io.Writer) (int64, error) {
+	b := make([]byte, 4*count)
+	for i := range b {
+		off := m.cal.Offset[i%2]
+		b[i] = byte(128 + int(off[(2*int(offset)+i/2)%len(off)]))
+	}
+	n, err := dst.Write(b)
+	return int64(n), err
+}
+
+// TRLC-LINKS: REQ-SDS-016
+func (m *offsetMem) RecallReadsOf(ctx context.Context, md sramcapture.Metadata, reads ...sramcapture.RecordRead) error {
+	for _, r := range reads {
+		if r.Bucket != 0 {
+			return m.rampMem.RecallReadsOf(ctx, md, reads...)
+		}
+		if _, err := m.RecallForward(ctx, r.Offset, r.Count, r.Dst); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Read conditions what it read: a full-rate main window gets the
 // calibration's precision words in the frame's storage, an envelope main
 // window loses the converters' offsets and is in time order, a view
@@ -55,9 +87,11 @@ func TestScreenWindow(t *testing.T) {
 // TRLC-LINKS: REQ-SDS-016, REQ-SDS-040
 func TestReadConditions(t *testing.T) {
 	m := &fakeMem{freezeAt: 1, caps: map[string]bool{}}
-	b := New(Config{Memory: rampMem{m}, Panel: &cs3Log{}})
+	mem := &offsetMem{rampMem: rampMem{m}}
+	b := New(Config{Memory: mem, Panel: &cs3Log{}})
 	b.ProbeImage(func(string, ...any) {})
 	cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}, Offset: [2][5]float64{{1, -1, 0, 0, 0}, {2, -2, 0, 0, 0}}}
+	mem.cal = cal
 	b.SetInterleaveCalibration(cal)
 	b.SetRecordScale([2]float64{1, 1})
 	md := sramcapture.Metadata{Length: 8192, TriggerIndex: 4096, SamplesPerWord: 2, Decimation: 1, SampleRateHz: 500e6, Revision: 10}
@@ -71,8 +105,8 @@ func TestReadConditions(t *testing.T) {
 		}
 	}
 	f := RecordFrame(4096)
-	store := make([]uint16, 0, 4096)
-	f.Traces[0].Precision, f.Traces[1].Precision = store, store
+	store := [2][]uint16{make([]uint16, 0, 4096), make([]uint16, 0, 4096)}
+	f.Traces[0].Precision, f.Traces[1].Precision = store[0], store[1]
 	f.SampleS = 2e-9
 	read(Window(md, sample.Main, 3072, 2048, 0), f)
 	if len(raw[0]) != 4096 {
@@ -81,8 +115,16 @@ func TestReadConditions(t *testing.T) {
 	if f.Cond.Filter == "" {
 		t.Fatal("a full-rate main window not conditioned")
 	}
-	if p := f.Precision(0); p != nil && (len(p) != 4096 || &p[:1][0] != &store[:1][0]) {
-		t.Fatalf("precision words %d, not in the caller's storage", len(p))
+	for ch := range 2 {
+		p := f.Precision(ch)
+		if len(p) != 4096 || &p[:1][0] != &store[ch][:1][0] {
+			t.Fatalf("C%d: precision words %d, not in the caller's storage", ch+1, len(p))
+		}
+		for i, v := range p { // the converters' offsets are gone
+			if v < 128<<8-8 || v > 128<<8+8 {
+				t.Fatalf("C%d: sample %d of a flat line reads %#x (code %d)", ch+1, i, v, raw[ch][i])
+			}
+		}
 	}
 	env := RecordFrame(2 * 512)
 	env.SampleS = 2e-9
