@@ -516,14 +516,16 @@ func (b *Board) peakRead(req hal.ReadRequest, dst []*sample.Frame) error {
 		if w.Points <= 0 {
 			w.Points = int(w.Span / 2)
 		}
-		at := (w.StartSample + 2*int64(m.TriggerIndex)) / 2
-		words := w.Span / 2
-		if w.StartSample%2 != 0 || w.Span%2 != 0 || at < 0 || words <= 0 || at+words > int64(m.Length) {
+		// the words the window touches, of two samples each
+		from := w.StartSample + 2*int64(m.TriggerIndex)
+		at := from / 2
+		words := (from+w.Span+1)/2 - at
+		if from < 0 || w.Span <= 0 || at+words > int64(m.Length) {
 			return hal.Refuse("readout window", fmt.Sprintf("samples %d+%d from the trigger lie outside the record", w.StartSample, w.Span))
 		}
 		w.Points = min(w.Points, int(words))
-		n := int(words) / w.Points // words a bucket; the last one takes what is left over
-		w.Span = 2 * int64(n*w.Points)
+		w.StartSample, w.Span = 2*(at-int64(m.TriggerIndex)), 2*words
+		n := int(words) / w.Points // words a bucket, some of them one more when they do not come out even
 		f := dst[i]
 		if len(f.Traces) != 0 && f.Len() != 2*w.Points {
 			return ErrShortRead
@@ -532,10 +534,11 @@ func (b *Board) peakRead(req hal.ReadRequest, dst []*sample.Frame) error {
 		}
 		c := [2][]uint8{f.Codes8(0), f.Codes8(1)}
 		for j := range w.Points {
+			q0, q1 := int(at)+j*int(words)/w.Points, int(at)+(j+1)*int(words)/w.Points
 			for ch := range 2 {
 				lo, hi := uint8(255), uint8(0)
-				for q := range n {
-					v := b.pk.rec[4*(int(at)+j*n+q):]
+				for q := q0; q < q1; q++ {
+					v := b.pk.rec[4*q:]
 					lo, hi = min(lo, v[ch]), max(hi, v[2+ch])
 				}
 				c[ch][2*j], c[ch][2*j+1] = lo, hi
@@ -549,6 +552,10 @@ func (b *Board) peakRead(req hal.ReadRequest, dst []*sample.Frame) error {
 			f.Traces[ch].Valid = f.Len()
 		}
 		b.stateFrame(f, sized{on: true, w: w, bucket: 2 * n, fabric: true})
+		more := float64(words) / float64(n*w.Points) // a bucket's mean length, in n words
+		f.SampleS *= more
+		f.TriggerAt /= more
+		f.WinPoints = int(math.Round(float64(f.WinPoints) / more))
 		f.Cond.Filter = "peak detect: the extremes of every sample"
 		f.Traces = keepChannels(f.Traces, w.Channels)
 	}

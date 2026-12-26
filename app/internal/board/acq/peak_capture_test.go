@@ -287,3 +287,59 @@ func TestPeakCaptureWaitsOutAnOffsetMoved(t *testing.T) {
 		}
 	}
 }
+
+// A zoomed window of a peak capture that is no multiple of its buckets is drawn whole,
+// each word at its own time, and one that starts or ends between two words is read too.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-040
+func TestPeakZoomKeepsItsTime(t *testing.T) {
+	b, m, p, _ := newPeakBoard(t)
+	plan := stagePeak(t, b, 500e-6, hal.Rising)
+	a, ctx := b.Acquirer(), context.Background()
+	if err := a.Arm(); err != nil {
+		t.Fatal(err)
+	}
+	p.add(100, 100, 101)
+	if _, err := a.Wait(ctx, 0); !errors.Is(err, hal.ErrTimeout) {
+		t.Fatal(err)
+	}
+	level := b.StagedTrigger().TriggerLevel
+	p.add(40000, 100, 101)
+	at := p.first + uint64(len(p.words)/4)
+	p.add(1, level-20, level+20)
+	p.add(1400, 100, 101)
+	p.add(1, 100, 230) // 1401 words after the trigger's
+	p.add(20000, 100, 101)
+	m.marks.RiseCount, m.marks.RiseWord = 1, uint32(at)
+	if _, err := a.Wait(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []hal.Window{
+		{StartSample: 0, Span: 2 * 1465, Points: 800},
+		{StartSample: 1, Span: 2*1465 - 1, Points: 800},
+		{StartSample: -601, Span: 2*1465 + 602, Points: 700},
+	} {
+		w.Role, w.Want = sample.RoleView(0), sample.PeakPairs
+		dst := []*sample.Frame{{}}
+		if err := b.Readout().Read(ctx, hal.ReadRequest{Windows: []hal.Window{w}}, dst, nil); err != nil {
+			t.Errorf("%d+%d: %v", w.StartSample, w.Span, err)
+			continue
+		}
+		f := dst[0]
+		c, spike := f.Codes8(0), -1
+		for i := range c {
+			if c[i] == 230 {
+				spike = i / 2
+			}
+		}
+		want := int((2*1401.5 - float64(w.StartSample)) / float64(w.Span) * float64(w.Points))
+		if spike < want-1 || spike > want+1 {
+			t.Errorf("%d+%d in %d buckets: the pulse is in bucket %d, want %d", w.StartSample, w.Span, w.Points, spike, want)
+		}
+		if got, asked := float64(f.Len())*f.SampleS, float64(w.Span)*plan.SampleS; got < asked*.999 || got > asked*1.002 {
+			t.Errorf("%d+%d: the frame says it is %g s long, not %g", w.StartSample, w.Span, got, asked)
+		}
+		if o := f.TriggerAt + float64(w.StartSample)*plan.SampleS/f.SampleS; o < -2 || o > 2 {
+			t.Errorf("%d+%d: the trigger is at %g", w.StartSample, w.Span, f.TriggerAt)
+		}
+	}
+}
