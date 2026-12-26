@@ -112,6 +112,9 @@ func EresLenForBits(bits float64) int { return core.EresLenForBits(bits) }
 // ErrClientFramesBody is the core error value itself, so errors.Is matches either name.
 var ErrClientFramesBody = core.ErrClientFramesBody
 
+// ErrClientQueueFull is the core error value itself, so errors.Is matches either name.
+var ErrClientQueueFull = core.ErrClientQueueFull
+
 // MeasureRange is measure.Range: the stretch of the record measurements
 // read.
 // TRLC-LINKS: REQ-SDS-021

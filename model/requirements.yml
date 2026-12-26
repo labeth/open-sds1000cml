@@ -3212,7 +3212,8 @@ requirements:
   title: Decoded stream of the protocols beyond the first ten
   text: The instrument shall stream each protocol of REQ-SDS-232 to REQ-SDS-236 into the decoded-stream transcript,
     gap-free where its shortest feature spans three and a half buckets of the gap-free stream, and as back-to-back
-    records otherwise, and show which of the two it streams in.
+    records otherwise, show which of the two it streams in, and say in the transcript each stretch of the stream
+    that was not decoded, at its place and with its size.
   status: implemented
   realizes:
   - CAP-SDS-PROTOCOL-DECODE
