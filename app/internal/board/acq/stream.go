@@ -138,9 +138,13 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 	if cfg.DecimationLog2 < 8 {
 		return hal.Refuse("stream rate", "the fabric streams decimated records only (2^8 samples a word or more)")
 	}
+	if err := b.takeRing(); err != nil {
+		return err
+	}
 	if b.imageLoaded != ImageStream || st.reload {
 		st.reload = false
 		if err := b.loadFresh(ImageStream); err != nil {
+			b.giveRing()
 			return err
 		}
 	}
@@ -152,17 +156,10 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 		Source: sramcapture.ADC, DecimationLog2: cfg.DecimationLog2, PreWords: sramcapture.Words - 17, PostWords: 17,
 		TriggerChannel: uint8(mc.Channel & 1), TriggerLevel: uint8(min(mc.Level, 255)), TriggerHysteresis: uint8(min(mc.Hyst, 255)), Normal: true,
 	}
-	if h, ok := b.panel.bus.(streamHolder); ok {
-		if err := h.HoldIsolatedStreamRing(); err != nil {
-			return err
-		}
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := b.mem.StartStreamMarked(ctx, scfg, sramcapture.StreamMarkMode{Rise: marks && mc.Rise, Fall: marks && mc.Fall}); err != nil {
-		if p, ok := b.panel.bus.(streamPumper); ok {
-			_, _ = p.SetIsolatedStreamPump(false) // the ring's memory
-		}
+		b.giveRing()
 		return err
 	}
 	st.mu.Lock()
@@ -408,6 +405,7 @@ func (s *streamerFacet) Stop() error {
 		}
 		st.pump = nil
 	}
+	b.pkRoom.held.Store(false)
 	st.running, b.peak.on = false, false
 	st.markMu.Lock()
 	st.marksOn = false
