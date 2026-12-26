@@ -1,0 +1,171 @@
+// ENGMODEL-OWNER-UNIT: FU-APP-ENGINE
+
+package acq
+
+import (
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"testing"
+
+	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
+)
+
+// comparator is the fabric's edge comparator (sram_edge_pair) on the raw codes
+// raw(i): the samples it fires at with configuration c. A decimated capture's
+// fires once five samples on end are past the level.
+func comparator(c *sramcapture.Config, n int, raw func(i int) uint8) (fires []int) {
+	run, streak, armed := 1, 0, false
+	if c.DecimationLog2 != 0 {
+		run = 5
+	}
+	level, band := int(c.TriggerLevel), int(c.TriggerHysteresis)
+	low, high := max(level-band, 0), min(level+band, 255)
+	for i := range n {
+		x := int(raw(i))
+		past, far := x >= level, x <= low
+		if c.Falling {
+			past, far = x <= level, x >= high
+		}
+		if !past {
+			streak, armed = 0, armed || far
+			continue
+		}
+		if streak++; streak == run && armed {
+			fires, armed = append(fires, i), false
+		}
+	}
+	return fires
+}
+
+// coredBoard is a board whose converter cores stand apart, and the raw code a
+// core reads code v on channel ch as.
+func coredBoard(t *testing.T, fe hal.FrontEnd, decim int) (*Board, func(ch, i int, v float64) uint8) {
+	t.Helper()
+	b, _, _ := newTestBoard()
+	b.SetFrontEnd(fe)
+	cal := &InterleaveCalibration{Vdiv: [2]float64{1, 1}}
+	n := len(cal.Offset[0])
+	for ch, off := range [2][5]float64{{-4.5, 6.5, -4.4, 5.4, -3}, {.8, -2.6, 1.2, .7, -.1}} {
+		for k := range n {
+			cal.Offset[ch][k] = off[k]
+		}
+	}
+	cal.slope[0][0], cal.slope[0][1] = -.01, .01
+	b.SetInterleaveCalibration(cal)
+	if err := b.Acquirer().Configure(hal.Plan{Request: hal.Request{PretrigFrac: .5}, SampleS: float64(decim) * 2e-9, Depth: int(sramcapture.Words), AcqDecim: decim}); err != nil {
+		t.Fatal(err)
+	}
+	return b, func(ch, i int, v float64) uint8 {
+		k := i % n
+		return uint8(math.Round(min(max(v+cal.Offset[ch][k]+cal.slope[ch][k]*(v-128), 0), 255)))
+	}
+}
+
+func levelSpec(ch int, slope hal.Slope, v float64) hal.TriggerSpec {
+	return hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeEdge, Source: hal.Source{Kind: hal.Analog, Index: ch}, Levels: hal.Levels{High: v, Slope: slope}}}}
+}
+
+var levelRanges = []float64{.05, .1, .2, .5, 1, 2, 5}
+
+// The edge trigger fires where the signal passes the level that was set, as the
+// record shows it, at every V/div, on both channels and slopes, decimated or
+// not: the comparator reads the converters' own codes, whose cores stand up to 11
+// codes apart, and fired a quarter of a division away from the level.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016
+func TestTheEdgeFiresAtTheLevelSet(t *testing.T) {
+	for _, vdiv := range levelRanges {
+		for _, decim := range []int{1, 16} {
+			b, raw := coredBoard(t, offsetFrontEnd{vdiv: [2]float64{vdiv, vdiv}, off: [2]float64{0, vdiv}}, decim)
+			for ch := range 2 {
+				for _, slope := range []hal.Slope{hal.Rising, hal.Falling} {
+					for _, div := range []float64{-2, -.3, 0, .4, 1, 2.5} {
+						if err := b.Trigger().Program(levelSpec(ch, slope, div*vdiv)); err != nil {
+							t.Fatal(err)
+						}
+						at := b.levelScale(ch).Word(div * vdiv)
+						ramp := func(i int) float64 { // 40 codes through the level, a code in 100 samples
+							v := float64(i)/100 - 20
+							if slope == hal.Falling {
+								v = -v
+							}
+							return at + v
+						}
+						c := b.Staged()
+						f := comparator(&c, 4000, func(i int) uint8 { return raw(ch, i, ramp(i)) })
+						if len(f) != 1 || math.Abs(ramp(f[0])-at) > 1.1 {
+							got := math.NaN()
+							if len(f) > 0 {
+								got = (ramp(f[0]) - at) / CodesPerDiv
+							}
+							t.Errorf("%g V/div, decimated by %d, C%d %v, level %g div: %d fires, the first %.2f div from the level", vdiv, decim, ch+1, slope, div, len(f), got)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A small square triggers on its edges at every level between its bottom and its
+// top but the few codes at the side the edge comes from, which the re-arm band
+// takes, and beyond either end nothing fires. 0 to 3.3 V at 5 V/div fired without an
+// edge at 5 V, and did not trigger at 1.2 V.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-016
+func TestASmallSquareTriggersBetweenItsLevels(t *testing.T) {
+	const period, rearm, rail = 2000, 6, 3 // samples, codes, codes
+	rng := rand.New(rand.NewPCG(1, 2))
+	for _, vdiv := range levelRanges {
+		top := 3.3 // volts, or .66 divisions of a finer range
+		if vdiv < 1 {
+			top = .66 * vdiv
+		}
+		for _, decim := range []int{1, 16} {
+			b, raw := coredBoard(t, offsetFrontEnd{vdiv: [2]float64{vdiv, vdiv}}, decim)
+			codes := top / vdiv * CodesPerDiv
+			for ch := range 2 {
+				for _, slope := range []hal.Slope{hal.Rising, hal.Falling} {
+					for lv := -8.0; lv <= codes+8; lv++ {
+						if err := b.Trigger().Program(levelSpec(ch, slope, lv/CodesPerDiv*vdiv)); err != nil {
+							t.Fatal(err)
+						}
+						c := b.Staged()
+						f := comparator(&c, 20*period, func(i int) uint8 {
+							v := 128 + min(max(rng.NormFloat64()*.4, -1.2), 1.2)
+							if i%period >= period/2 {
+								v += codes
+							}
+							return raw(ch, i, v)
+						})
+						away := 0 // fires that no edge stands at
+						for _, i := range f {
+							d := i % period
+							if slope == hal.Rising {
+								d = (i + period/2) % period
+							}
+							if d > 12 {
+								away++
+							}
+						}
+						what := fmt.Sprintf("%g V/div, decimated by %d, C%d %v, level %g of 0 to %.3g codes", vdiv, decim, ch+1, slope, lv, codes)
+						over := lv // codes from the side the edge comes from
+						if slope == hal.Falling {
+							over = codes - lv
+						}
+						switch {
+						case over < -rail || over > codes+rail:
+							if len(f) != 0 {
+								t.Errorf("%s: %d fires beyond the signal", what, len(f))
+							}
+						case over >= rearm && over <= codes-rail:
+							if away != 0 || len(f) < 19 {
+								t.Errorf("%s: %d fires for 20 edges, %d of them at none", what, len(f), away)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
