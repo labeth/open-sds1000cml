@@ -322,23 +322,30 @@ func (w *acquisitionWorker) mapStreamRing() {
 // TRLC-LINKS: REQ-SDS-035
 func (w *acquisitionWorker) holdStreamRing() error {
 	if w.shared == nil {
-		if w.sring == nil {
-			room := w.room
-			if room == nil {
-				room = memoryRoom
-			}
-			if err := roomFor(workerStreamBytes, room); err != nil {
-				return err
-			}
-			w.sring = make([]byte, workerStreamBytes)
-		}
-		return nil
+		return w.holdPrivateRing()
 	}
 	ring, err := w.shared.hold()
 	if err != nil {
 		return err
 	}
 	w.sring = ring
+	return nil
+}
+
+// holdPrivateRing makes the ring of a worker that shares none, if there is room.
+// TRLC-LINKS: REQ-SDS-035
+func (w *acquisitionWorker) holdPrivateRing() error {
+	if w.sring != nil {
+		return nil
+	}
+	room := w.room
+	if room == nil {
+		room = memoryRoom
+	}
+	if err := roomFor(workerStreamBytes, room); err != nil {
+		return err
+	}
+	w.sring = make([]byte, workerStreamBytes)
 	return nil
 }
 
