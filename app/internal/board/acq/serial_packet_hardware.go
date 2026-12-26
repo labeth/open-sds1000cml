@@ -76,7 +76,8 @@ func PlanHardwarePacket(p *core.SerialParams, mask uint16, arinc uint32) sramcap
 	case core.SerARINC:
 		// One data field per word: a single pattern value selects bits 11..29.
 		ticks := math.Round(125e6 / float64(p.Baud))
-		if arinc == 0 || ticks < 4 || ticks > 0xffffff || len(p.Bytes) > 1 {
+		exitHi, exitLo, hi, lo := arinc>>24, arinc>>16&0xff, arinc>>8&0xff, arinc&0xff
+		if lo >= exitLo || exitLo > exitHi || exitHi >= hi || ticks < 4 || ticks > 0xffffff || len(p.Bytes) > 1 {
 			return off
 		}
 		c.Ticks, c.Aux = uint32(ticks), arinc

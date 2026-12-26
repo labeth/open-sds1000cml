@@ -134,3 +134,18 @@ func TestBusesWithoutARateNeedNone(t *testing.T) {
 		t.Error("CAN without a rate")
 	}
 }
+
+// ARINC 429's levels that a larger V/div puts on one code, or an offset beyond the
+// codes, are refused when the trigger is set, not at every arm after it.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestARINCLevelsOnOneCodeAreRefused(t *testing.T) {
+	p := core.SerialParams{Proto: core.SerARINC, Baud: 100000, Threshold: 128, HaveThr: true}
+	for _, arinc := range []uint32{0x82808280, 0x8d80a180, 0xff72ff5c, 0x72008d00, 0x728da15c} {
+		if c := PlanHardwarePacket(&p, 0xffff, arinc); c.Enabled {
+			t.Errorf("levels %#x are taken: %+v", arinc, c)
+		}
+	}
+	if !PlanHardwarePacket(&p, 0xffff, 0x8d72a15c).Enabled {
+		t.Error("good levels are refused")
+	}
+}
