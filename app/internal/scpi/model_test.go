@@ -84,7 +84,11 @@ func panelHandler(tb testing.TB, code func(i int) uint8) (*Handler, *panel.Contr
 		}
 	}
 	h, s, fe := modelParts(tb, f)
-	c := panel.New(s.Engine(), fe, h.lv.(*board.Levels), s.Hardware(), s.Tdivs(), 2e-6, tb.Logf)
+	lv, ok := h.lv.(*board.Levels)
+	if !ok {
+		tb.Fatalf("the levels are %T", h.lv)
+	}
+	c := panel.New(s.Engine(), fe, lv, s.Hardware(), s.Tdivs(), 2e-6, tb.Logf)
 	c.SetFrameSource(func(fn func(*sample.Frame)) { fn(asPublished(f)) })
 	h.disp = c
 	return h, c
