@@ -315,11 +315,11 @@ func SymbolSpec(p core.SerialParams) (SymSpec, bool) { //nolint:gocyclo,funlen /
 			return s, false // framed characters need 16 receiver clocks a bit
 		}
 	case core.SerOneWire:
-		set(sramcapture.SymbolClass, 2, 410*us, decode.SymDataEnd)
 		reset, presLo, presHi, one, zero := 410*us, 60*us, 300*us, 15*us, 150*us
-		if p.Baud >= 50000 { // overdrive
+		if p.Overdrive {
 			reset, presLo, presHi, one, zero = 40*us, 6*us, 30*us, 2*us, 20*us
 		}
+		set(sramcapture.SymbolClass, 2, reset, decode.SymDataEnd)
 		s.tab.both(true, 0, inf, decode.SymLeadSep, decode.SymDataSep)
 		s.tab.data(false, 0, one, decode.SymDataBit1)
 		s.tab.data(false, one, zero, decode.SymDataBit0)
