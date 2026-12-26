@@ -64,3 +64,25 @@ func TestPAVAOfARollWithGaps(t *testing.T) {
 		t.Errorf("the frequency: %q", got)
 	}
 }
+
+// MEAD? times no edge against one on the other side of a gap: the delay is the
+// one of the longest stretch without one.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-024
+func TestMEADOfARollWithGaps(t *testing.T) {
+	h, fs := newH(t)
+	const n, per, lag = 3800, 100, 10
+	held := make([]bool, n)
+	a, b := square(n, per, 5), square(n, per, 5+lag)
+	for i := range held { // a period and more is lost, twice
+		if held[i] = i < 250 && i >= 90 || i >= 3000 && i < 3150; held[i] {
+			a[i], b[i] = a[i-1], b[i-1]
+		}
+	}
+	fs.frame = &sample.Frame{Seq: 7, WinPoints: n, TriggerAt: -1, SampleS: 1e-3, Content: sample.RawDecimated, Flags: sample.Roll | sample.Ordered,
+		Traces: []sample.Trace{{Codes8: a, Valid: n, Held: held}, {Ch: 1, Codes8: b, Valid: n, Held: held}}}
+	for arg, want := range map[string]float64{"FRR": lag * 1e-3, "FFF": lag * 1e-3, "LRR": lag * 1e-3, "SKEW": lag * 1e-3, "PHA": 36} {
+		if got := replyValue(t, do(t, h, "C1-C2:MEAD? "+arg)); math.Abs(got-want) > .03*want {
+			t.Errorf("%s = %g, want %g", arg, got, want)
+		}
+	}
+}

@@ -39,8 +39,16 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 				return
 			}
 		}
-		// Both channels' edges on the 8-bit view.
-		value, ok = meas.Delay(arg, view8(&f.Traces[a]), view8(&f.Traces[b]), f.Len(), f.SampleS, f.TriggerAt)
+		// Both channels' edges on the 8-bit view, of a roll's longest stretch without a gap.
+		from, to := measure.Range(f)
+		x, y, trig := view8(&f.Traces[a]), view8(&f.Traces[b]), f.TriggerAt
+		if len(x) < to || len(y) < to {
+			return
+		}
+		if trig >= 0 {
+			trig = max(trig-float64(from), 0)
+		}
+		value, ok = meas.Delay(arg, x[from:to], y[from:to], to-from, f.SampleS, trig)
 	})
 	unit := "S"
 	if arg == "PHA" {
