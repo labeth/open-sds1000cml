@@ -233,7 +233,7 @@ func (l *verdictList) trigger(t BoardTests, ref boardReference) {
 		case !sq:
 			add(part, vOther, "not tested: no square on the channel's probe")
 		default:
-			add(part, vAbsent, "no ball toggles with the channel's square across the trigger levels (balls that moved: %v)", keysOf3(tr.Patterns))
+			add(part, vAbsent, "no ball toggles with the channel's square across the trigger levels (balls that moved: %v)", keysOf3(tr.patterns(ch)))
 		}
 	}
 }

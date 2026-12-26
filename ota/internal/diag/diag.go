@@ -287,9 +287,11 @@ func (s *stick) window(pid int, file string, send func() error) error {
 	go func() { sent <- send() }()
 	var serr error
 	var werr error
+	answered := false
 	select {
 	case werr = <-done: // writes seen, then quiet: the window is over
 	case serr = <-sent: // answered first (a step that writes nothing, or writes before it answers)
+		answered = true
 		time.Sleep(300 * time.Millisecond)
 		stopTracer()
 		werr = wait()
@@ -297,7 +299,7 @@ func (s *stick) window(pid int, file string, send func() error) error {
 	if err := resume(pid); err != nil {
 		return err
 	}
-	if serr == nil {
+	if !answered {
 		select {
 		case serr = <-sent:
 		case <-time.After(20 * time.Second):
