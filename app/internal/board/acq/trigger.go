@@ -69,6 +69,7 @@ type triggerFacet Board
 func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 	b := (*Board)(t)
 	b.stageLevelDAC()
+	reads, onBus, plan := b.trig.reads, b.trig.bus, b.plan
 	b.trig.reads = triggerReads(s)
 	b.trig.bus = slices.ContainsFunc(s.Stages, func(g hal.TrigStage) bool { return g.Proto != nil })
 	b.keepQuadTrigger()
@@ -78,6 +79,13 @@ func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 	}
 	next := 1 - b.trig.cur
 	if err := b.trigConfig(&s, &in, &b.trig.parts[next]); err != nil {
+		// refused: the capture stays as it was
+		b.trig.reads, b.trig.bus = reads, onBus
+		if quadPlan(plan) && !quadPlan(b.plan) {
+			if e := (*acquirerFacet)(b).Configure(plan); e != nil {
+				b.logf("acq: one-channel plan after a refused trigger: %v", e)
+			}
+		}
 		return err
 	}
 	b.trig.cur, b.trig.free, b.trig.norm = next, s.FreeRun, s.Sweep != hal.Auto

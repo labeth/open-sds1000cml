@@ -566,3 +566,29 @@ func TestQuadOfAnotherChannelStartsAfresh(t *testing.T) {
 		}
 	}
 }
+
+// A trigger that is refused leaves the capture as it was: the one-channel mode goes on
+// at 1 GS/s with the trigger it had.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-293
+func TestARefusedTriggerChangesNoCapture(t *testing.T) {
+	b, _ := quadBoard(0)
+	plan, err := b.Planner().Plan(hal.Request{Channels: []int{0}, TimePerDivS: 50e-9})
+	if err != nil || !quadPlan(plan) {
+		t.Fatalf("no one-channel plan: %+v, %v", plan, err)
+	}
+	if err := b.Acquirer().Configure(plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Trigger().Program(edgeOn(0)); err != nil {
+		t.Fatal(err)
+	}
+	reads, cfg := b.trig.reads, b.Staged()
+	bad := edgeOn(1)
+	bad.Stages[0].Node = hal.NodePulse // the general image has no qualifier
+	if err := b.Trigger().Program(bad); err == nil {
+		t.Fatal("taken")
+	}
+	if !quadPlan(b.plan) || b.trig.reads != reads || b.trig.bus || b.Staged() != cfg {
+		t.Errorf("one channel %v, the trigger reads %d (was %d)", quadPlan(b.plan), b.trig.reads, reads)
+	}
+}
