@@ -3,6 +3,7 @@
 package scpi
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -148,35 +149,17 @@ func (h *Handler) measure(ch int) *measure.Result {
 		if f == nil || f.Len() == 0 || !f.Reads(st.Running, st.ScaleGen) {
 			return
 		}
-		t := acq.TraceOf(f, ch)
-		if t == nil {
+		at := slices.IndexFunc(f.Traces, func(t sample.Trace) bool { return t.Ch == ch && !t.Unread })
+		if at < 0 {
 			return
 		}
+		t := &f.Traces[at]
 		// The measurement reads the trace on the 8-bit view at its own codes
 		// a division; a wider converter's words are measured as Q8.8 there.
-		sig := t.Codes8
-		if t.Format.Storage == sample.U16 {
-			sig = t.View8()
-		}
 		offV, vpc := h.taken(t, ch, offV*probe, vdiv/t.CodesPerDiv8()*probe) // at the probe tip
-		if t.Format.Storage == sample.U16 {
-			r = measure.TraceOfFrame(f, t, vpc, offV, cpl)
-		} else {
-			r = measure.OfFrame(f, sig, t.Precision, func(sig []uint8, q []uint16) *measure.Result {
-				return measure.ComputeAcquisition(sig, q, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
-			})
-		}
-		r = r.WithClip(measure.TraceClips(t, min(f.Len(), len(sig))))
-		if r != nil && f.Content == sample.PeakPairs {
-			base := r
-			r = measure.OfFrame(f, sig, nil, func(sig []uint8, _ []uint16) *measure.Result {
-				return base.OfEnvelope(f, ch, sig, vpc, offV, f.SampleS, cpl)
-			})
-		}
+		v := measure.View{VoltsPerCode: vpc, OffV: offV, SampleS: f.SampleS, Coupling: cpl, Invert: h.inverted(ch)}
+		r = v.Shown(f, at)
 	})
-	if r != nil && h.inverted(ch) {
-		r = r.Inverted() // measure what the inverted trace shows
-	}
 	return r
 }
 

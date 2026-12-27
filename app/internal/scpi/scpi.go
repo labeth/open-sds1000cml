@@ -106,6 +106,10 @@ type Handler struct {
 
 	// noMoments: a wait for the live mean and RMS ended with none (askMoments).
 	noMoments atomic.Bool
+	// samplesAsked is when samples were asked for last (askSamples, unix ns),
+	// noSamples that the wait for them ended with none.
+	samplesAsked atomic.Int64
+	noSamples    atomic.Bool
 
 	wfSP int
 	wfNP int

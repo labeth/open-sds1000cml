@@ -726,7 +726,7 @@ func (h *Handler) setPACU(c *core.Call) error {
 	if src != "C1" && src != "C2" {
 		return c.Error(core.ErrHeaderSuffixRange)
 	}
-	if !ok || !cm.AddMeas(p.ID(), int(src[1]-'1')) {
+	if !ok || !cm.AddMeas(p.Shown(), int(src[1]-'1')) {
 		return c.Error(core.ErrDataOutOfRange)
 	}
 	return nil

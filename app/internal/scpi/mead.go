@@ -5,6 +5,7 @@ package scpi
 import (
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/labeth/open-dso-core/measure"
 	"github.com/labeth/open-dso-core/sample"
@@ -20,7 +21,8 @@ func findEdges(c []uint8) *meas.Edges { return meas.FindEdges(c) }
 // mead answers Ca-Cb:MEAD? <param>: edge delays between the two channels on
 // the published frame (PHA in degrees over A's period, SKEW between the
 // rising edges nearest the trigger). A clipped channel's middle is not the
-// signal's, so its edges tell no delay.
+// signal's, so its edges tell no delay; nor do a live picture's extremes that
+// do not follow the signals (a phase of one period in one bucket read 0).
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 	if !meas.IsDelay(arg) {
@@ -28,9 +30,10 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 	}
 	value, ok := 0.0, false
 	core.WaitReading(c)
+	h.askSamples()
 	st := h.sc.Snapshot()
 	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || !f.Reads(st.Running, st.ScaleGen) || a >= len(f.Traces) || b >= len(f.Traces) {
+		if f == nil || !f.Reads(st.Running, st.ScaleGen) || a >= len(f.Traces) || b >= len(f.Traces) || !measure.Resolves(f, a, b) {
 			return
 		}
 		for _, ch := range [2]int{a, b} {
@@ -61,6 +64,42 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 	return nil
 }
 
+const (
+	// samplesFor is how long after a question samples go on being recorded, for
+	// the next one of a program that logs.
+	samplesFor = 5 * time.Second
+	// samplesWait is the longest the first question waits for a record of them.
+	samplesWait = time.Second
+)
+
+// askSamples asks for sampled records, where the running scope publishes a live
+// picture's extremes, and waits for one. A scope that gave none is not waited
+// for again while it is asked.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) askSamples() {
+	pairs := func() (is bool) {
+		h.sc.WithFrame(func(f *sample.Frame) { is = f != nil && f.Content == sample.PeakPairs })
+		return is && h.sc.Snapshot().Running
+	}
+	x, ok := h.sc.(interface{ LeaseSamples(time.Duration) })
+	if !ok {
+		return
+	}
+	now := time.Now()
+	asked := now.UnixNano()-h.samplesAsked.Swap(now.UnixNano()) < int64(samplesFor)
+	x.LeaseSamples(samplesFor)
+	if asked && h.noSamples.Load() {
+		return
+	}
+	for end := now.Add(samplesWait); pairs(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			h.noSamples.Store(true)
+			return
+		}
+	}
+	h.noSamples.Store(false)
+}
+
 // cursorReader is a Display whose manual cursors can be read (CRVA?).
 type cursorReader interface {
 	CursorReadout(ch int) uimodel.CursorReadout
@@ -68,7 +107,7 @@ type cursorReader interface {
 
 // crva answers Cn:CRVA? HREL|VREL with the panel's own reading of its manual
 // cursors, zoomed and on a stopped record too: HREL = dt, 1/dt and the channel's
-// volts at both time cursors; VREL = dV and both cursor levels. OFF when the
+// volts at both time cursors, **** where a live picture is a band there; VREL = dV and both cursor levels. OFF when the
 // cursors are off.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) crva(c *core.Call, ch int, arg string) error {
