@@ -553,7 +553,7 @@ architecture:
   - id: IF-HTTP
     name: Browser control API
     protocol: HTTP
-    endpoint: SCOPE_HTTP, default :8080
+    endpoint: SCOPE_HTTP, :80 and :8080
     owner: FU-APP-WEB
   - id: IF-SCPI
     name: Remote instrument commands

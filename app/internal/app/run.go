@@ -339,7 +339,7 @@ func (c *composition) slowReads() bool { return c.bus != nil && !c.bus.FastDrain
 // options are the SDS1000CML+'s parts of the core's application over its
 // HAL cycle: its power-on state and the state kept beside the model, its
 // UI model's hardware facts, its LCD, its SCPI dialect on VXI-11, its web
-// scope on :8080, and the settings file's level code.
+// scope on :80 and :8080, and the settings file's level code.
 // TRLC-LINKS: REQ-SDS-167
 func (c *composition) options() scopeapp.Options {
 	var setFE coresettings.Analog
@@ -370,7 +370,9 @@ func (c *composition) options() scopeapp.Options {
 		// No read or write timeouts beyond the header's: /api/frame.bin
 		// parks requests up to 2 s (long-poll); slow-peer writes are bounded
 		// per response inside the handler.
-		Listen: ":8080", Web: c.web, WebOptions: []webserver.Option{webserver.WithPprof()},
+		// Port 80 too, so that the scope's bare address opens the page; 8080
+		// stays for the tools, and where another program has port 80.
+		Listen: ":8080", ListenAlso: ":80", Web: c.web, WebOptions: []webserver.Option{webserver.WithPprof()},
 		Settings: scopeapp.Settings{
 			Analog: setFE, Extension: board.SettingsExtension{Levels: c.levels}, SlotKey: settings.SlotKey,
 			// the setup through the engine the UI model drives: its depth,

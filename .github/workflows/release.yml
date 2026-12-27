@@ -128,7 +128,7 @@ jobs:
             2. Format a USB stick as **MBR + FAT32** (Windows: **Rufus**, Partition scheme MBR + FAT32 — the built-in tools can't make FAT32 above 32 GB · macOS: Disk Utility, **MS-DOS (FAT)** + **Master Boot Record** · Linux: GParted **msdos** + **fat32**).
             3. Extract the zip so its contents land on the **root** of the stick — the top level must be `startup.sh`, `ota/`, `agent-slots/`. On Windows, "Extract All" adds a folder named after the zip: **clear it so the destination is just the drive letter (e.g. `E:\`)**, then confirm `startup.sh` sits directly on the drive, not inside a subfolder.
             4. Eject the stick (wait for the flush to finish), plug it into the scope, and **reboot the scope**. It takes over and serves the web UI within a couple of seconds.
-            5. Open `http://<scope-ip>:8080/`: the scope's LCD shows the address at the top (your router's DHCP client list has it too). The phone remote is `/r`.
+            5. Open `http://<scope-ip>/` (`http://<scope-ip>:8080/` works too): the scope's LCD shows the address at the top (your router's DHCP client list has it too). The phone remote is `/r`.
 
             Verify a download: `sha256sum -c SHA256SUMS` (Linux) / `shasum -a 256 -c SHA256SUMS` (macOS) / `CertUtil -hashfile <file> SHA256` (Windows), against `SHA256SUMS`.
 

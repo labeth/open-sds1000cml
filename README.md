@@ -62,7 +62,7 @@ and nothing is replaced).
 
 ### In a browser
 
-The web UI on port 8080 has the scope's five workspaces and SOUND as a sixth (Alt+1 to Alt+6). The plot takes
+The web UI at `http://<scope>/` has the scope's five workspaces and SOUND as a sixth (Alt+1 to Alt+6). The plot takes
 most of the page, the workspace's own settings stand in a column at its right, and a strip at the bottom
 holds run control, timebase, channels and trigger; All settings (Ctrl+,) lists every control. A workspace's
 key pressed again gives its other views, as on the scope: BUS and SPECTRUM list them.
@@ -86,7 +86,7 @@ key pressed again gives its other views, as on the scope: BUS and SPECTRUM list 
 
 ### On a phone
 
-`http://<scope>:8080/r` is a remote for the scope's settings: it shows no waveform and never opens
+`http://<scope>/r` is a remote for the scope's settings: it shows no waveform and never opens
 anything on the scope's screen (see [Phone remote](#phone-remote)).
 
 | | | |
@@ -375,14 +375,14 @@ and the timing margin left on each side.
   Rounded), each on its own. The scope starts in Flint, Night, Condensed. The web page and the phone wear
   the scope's colours, and the web page sets the same choices. A saved setup and Default Setup leave them
   as they are.
-* **Web UI** on port 8080 in any browser, with WebGL rendering and every feature above. It is laid
+* **Web UI** at the scope's address (ports 80 and 8080) in any browser, with WebGL rendering and every feature above. It is laid
   out as the scope's five task workspaces plus SOUND: SCOPE, BUS (decode with a packet table, trigger
   on bytes, log, eye diagram, stream, visual), SPECTRUM (FFT, harmonics and THD, waterfall, Bode),
   MEASURE (statistics, cursors, mask test), COMPARE (references, math, difference readout, stacked
   master) and SOUND. Alt+1 to Alt+6 switch, and the shown workspace's key again shows its other view
   or lists its views. A strip with run control, timebase, channels and trigger stays at the bottom, and
   All settings (Ctrl+,) lists every setting and shows where it lives.
-* **Phone remote** at `/r` on port 8080 (below).
+* **Phone remote** at `/r` (below).
 * **Export:** PNG, CSV, sigrok `.sr` (opens in PulseView, with thresholded logic channels), VCD and
   WAV. A channel displayed inverted exports as shown (its volts negated, named in the CSV and VCD
   headers); SCPI `WF?` keeps the acquired volts, and `Cn:INVS?` tells a script the display is
@@ -396,7 +396,7 @@ and the timing margin left on each side.
 
 ## Phone remote
 
-Open `http://<scope>:8080/r` on a phone (the LCD shows the scope's address; the web UI's top bar links it). The
+Open `http://<scope>/r` on a phone (the LCD shows the scope's address; the web UI's top bar links it). The
 remote changes the scope's settings without opening anything on the scope's screen, which confirms each change
 with a short REMOTE line. It shows settings only, no waveform. Several phones can use it at once.
 
@@ -455,8 +455,9 @@ kept on the stick.
 4. Eject the stick, plug it into the scope and **power-cycle** the scope. The factory firmware runs
    `startup.sh` from the stick at boot; a few seconds later this firmware takes over the LCD and the
    front panel.
-5. Open `http://<scope-ip>:8080/` (the phone remote is `/r`). The LCD shows the address; your router's
-   DHCP client list has it too.
+5. Open `http://<scope-ip>/` (the phone remote is `/r`). The LCD shows the address; your router's
+   DHCP client list has it too. The page is at port 8080 as well; where the scope's port 80 is taken it is
+   there only, and the LCD then shows `http://<scope-ip>:8080`.
 
 With the stick in, the scope runs this firmware at every boot; without it, the factory firmware.
 
@@ -473,7 +474,7 @@ a zip install both slots hold the same app, so the earlier release's zip is the 
 
 **Remove:** take the stick out and power-cycle. The scope boots the factory firmware, unchanged.
 
-**Network:** the web UI (8080), SCPI (VXI-11) and the agent's control port (5900) have no
+**Network:** the web UI (ports 80 and 8080, plain http), SCPI (VXI-11) and the agent's control port (5900) have no
 authentication: anyone who can reach the scope can control it, and port 5900 runs commands on it as
 root. Use the scope on a trusted network. `OTA_LISTEN=127.0.0.1:5900` in `ota/agent.env` closes port
 5900 to the network (updates then go by the stick).
