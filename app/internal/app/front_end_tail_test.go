@@ -75,6 +75,7 @@ func tailRig(t *testing.T) (r *recordRig, wrote *atomic.Pointer[time.Time]) {
 func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 	r, wrote := tailRig(t)
 	means, drawn := 0, 0
+	const comes = 2 * time.Minute // for what must be seen: a race build on a busy host takes 10 s for a stopped record
 	look := func(what string, d time.Duration, done func(*sample.Frame) bool) {
 		t.Helper()
 		last := r.seq()
@@ -150,7 +151,7 @@ func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 	for _, v := range []float64{1, 2, 1} { // SINGLE, and STOP, at once after the change
 		vdiv(v)
 		r.Model.SetSingle()
-		look("a single", 10*time.Second, keep)
+		look("a single", comes, keep)
 		r.set(func(s *instrument.State) { s.Running = true })
 		look("running again", 200*time.Millisecond, nil)
 		n := drawn
@@ -159,7 +160,7 @@ func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 			look("a V/div before a stop", 20*time.Millisecond, nil)
 		}
 		r.set(func(s *instrument.State) { s.Running = false })
-		look("a stop", 10*time.Second, keep)
+		look("a stop", comes, keep)
 		r.set(func(s *instrument.State) { s.Running = true })
 		look("running after it", 200*time.Millisecond, nil)
 	}
@@ -168,10 +169,20 @@ func TestNoReadingHoldsTheFrontEndsTail(t *testing.T) {
 		vdiv(v)
 		look("an average", 400*time.Millisecond, nil)
 	}
+	r.set(func(s *instrument.State) { s.Mode = hal.Normal })
+	for i, end := 0, time.Now().Add(comes); (means < 10 || drawn < 5) && time.Now().Before(end); i++ { // a slow host's few captures
+		vdiv([2]float64{2, 1}[i%2])
+		look("a V/div again", 400*time.Millisecond, nil)
+	}
+	r.set(func(s *instrument.State) { s.Mode = hal.Average })
+	n := r.seq()
 	vdiv(2)
 	look("an average before a stop", 20*time.Millisecond, nil)
 	r.set(func(s *instrument.State) { s.Running = false })
-	time.Sleep(500 * time.Millisecond)
+	for end, settled := time.Now().Add(comes), false; !settled && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		r.Frames.WithFrame(func(f *sample.Frame) { settled = f.Seq > n && !f.Status.Unsettled })
+	}
+	time.Sleep(500 * time.Millisecond) // and it stays so
 	r.Frames.WithFrame(func(f *sample.Frame) {
 		if f.Status.Unsettled || slices.Max(f.Traces[0].View8()) > 128+21 {
 			t.Errorf("the average a stop left: unsettled %v, up to code %d", f.Status.Unsettled, slices.Max(f.Traces[0].View8()))
