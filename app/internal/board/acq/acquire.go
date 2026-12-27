@@ -339,6 +339,7 @@ func (b *Board) StartCapture(ctx context.Context, start func(context.Context) er
 }
 
 // after is the steps that failed, for a log line's end.
+// TRLC-LINKS: REQ-SDS-008
 func after(failed []error) string {
 	if len(failed) == 0 {
 		return ""
