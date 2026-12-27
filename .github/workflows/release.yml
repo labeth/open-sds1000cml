@@ -67,6 +67,7 @@ jobs:
       - name: Test + vet (every module) — a red build must not ship
         run: |
           (cd ../open-dso-core && go vet ./... && go test -timeout 45m ./...)
+          (cd ../open-dso-core/supervisor && go vet ./... && go test ./...)
           (cd ../open-sds1000-board && go vet ./... && go test ./...)
           (cd app && go vet ./... && go test -timeout 45m ./...)
           (cd ota && go vet ./... && go test ./...)
