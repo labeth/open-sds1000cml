@@ -88,3 +88,39 @@ func TestMEADOfALivePicture(t *testing.T) {
 		t.Errorf("slow signals: phase %g degrees, want 90", got)
 	}
 }
+
+// askedScope tells when samples are asked for, and gives none.
+type askedScope struct {
+	*fakeScope
+	asked chan struct{}
+}
+
+// TRLC-LINKS: REQ-SDS-024
+func (s askedScope) LeaseSamples(time.Duration) { close(s.asked) }
+
+// While one session's question for a phase waits for samples another's is
+// answered.
+// TRLC-LINKS: REQ-SDS-024
+func TestMEADHoldsNoOtherSession(t *testing.T) {
+	c := make([]uint8, 64)
+	h, fs := newH(t)
+	fs.stats.Running = true
+	fs.frame = &sample.Frame{SampleS: 1e-6, TriggerAt: 10, WinPoints: 64, Content: sample.PeakPairs, Flags: sample.Ordered, Traces: []sample.Trace{{Codes8: c, Valid: 64}, {Ch: 1, Codes8: c, Valid: 64}}}
+	sc := askedScope{fs, make(chan struct{})}
+	h.sc = sc
+	phase := make(chan struct{})
+	go func() {
+		defer close(phase)
+		h.HandleLine([]byte("C1-C2:MEAD? PHA\n"))
+	}()
+	<-sc.asked
+	if out := do(t, h, "*IDN?"); out == "" {
+		t.Error("*IDN? has no answer")
+	}
+	select {
+	case <-phase:
+		t.Error("*IDN? was answered only after the wait for samples")
+	default:
+	}
+	<-phase
+}
