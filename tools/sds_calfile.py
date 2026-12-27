@@ -25,6 +25,7 @@ them all. Read it with process_vm_readv: on the scope's kernel a read of /proc/P
 file of the same names for another one. To find them for another firmware, dump its memory and
 search it for the unit's own file sections; the loader's address list sits in the app binary
 next to the words 0x7d64 0x7e09.
+A section the JSON file does not name is one the dumps do not cover.
 With --base, a section the dumps do not cover is kept from orig.dat, and so are the factory-mode
 flag and the never-loaded second word of each Block B record. Without --base, the flag is left
 off (zero) and a section the dumps do not cover is left out with its guard.
@@ -152,7 +153,7 @@ class Memory:
 
     # TRLC-LINKS: REQ-SDS-016
     def read(self, addr, n):
-        for start, data in self.segs:
+        for start, data in self.segs if addr is not None else ():
             if start <= addr and addr + n <= start + len(data):
                 return bytes(data[addr - start:addr - start + n])
         return None
@@ -166,7 +167,7 @@ def mem2cal(mem, amap, base=None):
 
     # TRLC-LINKS: REQ-SDS-016
     def put(name, sections, guard_off=None):
-        got = [(off, mem.read(amap[key], n)) for key, off, n in sections]
+        got = [(off, mem.read(amap.get(key), n)) for key, off, n in sections]
         if any(b is None for _, b in got):
             report.append(f'{name}: not in the dumps, ' + ('kept from base' if base else 'left out'))
             return False
@@ -177,8 +178,8 @@ def mem2cal(mem, amap, base=None):
         report.append(f'{name}: from memory')
         return True
 
-    table = mem.read(amap['cal_table'], 2 * 0xF0)
-    lanes = mem.read(amap['adc_lanes'], 0x280)
+    table = mem.read(amap.get('cal_table'), 2 * 0xF0)
+    lanes = mem.read(amap.get('adc_lanes'), 0x280)
     if table is None:
         report.append('Block A + ADC lane offsets: not in the dumps, ' + ('kept from base' if base else 'left out'))
     else:
@@ -195,9 +196,12 @@ def mem2cal(mem, amap, base=None):
         else:
             report.append('Block A: from memory; ADC lane offsets not in the dumps, '
                           + ('kept from base' if base else 'zero'))
-        struct.pack_into('<I', p, 0x5C0, GUARD)
+        if lanes is not None or base is None or guard(p, 0x5C0):
+            struct.pack_into('<I', p, 0x5C0, GUARD)
+        else:
+            report.append('Block A + ADC lane offsets: the base has no lane offsets to go with the table, so the scope will not take either')
 
-    ext = mem.read(amap['ext_trigger'], 0x10)
+    ext = mem.read(amap.get('ext_trigger'), 0x10)
     if table is None or (ext is None and base is None):
         report.append('Block B + EXT trigger: not in the dumps, ' + ('kept from base' if base else 'left out'))
     else:
@@ -210,13 +214,16 @@ def mem2cal(mem, amap, base=None):
             report.append('Block B + EXT trigger: from memory')
         else:
             report.append('Block B: from memory; EXT trigger not in the dumps, kept from base')
-        struct.pack_into('<I', p, 0x694, GUARD)
+        if ext is not None or guard(p, 0x694):
+            struct.pack_into('<I', p, 0x694, GUARD)
+        else:
+            report.append('Block B + EXT trigger: the base has no EXT trigger to go with the table, so the scope will not take either')
 
     put('digital gain trims', [('gain_trim', 0x698, 0x60)], 0x6F8)
     put('pipeline delay', [('pipe_delay', 0x6FC, 0x60)], 0x75C)
     put('horizontal position', [('horiz_a', 0x760, 0x108), ('horiz_b', 0x868, 0x108)], 0x970)
 
-    magic = mem.read(amap['hdelay_magic'], 4)
+    magic = mem.read(amap.get('hdelay_magic'), 4)
     if magic is not None and struct.unpack('<I', magic)[0] != HDELAY_MAGIC:
         report.append('horizontal delay: never measured on this unit, ' + ('kept from base' if base else 'left out'))
     elif put('horizontal delay', [('hdelay_magic', 0x974, 4), ('fpga_id', 0x978, 1), ('hdelay_a', 0x97C, 0x84),
@@ -225,7 +232,7 @@ def mem2cal(mem, amap, base=None):
 
     put('serial number', [('serial', 0xA8C, 0x12)], 0xAA0)
 
-    code = mem.read(amap['bw_code'], 0x10)
+    code = mem.read(amap.get('bw_code'), 0x10)
     if code is None or not any(code):
         report.append('bandwidth-option code: not in memory (older boards never load it), '
                       + ('kept from base' if base else 'left out'))
@@ -279,8 +286,8 @@ def show(recs):
             print(f'CH{ch+1} vd{vd:2d}  gainDAC={dac:6d}  zero={zero:6d} (0x{zero & 0xffff:04x})  gain={gain:.4f}')
 
 
-if __name__ == '__main__':
-    a = sys.argv[1:]
+# TRLC-LINKS: REQ-SDS-016
+def main(a):
     if not a:
         sys.exit(__doc__)
     cmd = a[0]
@@ -298,7 +305,9 @@ if __name__ == '__main__':
                 if name in MAPS:
                     amap = dict(MAPS[name])
                 else:
-                    amap.update({k: parse_addr(v) for k, v in json.loads(Path(name).read_text()).items()})
+                    amap = {k: parse_addr(v) for k, v in json.loads(Path(name).read_text()).items()}
+                    if unknown := sorted(set(amap) - set(CML_PLUS_MAP)):
+                        sys.exit(f"{name}: no section is called {', '.join(unknown)}; the names are {', '.join(CML_PLUS_MAP)}")
             elif '=' in arg:
                 addr, path = arg.split('=', 1)
                 segs.append((parse_addr(addr), Path(path).read_bytes()))
@@ -338,3 +347,7 @@ if __name__ == '__main__':
         show(recs)
         Path(out).write_bytes(build(recs))
         print('wrote', out)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

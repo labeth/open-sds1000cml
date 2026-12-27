@@ -470,6 +470,8 @@ jobs:
         with:
           go-version-file: app/go.mod
           cache: false
+      - name: the calibration file tool
+        run: python3 -m unittest discover -s tools
       - name: cross-compile the ARMv7 app binary
         working-directory: app
         run: make app
