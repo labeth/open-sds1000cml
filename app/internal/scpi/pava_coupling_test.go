@@ -26,8 +26,15 @@ func TestPAVACoupledWithoutPrecisionWords(t *testing.T) {
 			cpl, arg string
 			want     float64
 		}{
-			{"A1M", "MAX", 4}, {"A1M", "MIN", -4}, {"A1M", "TOP", 4}, {"A1M", "BASE", -4}, {"A1M", "MEAN", 0}, {"A1M", "RMS", 4},
-			{"GND", "PKPK", 0}, {"GND", "MAX", 0}, {"D1M", "PKPK", 8},
+			{"A1M", "MAX", 4},
+			{"A1M", "MIN", -4},
+			{"A1M", "TOP", 4},
+			{"A1M", "BASE", -4},
+			{"A1M", "MEAN", 0},
+			{"A1M", "RMS", 4},
+			{"GND", "PKPK", 0},
+			{"GND", "MAX", 0},
+			{"D1M", "PKPK", 8},
 		} {
 			do(t, h, "C1:CPL "+tc.cpl)
 			if got := replyValue(t, do(t, h, "C1:PAVA? "+tc.arg)); math.Abs(got-tc.want) > 1e-6 {
