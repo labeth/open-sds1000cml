@@ -475,6 +475,8 @@ jobs:
       - name: cross-compile the ARMv7 app binary
         working-directory: app
         run: make app
-      - name: cross-compile otactl (host) + agent (device)
+      - name: compile otactl (host) and the agent (device)
         working-directory: ota
-        run: go build ./...
+        run: |
+          go build ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build ./...
