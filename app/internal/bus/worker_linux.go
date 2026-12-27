@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/labeth/open-dso-core/faults"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
@@ -153,8 +154,9 @@ func (d *Dev) StartWorker(executable string, logf func(string, ...any)) error {
 	}
 	c.watch = &workerWatch{worker: cmd.Process.Pid, thread: syscall.Gettid()}
 	ended := make(chan struct{})
-	go c.watch.run(ended)
-	go func() {
+	keep := faults.Keeper{Logf: logf}
+	keep.Go("the watch on the worker", func() { c.watch.run(ended) })
+	keep.Go("the wait for the worker", func() {
 		err := cmd.Wait()
 		close(ended)
 		if u, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok && !c.closing.Load() {
@@ -162,7 +164,7 @@ func (d *Dev) StartWorker(executable string, logf func(string, ...any)) error {
 		}
 		c.done <- err
 		c.lose(fmt.Errorf("bus: the worker ended: %v", err)) //nolint:errorlint // nil too: it ended by itself
-	}()
+	})
 	var ready [1]byte
 	n, err := c.call(workerHello, 0, 0, 0, 0, ready[:])
 	if err != nil || n != 1 {
