@@ -1369,8 +1369,9 @@ requirements:
     require independently identified device evidence.
 - id: REQ-SDS-089
   title: Settings snapshot persistence
-  text: The instrument shall persist versioned setup snapshots and fall back to defaults when a snapshot cannot
-    be loaded.
+  text: The instrument shall persist versioned setup snapshots, take one saved by release 1.5.1 with the meaning
+    it had there, refuse one of a newer version in words and leave it unchanged, and fall back to defaults when
+    a snapshot cannot be loaded.
   status: implemented
   realizes:
   - CAP-SDS-SETTINGS
