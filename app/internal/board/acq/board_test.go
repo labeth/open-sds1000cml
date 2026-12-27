@@ -36,6 +36,9 @@ type fakeMem struct {
 // TRLC-LINKS: REQ-SDS-135
 func (*fakeMem) Locked(fn func()) { fn() }
 
+// TRLC-LINKS: REQ-SDS-272
+func (*fakeMem) StreamMarksAverages() bool { return false }
+
 // TRLC-LINKS: REQ-SDS-005
 func (*fakeMem) Configure(load func() error) error { return load() }
 

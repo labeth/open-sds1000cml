@@ -97,3 +97,20 @@ func TestStreamMarkedStart(t *testing.T) {
 		t.Fatal("a decimation the stream cannot carry was taken")
 	}
 }
+
+// Both kinds of marks are supported, and only the older image's are of averages in
+// peak detect.
+// TRLC-LINKS: REQ-SDS-272
+func TestStreamMarksOfAveragesOrExtremes(t *testing.T) {
+	for reg, want := range map[uint16][2]bool{0: {}, 0x4D01: {true, true}, 0x4D02: {true, false}} {
+		f := frozenBus()
+		f.revision = 11
+		c, err := New(&markFake{streamFake: &streamFake{fakeBus: f}, regs: map[uint16]uint16{54: reg}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]bool{c.StreamMarksSupported(), c.StreamMarksAverages()}; got != want {
+			t.Errorf("register 54 %04x: %v, want %v", reg, got, want)
+		}
+	}
+}

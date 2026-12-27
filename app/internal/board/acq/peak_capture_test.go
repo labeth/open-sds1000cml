@@ -412,3 +412,29 @@ func TestAMarkFindsItsWord(t *testing.T) {
 		}
 	}
 }
+
+// With an image whose marks are of averages the board says that a glitch shorter than
+// a bucket does not trigger, once that image is loaded and for a plan of extremes
+// alone; with one that marks the extremes it says nothing.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
+func TestPeakNoteIsOfTheImageInUse(t *testing.T) {
+	for _, extremes := range []bool{false, true} {
+		b, m, _, _ := newPeakBoard(t)
+		m.extremes = extremes
+		stagePeak(t, b, 500e-6, hal.Rising)
+		note := func() string { return b.Acquirer().(hal.PeakNoter).PeakNote() }
+		if n := note(); n != "" {
+			t.Errorf("before the image is loaded: %q", n)
+		}
+		if err := b.Acquirer().Arm(); err != nil {
+			t.Fatal(err)
+		}
+		if n := note(); (n == "") != extremes {
+			t.Errorf("marks of the extremes %v: %q", extremes, n)
+		}
+		b.planned.peaks = false
+		if n := note(); n != "" {
+			t.Errorf("a plan of samples: %q", n)
+		}
+	}
+}

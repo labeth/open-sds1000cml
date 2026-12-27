@@ -65,6 +65,7 @@ type Memory interface {
 	StreamStatus() (sramcapture.StreamStatus, error)
 	StopStream(ctx context.Context) error
 	StreamMarksSupported() bool
+	StreamMarksAverages() bool
 	SetStreamMarks(ch int, level, hyst uint8, m sramcapture.StreamMarkMode) error
 	StreamMarks() (sramcapture.StreamMarkRead, error)
 	StreamRingSupported() bool
