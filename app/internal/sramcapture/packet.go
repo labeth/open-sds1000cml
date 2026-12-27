@@ -14,6 +14,10 @@ const (
 	PacketFlexRay uint8 = 10
 )
 
+// FlexRayTicksMax is the longest FlexRay bit, in PacketTriggerConfig.Ticks: the
+// receiver's window is 154/256 of it, made in 24 bits.
+const FlexRayTicksMax = 0xffffff / 154
+
 // PacketTriggerConfig drives the packet image's shared trigger block
 // (ADR-PROTOCOL-PACKET-IMAGE); one of CAN / CAN FD, ARINC 429 or FlexRay runs.
 // Ticks is the bit period in 125 MHz receiver clocks, with eight fractional
@@ -43,7 +47,7 @@ func (p PacketTriggerConfig) validate() error {
 	case PacketCAN:
 		bad = bad || p.Ticks < 2048 || p.Aux < 2048 || p.Aux > 0xffffff || p.Length > 8
 	case PacketFlexRay:
-		bad = bad || p.Ticks < 1024 || p.Aux != 0 || p.Length > 8
+		bad = bad || p.Ticks < 1024 || p.Ticks > FlexRayTicksMax || p.Aux != 0 || p.Length > 8
 	case PacketARINC:
 		lo, hi, exitLo, exitHi := uint8(p.Aux&0xff), uint8((p.Aux>>8)&0xff), uint8((p.Aux>>16)&0xff), uint8(p.Aux>>24)
 		bad = bad || p.Ticks < 4 || p.Inverted || p.Length != 0 || (lo >= exitLo || exitLo > exitHi || exitHi >= hi)

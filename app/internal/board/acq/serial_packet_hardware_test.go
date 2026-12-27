@@ -167,3 +167,20 @@ func TestOnlyWhatCanBeProgrammedIsOffered(t *testing.T) {
 		t.Error("no bus trigger on an image with SPI alone")
 	}
 }
+
+// A FlexRay rate whose bit window the receiver's 24-bit product cannot hold is
+// refused, not read with a wrong window.
+// TRLC-LINKS: REQ-SDS-013
+func TestAFlexRayRateTheWindowCannotHoldIsRefused(t *testing.T) {
+	for _, baud := range []int{10000, 100000, 293000, 294000, 2500000, 10000000} {
+		p := core.SerialParams{Proto: core.SerFlexRay, Baud: baud, HaveThr: true, Threshold: 128}
+		c := PlanHardwarePacket(&p, 1<<core.SerFlexRay, 0)
+		if holds := q8Ticks(baud)*154 < 1<<24; c.Enabled != holds {
+			t.Errorf("%d bit/s: taken %v", baud, c.Enabled)
+		}
+		cfg := sramcapture.Config{PreWords: 1, PostWords: 1, Normal: true, Packet: sramcapture.PacketTriggerConfig{Enabled: true, Protocol: sramcapture.PacketFlexRay, Ticks: q8Ticks(baud)}}
+		if err := cfg.Check(); (err == nil) != c.Enabled {
+			t.Errorf("%d bit/s: the configuration: %v", baud, err)
+		}
+	}
+}

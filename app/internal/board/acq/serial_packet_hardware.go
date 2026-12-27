@@ -70,7 +70,7 @@ func PlanHardwarePacket(p *core.SerialParams, mask uint16, arinc uint32) sramcap
 		}
 	case core.SerFlexRay:
 		c.Ticks = q8Ticks(p.Baud)
-		if c.Ticks < 1024 || c.Ticks > 0xffffff || !bytes(8) {
+		if c.Ticks < 1024 || c.Ticks > sramcapture.FlexRayTicksMax || !bytes(8) {
 			return off
 		}
 	case core.SerARINC:
