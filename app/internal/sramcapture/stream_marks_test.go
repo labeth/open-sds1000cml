@@ -4,6 +4,7 @@ package sramcapture
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
@@ -14,6 +15,13 @@ type markFake struct {
 	*streamFake
 	regs  map[uint16]uint16
 	bumps int
+	wrote []uint16 // the registers written, in order
+}
+
+// TRLC-LINKS: REQ-SDS-272
+func (f *markFake) RawWrite(s, v uint16) error {
+	f.wrote = append(f.wrote, s)
+	return f.streamFake.RawWrite(s, v)
 }
 
 // TRLC-LINKS: REQ-SDS-272
@@ -74,8 +82,13 @@ func TestStreamMarkedStart(t *testing.T) {
 	if f.staged[19] != 1|2|8|16 || f.staged[18] != 13 {
 		t.Fatalf("mode %d decimation %d", f.staged[19], f.staged[18])
 	}
+	at := len(f.wrote)
 	if err := c.SetStreamMarks(1, 140, 3, StreamMarkMode{Rise: true}); err != nil {
 		t.Fatal(err)
+	}
+	// nothing is marked while the channel and the level are of two settings
+	if got := f.wrote[at:]; !slices.Equal(got, []uint16{19, 6, 7, 19}) {
+		t.Errorf("registers written %v", got)
 	}
 	if f.staged[6] != 1|16|64 || f.staged[7] != 140|3<<8 || f.staged[19] != 1|2|8 {
 		t.Fatalf("live change: 6=%x 7=%x 19=%x", f.staged[6], f.staged[7], f.staged[19])
