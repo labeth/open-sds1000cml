@@ -99,6 +99,9 @@ func TestTheRingIsRefusedWhenMemoryIsShort(t *testing.T) {
 	if n, ok := roomOf([]byte("MemTotal: 100 kB\nMemFree:  3000 kB\nCached: 9000 kB\nMapped: 5000 kB\nShmem: 1000 kB\n")); !ok || n != 6000<<10 {
 		t.Errorf("room for %d bytes, %v", n, ok)
 	}
+	if n, ok := roomOf([]byte("MemFree: 3000000 kB\n")); n != 1<<30 || !ok { // 32 bits took it for less than none
+		t.Errorf("3 GB free read as %d bytes, %v", n, ok)
+	}
 	if _, ok := roomOf(nil); ok {
 		t.Error("nothing read, and it is known")
 	}

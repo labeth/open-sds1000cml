@@ -180,6 +180,10 @@ func memoryRoom() (int, bool) {
 	return roomOf(b)
 }
 
+// roomMost is the most memory roomOf tells of, in kB: a gigabyte, whose bytes an int
+// of 32 bits holds.
+const roomMost = 1 << 20
+
 // roomOf is memoryRoom of a /proc/meminfo.
 // TRLC-LINKS: REQ-SDS-035
 func roomOf(meminfo []byte) (int, bool) {
@@ -190,5 +194,5 @@ func roomOf(meminfo []byte) (int, bool) {
 		}
 	}
 	free, ok := kb["MemFree:"]
-	return (free + max(0, kb["Cached:"]-kb["Mapped:"]-kb["Shmem:"])) << 10, ok
+	return min(free+max(0, kb["Cached:"]-kb["Mapped:"]-kb["Shmem:"]), roomMost) << 10, ok
 }
