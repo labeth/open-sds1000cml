@@ -24,6 +24,7 @@ module tb_stack_edge_accumulator #(parameter BINS=16);
  reg entry_valid=0,stream_error=0;reg [63:0] entry_data=0;
  stack_edge_accumulator #(.BINS(BINS)) dut(.*);
  reg [15:0] wave[0:65535];
+ integer tick=0,pending=0,delay=0,address=0;
  // The cache's stream: an entry (four samples) a clock from stream_entry on,
  // with stalls, until stopped or past the record; never with a request open.
  reg s_on=0;integer s_e=0;
@@ -36,7 +37,6 @@ module tb_stack_edge_accumulator #(parameter BINS=16);
   end
   if(s_on && request_valid)$fatal(1,"a request while the stream is open");
  end
- integer tick=0,pending=0,delay=0,address=0;
  wire request_ready=!pending && !response_valid && tick%5!=0;
  always @(posedge clk)begin
   tick<=tick+1;

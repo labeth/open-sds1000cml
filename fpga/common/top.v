@@ -286,6 +286,7 @@ module acq_sram_top(
  end
  reg [31:0] il_word1=0,il_word=0,il_word_stage=0;reg write_offer=0,il_fire_stage=0;reg il_valid1=0,il_valid=0,source_valid=0;
  wire [1:0] rise_ch,fall_ch;
+ wire step; // a record word offered this clock (assigned with the write path)
 `ifdef UART_TRIGGER
  // Config is held stable by the host until command ACK, as for geometry.
  // UART samples the raw stream even when the stored record is decimated.
@@ -393,6 +394,10 @@ module acq_sram_top(
  reg [15:0] receiver_ordinal0=0,receiver_ordinal1=0;
  wire [63:0] recent_sample,delayed_sample,timeline_last_word;
  wire timeline_valid;wire [31:0] timeline_id,timeline_epoch;
+ reg [31:0] retained_id=0,retained_epoch=0;
+ reg [1:0] protocol_valid_sync=0;
+ wire packet_selected; // a packet decoder (FlexRay, CAN, ARINC 429) is selected
+ reg [63:0] packet_event_sample=0; // the selected packet decoder's event, its sample restored
  wire [63:0] event_sample=packet_selected ? packet_event_sample : man_cfg_rx[0] ? man_event_sample : usb_cfg_rx[0] ? usb_event_sample : mil_cfg_rx[0] ? recent_sample : (sent_cfg_rx[0] || !(spi_cfg_rx[0] || i2c_cfg_rx[0])) ? delayed_sample : recent_sample;
  always @(posedge core)begin
   source_ordinal<=raw_sample_ordinal;ordinal1<=source_ordinal;ordinal2<=ordinal1;write_ordinal<=ordinal2;
@@ -411,7 +416,6 @@ module acq_sram_top(
   .arm(arm),.write_step(step && running && !halt),.raw_mode(timeline_raw_mode),.write_sample(write_ordinal),
   .frozen(record_done),.record_id(retained_id),.record_epoch(retained_epoch),
   .retained_valid(timeline_valid),.retained_last_word(timeline_last_word),.retained_id(timeline_id),.retained_epoch(timeline_epoch));
- reg [31:0] retained_id=0,retained_epoch=0;
  reg [2:0] retained_carry=0;
  (* preserve, dont_merge *) reg retained_arm=0;
  always @(posedge core)retained_arm<=locked && arm;
@@ -435,7 +439,6 @@ module acq_sram_top(
  wire i2c_event_valid;wire [7:0] i2c_event_kind,i2c_event_data;
  wire [1:0] i2c_event_meta;wire i2c_selected;
  reg [1:0] uart_line_sync=2'b11,uart_run_sync=0;
- reg [1:0] protocol_valid_sync=0;
  wire protocol_receiver_reset=!(uart_run_sync[1] || event_run_sync[2]) || !protocol_valid_sync[1];
  reg [2:0] uart_match_sync=0;
  reg [1:0] i2c_line_sync=2'b11;
@@ -497,10 +500,10 @@ module acq_sram_top(
  wire protocol_match_selected=protocol_match_sync[2];
  reg protocol_match_level=0,protocol_match_previous=0,protocol_match_ready=0;
  // Separate decoder selection from trigger eligibility and edge detection.
+ wire history_ready;
  always @(posedge core)begin
   protocol_match_level<=protocol_match_selected;protocol_match_ready<=running && !arm && history_ready;
  end
- wire history_ready;
  always @(posedge core)if(config_idle)begin
   protocol_channel<=protocol_channel_host;
   protocol_match_enable<=protocol_match_enable_host;
@@ -677,7 +680,7 @@ module acq_sram_top(
 `else
  assign usb_scratch_q=0,man_scratch_q_a=0,man_scratch_q_b=0;
 `endif
- wire packet_selected=flex_cfg_rx[0] || can_cfg_rx[0] || arinc_cfg_rx[0];
+ assign packet_selected=flex_cfg_rx[0] || can_cfg_rx[0] || arinc_cfg_rx[0];
  // The packet decoders stamp events with the low 32 sample bits; one
  // registered stage selects the decoder and restores the upper bits from the
  // live ordinal (an event is at most milliseconds old).
@@ -685,7 +688,7 @@ module acq_sram_top(
  // bits; restore the upper bits from the live ordinal of that clock.
  reg packet_valid_s=0,packet_valid_t=0,packet_event_valid=0;reg [7:0] packet_kind_s=0,packet_kind_t=0,packet_event_kind=0;
  reg [31:0] packet_data_s=0,packet_data_t=0,packet_event_data=0,packet_stamp=0,packet_stamp_t=0,packet_upper=0;
- reg [15:0] packet_count_s=0,packet_count_t=0,packet_event_count=0;reg [63:0] packet_event_sample=0;reg packet_borrow=0;
+ reg [15:0] packet_count_s=0,packet_count_t=0,packet_event_count=0;reg packet_borrow=0;
  always @(posedge halfclk)begin
   packet_valid_s<=flex_cfg_rx[0] ? flex_event_valid : can_cfg_rx[0] ? can_event_valid : arinc_event_valid;
   packet_kind_s<=flex_cfg_rx[0] ? flex_event_kind : can_cfg_rx[0] ? can_event_kind : arinc_event_kind;
@@ -704,13 +707,13 @@ module acq_sram_top(
  wire [7:0] selected_event_protocol=flex_cfg_rx[0] ? 8'd10 : can_cfg_rx[0] ? 8'd6 : arinc_cfg_rx[0] ? 8'd8 : man_cfg_rx[0] ? 8'd4 : usb_cfg_rx[0] ? 8'd9 : mil_cfg_rx[0] ? 8'd7 : sent_cfg_rx[0] ? 8'd5 : spi_cfg_rx[0] ? 8'd3 : (i2c_cfg_rx[0] ? 8'd2 : 8'd1);
  wire [7:0] selected_event_flags=((selected_event_kind==4 || selected_event_kind==5 || (man_cfg_rx[0] && selected_event_kind==3 && man_event_data!=0)) ? 8'd0 : 8'd4) |
   (packet_selected ? (packet_channel ? 8'd2 : 8'd1) : man_cfg_rx[0] ? (man_cfg_rx[1] ? 8'd2 : 8'd1) : usb_cfg_rx[0] ? (usb_cfg_rx[1] ? 8'd2 : 8'd1) : mil_cfg_rx[0] ? (mil_cfg_rx[1] ? 8'd2 : 8'd1) : sent_cfg_rx[0] ? (sent_cfg_rx[1] ? 8'd2 : 8'd1) : (spi_cfg_rx[0] || i2c_cfg_rx[0]) ? 8'd3 : (uart_cfg_rx[1] ? 8'd2 : 8'd1));
+ wire [15:0] event_host_count;
  decoded_event_port event_port(
   .clk(clk),.reset(!locked),.write(wc),.read_pop(rp),.write_sel(ws),.read_sel(rs),.write_data(wd),
   .available(event_available),.error(event_error),.cursor(event_cursor),.data(event_data),
   .enabled(event_enabled),.epoch(event_epoch),.pop(event_pop),.rewind(event_rewind),.clear_error(event_clear),
   .read_hit(event_read_hit),.read_data(event_read_data),.complete_count(event_host_count));
  // Buffer host scheduling gaps without consuming the retained sample SRAM.
- wire [15:0] event_host_count;
  // Preserve full-width protocol values/counts. Both FIFO stages reconstruct
  // invariant epoch/sequence fields rather than duplicating them in RAM.
  decoded_event_transport #(.AW(10),.HOST_AW(9)) events(
@@ -1279,9 +1282,9 @@ module acq_sram_top(
  wire fire=!cfg[4] || force_trigger || crossing;
 `endif
 `ifdef INTERLEAVE
- wire step=write_offer;
+ assign step=write_offer;
 `else
- wire step=packed_valid && write_ready;
+ assign step=packed_valid && write_ready;
 `endif
 `ifdef INTERLEAVE
  wire dummy_write=priming || arm;

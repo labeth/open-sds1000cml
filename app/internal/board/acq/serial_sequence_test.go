@@ -69,6 +69,31 @@ func TestPlanSequence(t *testing.T) {
 	}
 }
 
+// A nine-bit UART's match goes to the sequence trigger with its ninth bit, on
+// the receiver of nine-bit words; without that trigger it stays in software.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-229
+func TestNineBitUARTPlan(t *testing.T) {
+	for _, p := range []core.SerialParams{
+		{Bytes: []int{0x1ff}},
+		{Bytes: []int{0xff}},
+		{Pattern: []core.PatternElem{{Kind: core.PatternData, Value: 0x1ff, Mask: 0x1ff}}},
+	} {
+		p.Proto, p.Bits, p.Baud, p.HaveThr, p.Threshold = core.SerUART, 9, 1000000, true, 128
+		want := uint32(core.PatternOf(p)[0].Value) //nolint:gosec // G115: nine bits
+		if c := PlanSequence(p); c.Length != 1 || c.Elements[0].Value != want || c.Elements[0].Mask != 0x1ff {
+			t.Errorf("%+v: planned %+v", p, c)
+		}
+		u := p
+		u.Bytes, u.Pattern = nil, nil
+		if c := PlanHardwareUART(&u, true); !c.Enabled || c.Bits != 9 || c.Length != 0 {
+			t.Errorf("the receiver: %+v", c)
+		}
+		if !core.SequenceNeeded(p) {
+			t.Errorf("%+v goes to the native matcher of eight bits", p)
+		}
+	}
+}
+
 // A frame-start element plans the hardware's START event, so [start, any]
 // fires on a frame's first unit; a MIL-1553 unit may require the command
 // sync flag beside its sixteen bits. The software form matches the same.

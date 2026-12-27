@@ -7,8 +7,10 @@ module tb_stack_tiled_store;
  reg reset=1,start=0,odd=0;reg [31:0] hit_position=0,bin_count=8,factor=1,record_samples=32;
  reg signed [24:0] delta=0;reg [1:0] channel_mask=3;
  wire sample_request_valid,sample_response_ready;wire [31:0] sample_index;
- wire sample_request_ready=!sample_pending && !sample_response_valid && tick%4!=0;
+ integer tick=0,operations=0,cycles,j;
+ integer sample_pending=0,sample_delay=0,sample_address=0,sample_reads=0,sample_fail_at=0;
  reg sample_response_valid=0,sample_response_error=0;
+ wire sample_request_ready=!sample_pending && !sample_response_valid && tick%4!=0;
  reg [36:0] ch0_left=0,ch0_right=0,ch1_left=0,ch1_right=0;
  wire request_valid,request_write,request_channel;wire [31:0] request_bin;
  wire request_ready,response_valid,response_error;wire response_ready;
@@ -26,7 +28,6 @@ module tb_stack_tiled_store;
  .read_sum(read_sum),.read_sum2(read_sum2),.read_sum_a(read_sum_a),.read_count(read_count),.read_count_a(read_count_a),
  .busy(busy),.done(done),.invalid(invalid));
 
- integer tick=0,operations=0,cycles,j;
  reg host=0,host_valid=0,host_channel=0,host_ready=0;reg [31:0] host_bin=0;
  wire tile_ready,tile_valid,tile_error,initialized;
  wire allow_request=tick%5!=0,allow_response=tick%4!=0;
@@ -40,7 +41,6 @@ module tb_stack_tiled_store;
  .write_sum(write_sum),.write_sum2(write_sum2),.write_sum_a(write_sum_a),.write_count(write_count),.write_count_a(write_count_a),
  .response_valid(tile_valid),.response_ready(host ? host_ready:response_ready && allow_response),.response_error(tile_error),
  .read_sum(read_sum),.read_sum2(read_sum2),.read_sum_a(read_sum_a),.read_count(read_count),.read_count_a(read_count_a),.initialized(initialized));
- integer sample_pending=0,sample_delay=0,sample_address=0,sample_reads=0,sample_fail_at=0;
  always @(posedge clk)begin
   if(reset)begin sample_pending<=0;sample_response_valid<=0;sample_reads<=0;end
   else begin

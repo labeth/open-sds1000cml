@@ -49,13 +49,13 @@ module arinc429_trigger #(parameter STAMP=64)(
   gap_limit_less<=gap_limit-1'b1;
   bit_last<=bit_ticks-1'b1;phase_start<=bit_ticks>>1;
  end
- // seen and hits settle at least 2.5 bit periods before a word closes.
- always @(posedge clk)word_complete<=&seen && hits<=34;
  reg active=0;
  reg [25:0] gap=0;
  reg [23:0] phase=0;
  reg [5:0] slot=0,hits=0;
  reg [31:0] seen=0,word=0;
+ // seen and hits settle at least 2.5 bit periods before a word closes.
+ always @(posedge clk)word_complete<=&seen && hits<=34;
  reg [STAMP-1:0] first_sample=0,last_sample=0;
  wire rollover=phase==bit_last;
  wire [5:0] current_slot=(rollover && slot<32)?slot+1'b1:slot;
