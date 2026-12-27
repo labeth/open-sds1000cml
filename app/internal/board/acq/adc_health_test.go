@@ -186,12 +186,13 @@ func TestStuckCoresSame(t *testing.T) {
 		}
 		return stuck
 	}
+	found := 0
 	for seed := range 300 {
 		n := adcSnaps/2 + seed%400
 		snaps := make([][10]uint8, n)
 		for j := range snaps {
 			for k := range 10 {
-				switch (seed + k) % 4 {
+				switch (seed + k + k/2) % 4 { // a channel's converters differ
 				case 0: // held
 					snaps[j][k] = uint8(seed)
 				case 1: // moving widely
@@ -206,9 +207,16 @@ func TestStuckCoresSame(t *testing.T) {
 				}
 			}
 		}
-		if got, want := stuckCores(snaps), ref(snaps); got != want {
+		got, want := stuckCores(snaps), ref(snaps)
+		if got != want {
 			t.Fatalf("seed %d: %#x, want %#x", seed, got, want)
 		}
+		if want != 0 {
+			found++
+		}
+	}
+	if found < 100 {
+		t.Errorf("stuck cores in %d of 300 snapshots: this compares nothing", found)
 	}
 }
 
