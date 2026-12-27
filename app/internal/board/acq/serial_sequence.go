@@ -60,7 +60,7 @@ func PlanSequence(p core.SerialParams) sramcapture.SequenceTriggerConfig {
 	if n > sramcapture.SequenceMax {
 		return sramcapture.SequenceTriggerConfig{}
 	}
-	c.Length = uint8(n) //nolint:gosec // G115: at most SequenceMax elements
+	c.Length = uint8(n)
 	c.Qualify = dataOnly && core.FramedProtocol(p.Proto)
 	c.EndBadValue = p.Proto == core.SerManchester || p.Proto == core.SerARINC
 	return c

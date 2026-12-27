@@ -285,7 +285,7 @@ func TestSoftRingStampIsUnwrapped(t *testing.T) {
 	newest, frame := uint64(90*second), uint64(2*30*second) // 60 s before the newest word
 	w, ok := softRingWord(sramcapture.Metadata{Length: sramcapture.Words}, n, newest, frame)
 	back := float64(sramcapture.Words-1-w) * float64(uint64(1)<<n) * 2e-9
-	if want := 60 * (2e-9 / 2e-9); !ok || math.Abs(back-want) > .01 {
+	if want := 60.; !ok || math.Abs(back-want) > .01 {
 		t.Errorf("the frame 60 s before the ring's end is placed %.2f s before it", back)
 	}
 }

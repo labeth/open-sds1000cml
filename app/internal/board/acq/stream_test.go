@@ -257,7 +257,10 @@ func TestMarksOfTheOldChannelAreNotTheNewOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ := b.Streamer()
-	mk := st.(hal.StreamMarker)
+	mk, ok := st.(hal.StreamMarker)
+	if !ok {
+		t.Fatal("the streamer sets no marks")
+	}
 	if err := mk.SetMarks(hal.MarkSpec{Channel: 0, Level: 140, Rise: true}); err != nil {
 		t.Fatal(err)
 	}

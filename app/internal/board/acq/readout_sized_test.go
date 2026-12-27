@@ -248,8 +248,11 @@ func TestTheReducerIsAskedForWhatItGives(t *testing.T) {
 		points int
 		want   bool
 	}{
-		{"fine, all it gives", 8, most / 2, true}, {"fine, zoomed", 8, most/2 + 144, false},
-		{"raw, all it gives", 0, most, true}, {"raw, more", 0, most + 2, false}, {"raw, odd", 0, 101, false},
+		{"fine, all it gives", 8, most / 2, true},
+		{"fine, zoomed", 8, most/2 + 144, false},
+		{"raw, all it gives", 0, most, true},
+		{"raw, more", 0, most + 2, false},
+		{"raw, odd", 0, 101, false},
 	} {
 		m := sramcapture.Metadata{SamplesPerWord: 1, FractionBits: c.frac, Length: sramcapture.Words}
 		if got := fabricEnvelope(m, hal.Window{Want: sample.PeakPairs, Points: c.points, Span: int64(c.points) * 4}); got != c.want {
