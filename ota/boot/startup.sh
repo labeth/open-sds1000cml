@@ -58,12 +58,15 @@ hold_lock() {   # $1 = pid of the holder
     { echo "$1 $(ident "$1")" > "$LOCK/holder.tmp"; } 2>/dev/null && mv -f "$LOCK/holder.tmp" "$LOCK/holder" 2>/dev/null
 }
 take_lock() {   # fails when another run holds it
-    _n=0
+    _n=0; _t=0
     while ! mkdir "$LOCK" 2>/dev/null; do
         if [ ! -d "$LOCK" ]; then
             # No place for one: a second loop is the lesser evil than no agent.
             mkdir "$LOCK.$$" 2>/dev/null || return 0
-            rmdir "$LOCK.$$"; continue   # it was given back just now
+            rmdir "$LOCK.$$"
+            # It was given back just now; or a file has its name, for good.
+            _t=$((_t + 1)); [ "$_t" -lt 10 ] || return 0
+            continue
         fi
         _h=$(cat "$LOCK/holder" 2>/dev/null); _p=${_h%% *}
         if [ -n "$_p" ]; then
@@ -74,7 +77,10 @@ take_lock() {   # fails when another run holds it
         fi
         # Left by a loop that has ended. Moved aside first and looked at again: of
         # two scripts that find it one must not take away the other's new one.
-        mv "$LOCK" "$LOCK.$$" 2>/dev/null || continue
+        if ! mv "$LOCK" "$LOCK.$$" 2>/dev/null; then
+            _t=$((_t + 1)); [ "$_t" -lt 10 ] || return 0
+            continue
+        fi
         if [ "$(cat "$LOCK.$$/holder" 2>/dev/null)" = "$_h" ]; then
             rm -rf "$LOCK.$$"
         else

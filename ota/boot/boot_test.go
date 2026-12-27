@@ -868,3 +868,20 @@ func TestTheCommandsLimitLeavesNoSleep(t *testing.T) {
 		t.Errorf("boot.log:\n%s", boot)
 	}
 }
+
+// A plain file where the lock's directory belongs does not hold the start up:
+// it goes on without a lock.
+// TRLC-LINKS: REQ-SDS-176
+func TestAFileAtTheLocksPlaceDoesNotStopTheStart(t *testing.T) {
+	dir, start := twoStarts(t, "exit 0", "OTA_AGENT_RUNS=1")
+	if err := os.WriteFile(filepath.Join(dir, "lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := start()
+	late := time.AfterFunc(30*time.Second, func() { _ = cmd.Process.Kill() })
+	defer late.Stop()
+	if out, err := startOnce(t, cmd); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	bootLogOf(t, dir, "agent-loop-stop")
+}
