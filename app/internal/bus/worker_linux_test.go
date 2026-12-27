@@ -71,6 +71,9 @@ func (f *workerFake) FastDrain() bool { return true }
 
 // TRLC-LINKS: REQ-SDS-013
 func (f *workerFake) PopBytesChecked(sel uint16, dst []byte) error {
+	if len(dst) > workerPayload { // as the worker
+		return errors.New("fake pop too long")
+	}
 	if sel == 25 {
 		for i := range dst {
 			dst[i] = byte(i + 17)
