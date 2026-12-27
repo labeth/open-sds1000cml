@@ -126,8 +126,6 @@ func trigCapsOf(c Caps) hal.TrigCaps {
 		name string
 	}{
 		{c.UART || c.SampleUART, "uart"},
-		{c.I2C || c.SampleI2C, "i2c"},
-		{c.SPI || c.SampleSPI, "spi"},
 		{c.SENT, "sent"},
 		{c.USBLS, "usb"},
 		{c.MIL1553, "mil1553"},
@@ -138,7 +136,7 @@ func trigCapsOf(c Caps) hal.TrigCaps {
 			tc.Protocols = append(tc.Protocols, p.name)
 		}
 	}
-	if len(tc.Protocols) != 0 {
+	if len(tc.Protocols) != 0 || c.I2C || c.SampleI2C || c.SPI || c.SampleSPI { // I2C and SPI by the bus trigger only
 		tc.Nodes[hal.NodeProtocol] = hal.NodeCaps{}
 	}
 	if c.Symbol {

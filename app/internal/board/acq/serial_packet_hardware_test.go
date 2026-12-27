@@ -3,10 +3,12 @@
 package acq
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/labeth/open-dso-core/decode"
 	core "github.com/labeth/open-dso-core/engine"
+	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
@@ -147,5 +149,21 @@ func TestARINCLevelsOnOneCodeAreRefused(t *testing.T) {
 	}
 	if !PlanHardwarePacket(&p, 0xffff, 0x8d72a15c).Enabled {
 		t.Error("good levels are refused")
+	}
+}
+
+// The typed I2C and SPI triggers are not offered: the receivers take them from the bus
+// trigger only, which says the clock line and rate they need.
+// TRLC-LINKS: REQ-SDS-013
+func TestOnlyWhatCanBeProgrammedIsOffered(t *testing.T) {
+	c := trigCapsOf(Caps{UART: true, I2C: true, SPI: true})
+	if !slices.Contains(c.Protocols, "uart") || slices.Contains(c.Protocols, "i2c") || slices.Contains(c.Protocols, "spi") {
+		t.Errorf("offered: %v", c.Protocols)
+	}
+	if _, ok := c.Nodes[hal.NodeProtocol]; !ok {
+		t.Error("no bus trigger")
+	}
+	if _, ok := trigCapsOf(Caps{SampleSPI: true}).Nodes[hal.NodeProtocol]; !ok {
+		t.Error("no bus trigger on an image with SPI alone")
 	}
 }
