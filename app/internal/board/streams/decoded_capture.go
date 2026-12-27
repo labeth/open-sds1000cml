@@ -235,7 +235,7 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 			want = acq.ImageFast
 		}
 		if d.h.hasImages() && d.h.hasImage(want) && want != d.h.protocolImage() {
-			if err := d.h.memory().Halt(ctx); err != nil {
+			if err := d.h.board().EndCapture(ctx); err != nil {
 				return nil, err
 			}
 			d.h.loadImage(want)
@@ -248,7 +248,7 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 			return nil, errors.New("loaded image lacks decoded capture support")
 		}
 		d.h.setRunning(false) // keeps the status in step: streaming is not RUN
-		if err := d.h.memory().Halt(ctx); err != nil {
+		if err := d.h.board().EndCapture(ctx); err != nil {
 			return nil, err
 		}
 		if _, err := d.h.memory().EnableDecodedEvents(false); err != nil {

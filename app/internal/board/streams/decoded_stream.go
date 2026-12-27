@@ -84,7 +84,7 @@ func (d *DecodedStreams) BeginDecodedStream(ctx context.Context, p SerialParams,
 		}()
 		want := acq.ProtocolImage(p)
 		if d.h.hasImages() && d.h.hasImage(want) && want != d.h.protocolImage() {
-			if err := d.h.memory().Halt(ctx); err != nil {
+			if err := d.h.board().EndCapture(ctx); err != nil {
 				return nil, err
 			}
 			d.h.loadImage(want)

@@ -263,11 +263,10 @@ func (h *boardHost) freshStreamImage(image string) error {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	err := h.b.Memory().Halt(ctx)
-	cancel()
-	if err != nil {
-		return err
+	if err := h.b.Memory().Halt(ctx); err != nil {
+		h.logf("engine: halt before loading the %s image: %v", image, err) // the load ends what runs
 	}
+	cancel()
 	h.loadImage(image)
 	if h.b.LoadedImage() != image {
 		return errors.New("the " + image + " image did not load")

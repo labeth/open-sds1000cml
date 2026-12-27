@@ -3,9 +3,12 @@
 package streams
 
 import (
+	"context"
 	"slices"
 	"testing"
+	"time"
 
+	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
@@ -115,5 +118,72 @@ func TestStreamFaultReloadsTheStreamsOwnImage(t *testing.T) {
 	e.h.noteStreamLoss(0)
 	if err := e.h.freshStreamImage(acq.ImageBits); err != nil || !slices.Equal(images.loads, []string{"bits"}) || b.LoadedImage() != acq.ImageBits {
 		t.Fatalf("digital stream fault: %v loads %v image %q", err, images.loads, b.LoadedImage())
+	}
+}
+
+// primedBus is a fabric halted while its record's start waited for samples that no
+// longer come: it is not ready until its image is loaded again.
+type primedBus struct {
+	haltBus
+	images *loadRecorder
+	from   int // the loads there were when it locked up
+}
+
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-035
+func (b *primedBus) Read(p uint8, s uint16) (uint16, error) {
+	v, err := b.haltBus.Read(p, s)
+	if s == 1 && len(b.images.loads) == b.from {
+		v &^= 4
+	}
+	return v, err
+}
+
+// A fabric a halt locked up (a history ring stopped just after its start) refuses no
+// stream: the image is loaded again, whatever is started next, and the next halt is
+// taken.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-035
+func TestALockedFabricTakesTheNextStream(t *testing.T) {
+	for _, image := range []string{acq.ImageBits, acq.ImageStream} {
+		for name, start := range map[string]func(*DecodedStreams) error{
+			"after a loss": func(d *DecodedStreams) error { d.h.noteStreamLoss(0); return d.h.freshStreamImage(image) },
+			"a software stream": func(d *DecodedStreams) error {
+				d.decodedRequests = make(chan core.OwnerJob, 1)
+				return served(d, func() error {
+					_, err := d.beginSoftStream(t.Context(), SerialParams{Proto: core.SerDMX, Baud: 250000, HaveThr: true, Threshold: 128}, StreamManual, 0)
+					return err
+				})
+			},
+			"a decoded capture": func(d *DecodedStreams) error {
+				d.decodedRequests = make(chan core.OwnerJob, 1)
+				err := served(d, func() error { // the fake streams nothing: it gets past the halt
+					_, err := d.BeginDecodedCapture(t.Context(), sramcapture.Config{Normal: true, PostWords: 16, SPI: sramcapture.SPITriggerConfig{Enabled: true, GapTicks: 938, MSB: true}})
+					return err
+				})
+				t.Logf("started: %v", err)
+				return nil
+			},
+		} {
+			images := &loadRecorder{bits: true}
+			bus := &primedBus{images: images, from: -1}
+			capture, err := sramcapture.New(bus)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := acq.New(acq.Config{Memory: capture})
+			b.SetImages(images)
+			d := NewBoardStreams(b, nil, t.Logf)
+			if err := b.LoadImage(image); err != nil {
+				t.Fatal(err)
+			}
+			bus.from = len(images.loads)
+			if err := start(d); err != nil {
+				t.Errorf("%s, %s: %v", image, name, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			if err := b.Memory().Halt(ctx); err != nil {
+				t.Errorf("%s, %s: the fabric is still locked: %v", image, name, err)
+			}
+			cancel()
+		}
 	}
 }
