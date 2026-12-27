@@ -248,3 +248,20 @@ func TestBusRefusalNamesWhatIsNotKnown(t *testing.T) {
 		}
 	}
 }
+
+// The slope trigger's levels leave room for its band under the top code: over it the
+// fabric's five-sample sums never reach the band.
+// TRLC-LINKS: REQ-SDS-011
+func TestSlopeLevelsLeaveRoomForTheirBand(t *testing.T) {
+	b, _, _ := newTestBoard("qualifier")
+	in := b.trigInputs()
+	for _, top := range []uint8{200, 252, 253, 255} {
+		c := sramcapture.Config{TriggerLevel: top}
+		if err := b.qualConfig(&hal.TrigStage{Node: hal.NodeSlope, Levels: hal.Levels{Low: 1e3, High: 1e3}}, &in, 0, &c); err != nil {
+			t.Fatal(err)
+		}
+		if q := c.Qualifier; q.LevelB != min(top, 252) || q.LevelA > 252 || c.TriggerLevel != q.LevelA {
+			t.Errorf("an upper level of %d: levels %d and %d", top, q.LevelA, q.LevelB)
+		}
+	}
+}

@@ -398,6 +398,10 @@ func busUnplanned(p *core.SerialParams) string {
 	return "no receiver of this FPGA image takes the request"
 }
 
+// slopeLevelMax is the highest level the slope trigger fires at: its band is three
+// codes, and over 255 no signal leaves it.
+const slopeLevelMax = 252
+
 // qualConfig is a pulse, slope or video stage as the qualifier. The
 // counter is planned from both limits whatever the condition: the one it
 // compares is the fabric's minimum for Shorter (under the minimum), its
@@ -428,8 +432,8 @@ func (b *Board) qualConfig(g *hal.TrigStage, in *trigInputs, ch int, c *sramcapt
 		q.Kind = sramcapture.QualPulse
 	case hal.NodeSlope:
 		q.Kind = sramcapture.QualSlope
-		lo := in.code(ch, g.Levels.Low)
-		q.LevelA, q.LevelB = lo, c.TriggerLevel
+		lo := min(in.code(ch, g.Levels.Low), slopeLevelMax)
+		q.LevelA, q.LevelB = lo, min(c.TriggerLevel, slopeLevelMax)
 		c.TriggerLevel = lo
 	case hal.NodeVideo:
 		if g.Video == nil {
