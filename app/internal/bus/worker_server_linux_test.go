@@ -83,3 +83,56 @@ func TestPumpDrainsTheBacklogOfAPause(t *testing.T) {
 		t.Fatalf("the longest time between looks: %v, want 20 ms or more", w.lines.Gap)
 	}
 }
+
+// streamFake is a stream image whose drum holds a backlog and has no bank ready;
+// looks counts the reads of the stream's status.
+type streamFake struct {
+	workerFake
+	looks int
+	fault bool
+}
+
+// TRLC-LINKS: REQ-SDS-035
+func (f *streamFake) Read(plane uint8, sel uint16) (uint16, error) {
+	switch sel {
+	case 13:
+		return 11, nil
+	case 32:
+		f.looks++
+		if f.fault {
+			return 1<<13 | 1<<8 | 1<<6, nil
+		}
+		return 1<<13 | 1<<8, nil
+	}
+	return f.workerFake.Read(plane, sel)
+}
+
+// While the drum holds a backlog every turn of the worker looks at the banks: it
+// does not wait then, and turns without a look only took the core from the app.
+// After a fault there is nothing to look for, and it waits again.
+// TRLC-LINKS: REQ-SDS-035
+func TestEveryTurnOfASpinningPumpLooks(t *testing.T) {
+	f := &streamFake{}
+	capture, err := sramcapture.New(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &acquisitionWorker{bus: f, capture: capture, sOn: true}
+	f.looks = 0
+	w.streamPump()
+	if f.looks != 1 || !w.spinning() {
+		t.Fatalf("the first look: %d looks, spinning %v (%v)", f.looks, w.spinning(), w.sFault)
+	}
+	for range 5 {
+		w.streamPump()
+	}
+	if f.looks != 6 {
+		t.Errorf("5 turns without a pause looked %d times", f.looks-1)
+	}
+	f.fault = true
+	w.sLastPump = time.Time{}
+	w.streamPump()
+	if w.sFault == nil || w.spinning() {
+		t.Errorf("after the fault %v: spinning %v", w.sFault, w.spinning())
+	}
+}

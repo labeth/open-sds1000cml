@@ -81,7 +81,7 @@ func (b *Board) sizeWindows(req hal.ReadRequest, dst []*sample.Frame) (hal.ReadR
 			return req, nil, hal.Refuse("readout window", fmt.Sprintf(
 				"samples %d…%d from the trigger lie outside the record (%d…%d)", w.StartSample, w.StartSample+w.Span, first, last))
 		}
-		if fabricEnvelope(m, w) {
+		if b.trig.caps.Envelope && fabricEnvelope(m, w) { // the stream images have no reducer
 			// the fabric's own envelope: a (min, max) pair a bucket, read as
 			// it is, not the window's samples reduced here
 			sz[i] = sized{on: true, w: w, bucket: int(w.Span) / w.Points, fabric: true}
@@ -195,6 +195,15 @@ func fabricEnvelope(m sramcapture.Metadata, w hal.Window) bool {
 	}
 	words := w.Span / per
 	if words%int64(w.Points) != 0 || words > int64(sramcapture.Words-16) {
+		return false
+	}
+	out := w.Points // words the reducer writes for it: one a bucket, two of Q8.8
+	if m.FractionBits == 8 {
+		out *= 2
+	} else if out%2 != 0 {
+		return false
+	}
+	if out > sramcapture.EnvelopeOutputWords {
 		return false
 	}
 	bucket := words / int64(w.Points)

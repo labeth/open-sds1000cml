@@ -42,7 +42,7 @@ type sharedRing struct {
 // a pop whose destination lies in a pinned part is transferred there directly.
 // TRLC-LINKS: REQ-SDS-035
 func (d *Dev) mapSharedRing(fd, nbytes, keep int) (*sharedRing, error) {
-	if d.edma == nil || d.edma.inv == nil {
+	if d.edma == nil {
 		return nil, errors.New("bus: in-place DMA needs the EDMA drain and /dev/dcinv")
 	}
 	pg, ok := d.edma.pg.(*pagemapPager)

@@ -62,8 +62,13 @@ jobs:
 
       # The images' top-level simulations (*TopRTL) run minutes each: past go
       # test's ten-minute package limit (CI runs them in their own lane).
-      - name: Test + vet (both modules) — a red build must not ship
+      # The core and the board are tested at the commits this release pins: CI
+      # tests their main.
+      - name: Test + vet (every module) — a red build must not ship
         run: |
+          (cd ../open-dso-core && go vet ./... && go test -timeout 45m ./...)
+          (cd ../open-dso-core/supervisor && go vet ./... && go test ./...)
+          (cd ../open-sds1000-board && go vet ./... && go test ./...)
           (cd app && go vet ./... && go test -timeout 45m ./...)
           (cd ota && go vet ./... && go test ./...)
 
@@ -79,7 +84,7 @@ jobs:
           # the build time from SOURCE_DATE_EPOCH, so `otactl version` names them
           BUILT=$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
           BI=github.com/labeth/open-sds1000cml/ota/internal/buildinfo
-          LD="-s -w -X ${BI}.Version=${VERSION} -X ${BI}.Commit=$(git rev-parse --short HEAD) -X ${BI}.Built=${BUILT}"
+          LD="-s -w -X ${BI}.Version=${VERSION} -X ${BI}.Commit=$(git rev-parse --short=12 HEAD) -X ${BI}.Built=${BUILT}"
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
             os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe
             echo "building otactl-$os-$arch$ext"

@@ -32,7 +32,7 @@ func (st controlSetter) Set(ctx context.Context, c webserver.Control) webserver.
 }
 
 // listedModes is how many values the controls have that pick one of a list.
-var listedModes = map[string]int{"trigtype": 4, "serialmode": 2, "zonemode": 2, "maskmode": 3}
+var listedModes = map[string]int{"trigtype": 4, "serialmode": 2, "zonemode": 2, "maskmode": 3, "acqmode": 4, "trigsource": 2}
 
 // set applies one control: logged for the acquisition checker, then staged
 // on the engine or the front end; a control the scope cannot take is
@@ -83,14 +83,14 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	case "triglevelcode":
 		// Validate in float space: an out-of-range float→uint16 conversion
 		// is implementation-defined (and differs between amd64 and ARMv7).
-		if req.Value < 0 || req.Value > 65535 {
-			ok, errStr = false, "triglevelcode out of range"
-			break
-		}
-		applied = float64(s.lv.SetTrigLevelCode(uint16(req.Value)))
+		// A level beyond the comparator's ends stops there.
+		applied = float64(s.lv.SetTrigLevelCode(uint16(min(max(req.Value, engine.TrigCodeMin), engine.TrigCodeMax))))
 	case "trigslope":
 		s.sc.SetTrigSlope(req.Value != 0)
 	case "trigpos":
+		if !(req.Value >= 0 && req.Value <= 1) {
+			return webserver.Applied{Err: "trigpos is a screen fraction, 0 to 1"}
+		}
 		s.sc.SetTrigPosFrac(req.Value)
 	case "memdepth":
 		return webserver.Applied{OK: true, Value: s.sc.SetMemDepth(int(req.Value)), Brief: true}

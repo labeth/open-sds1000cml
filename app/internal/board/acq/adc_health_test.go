@@ -3,6 +3,8 @@
 package acq
 
 import (
+	"context"
+	"errors"
 	"math"
 	"math/rand"
 	"slices"
@@ -184,12 +186,13 @@ func TestStuckCoresSame(t *testing.T) {
 		}
 		return stuck
 	}
+	found := 0
 	for seed := range 300 {
 		n := adcSnaps/2 + seed%400
 		snaps := make([][10]uint8, n)
 		for j := range snaps {
 			for k := range 10 {
-				switch (seed + k) % 4 {
+				switch (seed + k + k/2) % 4 { // a channel's converters differ
 				case 0: // held
 					snaps[j][k] = uint8(seed)
 				case 1: // moving widely
@@ -204,8 +207,37 @@ func TestStuckCoresSame(t *testing.T) {
 				}
 			}
 		}
-		if got, want := stuckCores(snaps), ref(snaps); got != want {
+		got, want := stuckCores(snaps), ref(snaps)
+		if got != want {
 			t.Fatalf("seed %d: %#x, want %#x", seed, got, want)
 		}
+		if want != 0 {
+			found++
+		}
+	}
+	if found < 100 {
+		t.Errorf("stuck cores in %d of 300 snapshots: this compares nothing", found)
+	}
+}
+
+// Cores found stuck stay on the screen when the check after their recovery fails: a
+// fabric that does not answer has not brought them back.
+// TRLC-LINKS: REQ-SDS-231
+func TestAFailedCheckClearsNoFault(t *testing.T) {
+	b, _, _ := newTestBoard()
+	n := 0
+	b.SetConverterPort(ConverterPort{
+		Snapshot: func(context.Context) ([10]uint8, error) {
+			if n++; n > adcSnaps {
+				return [10]uint8{}, errors.New("no answer")
+			}
+			v := uint8(20 * (n % 8))
+			return [10]uint8{v, v, 77, v, v, v, v, v, v, v}, nil
+		},
+		Restart: func() error { return nil },
+	})
+	b.EnsureCores("the start", nil)
+	if h := b.ConverterHealth(); h.Fault == "" || h.Recoveries != 0 || b.adc.retry.IsZero() {
+		t.Errorf("after checks that failed: %+v", h)
 	}
 }

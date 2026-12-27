@@ -26,7 +26,8 @@ type plannerFacet Board
 // record is always the whole memory, so any depth up to it is served; a
 // deeper one, or a feature of r.Need the record's content or depth cannot
 // serve, is refused. A request of ScreenSamples gets a record of a screen
-// and a half decimated to about that many a screen (LiveSRAMPlan).
+// and a half decimated to about that many a screen (LiveSRAMPlan), but in peak
+// detect, whose record keeps every sample, or the stream's extremes.
 // TRLC-LINKS: REQ-SDS-010
 func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	b := (*Board)(pl)
@@ -62,7 +63,7 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	if r.Mode == hal.HighRes {
 		p = precisionPlan(r.TimePerDivS, r.PrecisionHz)
 	}
-	if live, ok := LiveSRAMPlan(p, r.ScreenSamples); r.ScreenSamples > 0 && ok {
+	if live, ok := LiveSRAMPlan(p, r.ScreenSamples); r.ScreenSamples > 0 && ok && r.Mode != hal.PeakDetect {
 		// a reader of about ScreenSamples a screen: a record of a screen
 		// and a half, decimated to them, is captured and read in a fraction
 		// of the whole memory's time (a bus search's look at 20ms/div)

@@ -69,7 +69,11 @@ type acquisitionWorker struct {
 	// the worker began looking without pause for it (zero: not spinning).
 	sBacklog bool
 	sSpin    time.Time
-	logf     func(string, ...any)
+	// sRateAt and sRateFrom: when the input rate was last worked out, and the
+	// words drained until then.
+	sRateAt   time.Time
+	sRateFrom uint64
+	logf      func(string, ...any)
 }
 
 // workerStreamBytes bounds the stream ring: two million words, two seconds
@@ -135,9 +139,10 @@ func (w *acquisitionWorker) streamPump() {
 		return
 	}
 	now := time.Now()
-	if !w.sLastPump.IsZero() && now.Sub(w.sLastPump) < w.pumpWait() {
+	if !w.sLastPump.IsZero() && now.Sub(w.sLastPump) < w.pumpWait() && (!w.spinning() || w.spinPause(0) != 0) {
 		// Every app request wakes the loop: the banks are not looked at
-		// more often than this for it (the drum holds about a second).
+		// more often than this for it (the drum holds about a second), but
+		// for a backlog, when the worker does not wait between its turns.
 		return
 	}
 	since := now.Sub(w.sLastPump)
@@ -145,15 +150,21 @@ func (w *acquisitionWorker) streamPump() {
 		w.sMaxGap = max(w.sMaxGap, since)
 	}
 	w.sLastPump = now
-	from := w.sExpected
+	if w.sRateAt.IsZero() {
+		w.sRateAt, w.sRateFrom = now, w.sExpected
+	}
 	banks := 0
 	defer func() {
-		// The input rate, from the words this look drained over the time
-		// since the last (a running average: one look sees 0, 1 or 2 banks).
-		if since > 0 && since < time.Second {
-			r := float64(w.sExpected-from) / since.Seconds()
-			w.sRate += (r - w.sRate) / 8
-			w.sEvery = pumpEvery(w.sRate, w.sBank)
+		// The input rate, from the words drained over the time since it was
+		// last worked out (a running average: one look sees 0, 1 or 2 banks;
+		// a spinning pump's looks are too close for one each).
+		if d := now.Sub(w.sRateAt); d >= streamPumpFastest {
+			if d < time.Second {
+				r := float64(w.sExpected-w.sRateFrom) / d.Seconds()
+				w.sRate += (r - w.sRate) / 8
+				w.sEvery = pumpEvery(w.sRate, w.sBank)
+			}
+			w.sRateAt, w.sRateFrom = now, w.sExpected
 		}
 		if banks >= 2 {
 			// Both banks were full: the drum holds a backlog and refills the
@@ -208,7 +219,7 @@ const streamSpinFor = 500 * time.Millisecond
 // look after a sleep came late.
 // TRLC-LINKS: REQ-SDS-035
 func (w *acquisitionWorker) spinning() bool {
-	if !w.sBacklog {
+	if !w.sBacklog || w.sFault != nil {
 		w.sSpin = time.Time{}
 		return false
 	}
@@ -238,8 +249,11 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 	w.sOn, w.sExpected, w.sHead, w.sCount, w.sFirst, w.sFault, w.sTold = on, 0, 0, 0, 0, nil, 0
 	w.sLastPump, w.sMaxGap, w.sMaxDrain = time.Time{}, 0, 0
 	w.sRate, w.sEvery, w.sBank = 0, 0, 0
-	w.sBacklog, w.sSpin = false, time.Time{}
+	w.sBacklog, w.sSpin, w.sRateAt = false, time.Time{}, time.Time{}
 	if on {
+		if d, ok := w.bus.(*Dev); ok {
+			d.forgetStreamTiming()
+		}
 		if err := w.holdStreamRing(); err != nil {
 			w.sOn = false
 			return err
@@ -251,6 +265,8 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 		if d, ok := w.bus.(*Dev); ok {
 			var err error
 			if w.deadline, err = d.StartDecodedDeadline(); err != nil {
+				w.sOn = false // else a recall is refused as beside a stream
+				w.dropStreamRing()
 				return err
 			}
 			w.deadline.RaiseProcess()
@@ -285,7 +301,8 @@ func RunAcquisitionWorker(gpmcFD, socketFD int, logf func(string, ...any)) error
 		return err
 	}
 	if !d.EnableEDMA(8192, logf) {
-		return errors.New("worker requires coherent EDMA")
+		// slower, and right: about 0.8 MB/s, so fast streams lose words and say so
+		logf("acquisition worker: records are read without DMA, word by word")
 	}
 	c, err := sramcapture.New(d)
 	if err != nil {

@@ -85,19 +85,25 @@ func softRingDelay(n int) float64 {
 	return 1.5*float64(uint64(1)<<n-1) + 2*softRingStampLag
 }
 
-// softRingWord is the word of a frozen ring m (decimation n, newest word
-// stamped last raw words from the stream's start) that holds stream sample
-// ordinal ord (2 ns, from the same start); ok false when the ring no
-// longer holds it. The stamp wraps at 2^32 raw words (17 s): it is taken
-// as the first count at or after ord's raw word with those low bits - the
-// ring stops seconds after the frame, never 17.
+// softRingNewest is the raw words from the stream's start to the ring's newest word,
+// whose stamp is last: the stamp wraps at 2^32 of them (17 s), and ran, the time the
+// stream had run when the ring was seen frozen, tells which turn it is in.
 // TRLC-LINKS: REQ-SDS-035, REQ-SDS-240
-func softRingWord(m sramcapture.Metadata, n int, last uint32, ord uint64) (uint32, bool) {
+func softRingNewest(last uint32, ran time.Duration) uint64 {
+	const turn = 1 << 32
+	turns := math.Round((ran.Seconds()/4e-9 - float64(last)) / turn)
+	return uint64(max(0, turns))*turn + uint64(last)
+}
+
+// softRingWord is the word of a frozen ring m (decimation n, newest word
+// newest raw words from the stream's start) that holds stream sample
+// ordinal ord (2 ns, from the same start); ok false when the ring no
+// longer holds it.
+// TRLC-LINKS: REQ-SDS-035, REQ-SDS-240
+func softRingWord(m sramcapture.Metadata, n int, newest, ord uint64) (uint32, bool) {
 	if m.Length == 0 {
 		return 0, false
 	}
-	raw := ord / 2
-	newest := raw + uint64(last-uint32(raw)) //nolint:gosec // G115: the raw word's low 32 bits, unwrapped by the difference; unwrapped: at or after ord's raw word
 	centre := 2*float64(newest) - softRingDelay(n)
 	k := math.Round((centre - float64(ord)) / float64(uint64(1)<<n))
 	if k < 0 {
@@ -115,12 +121,12 @@ func softRingWord(m sramcapture.Metadata, n int, last uint32, ord uint64) (uint3
 // fewer words than its time is not placed by the stamp. A lapped ring has
 // no start to check against.
 // TRLC-LINKS: REQ-SDS-035, REQ-SDS-240
-func softRingPace(m sramcapture.Metadata, n int, last uint32) error {
+func softRingPace(m sramcapture.Metadata, n int, last uint64) error {
 	if m.Length >= sramcapture.Words {
 		return nil
 	}
-	span := uint32(uint64(m.Length) << (n - 1)) //nolint:gosec // G115: the record is under Words long, checked above
-	if lag := last - span; lag > softRingArmLagMax {
+	span := uint64(m.Length) << (n - 1)
+	if last < span || last-span > softRingArmLagMax {
 		return fmt.Errorf("the ring's %d words span %d raw words, the stream's start was %d ago", m.Length, span, last)
 	}
 	return nil
@@ -131,13 +137,14 @@ func softRingPace(m sramcapture.Metadata, n int, last uint32) error {
 // ring no longer holds the frame or does not keep the stream's time.
 // TRLC-LINKS: REQ-SDS-035, REQ-SDS-240
 func (s *softStream) softRingRecord(m sramcapture.Metadata, last uint32) (sramcapture.Metadata, error) {
-	if err := softRingPace(m, int(s.ringLog), last); err != nil {
+	newest := softRingNewest(last, s.ringRan)
+	if err := softRingPace(m, int(s.ringLog), newest); err != nil {
 		return m, err
 	}
 	// The stop frame's ordinal on this stream session's clock: the decoder's
 	// indices run on across a lost stream, the FPGA's stamp starts afresh.
 	at := s.stopFirst - uint64(float64(s.sessBase)*s.ordStep)
-	w, ok := softRingWord(m, int(s.ringLog), last, at)
+	w, ok := softRingWord(m, int(s.ringLog), newest, at)
 	if !ok {
 		return m, fmt.Errorf("the history ring (%.2g s) no longer holds the frame", softRingSpan(int(s.ringLog)))
 	}
@@ -156,6 +163,7 @@ func (d *DecodedStreams) softRingStop(s *softStream) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	m, last, err := d.h.memory().FreezeRing(ctx)
 	cancel()
+	s.ringRan = d.h.clock().Now().Sub(s.sessAt)
 	d.softStreamStop(s)
 	// What places the record: the ring's geometry and pointer, its stamp,
 	// the frame's ordinal on the session's clock and what the host received.

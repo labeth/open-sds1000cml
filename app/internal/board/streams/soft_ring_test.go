@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/labeth/open-dso-core/decode"
 	core "github.com/labeth/open-dso-core/engine"
@@ -102,7 +103,6 @@ func TestSoftRingWord(t *testing.T) {
 	const n = 8
 	m := sramcapture.Metadata{Length: sramcapture.Words}
 	for _, newest := range []uint64{3_000_000, 200_000_000, 1<<32 + 123_457, 5<<32 - 77} {
-		last := uint32(newest)
 		centre := 2*float64(newest) - softRingDelay(n)
 		for _, k := range []uint64{0, 1, 17, 1000, uint64(sramcapture.Words) - 1} {
 			for _, off := range []float64{-100, 0, 100} { // within half a word (128 samples)
@@ -111,14 +111,14 @@ func TestSoftRingWord(t *testing.T) {
 					continue // before the stream began
 				}
 				ord := uint64(at)
-				w, ok := softRingWord(m, n, last, ord)
+				w, ok := softRingWord(m, n, newest, ord)
 				if !ok || w != m.Length-1-uint32(k) {
 					t.Fatalf("newest %d, word %d from the end (+%v): got %d %v", newest, k, off, w, ok)
 				}
 			}
 		}
 		if before := centre - float64(m.Length)*256 - 200; before >= 0 {
-			if _, ok := softRingWord(m, n, last, uint64(before)); ok {
+			if _, ok := softRingWord(m, n, newest, uint64(before)); ok {
 				t.Fatalf("newest %d: a time before the ring placed", newest)
 			}
 		}
@@ -201,7 +201,7 @@ func TestSoftRingPace(t *testing.T) {
 	for _, c := range []struct {
 		n      int
 		length uint32
-		last   uint32
+		last   uint64
 		ok     bool
 	}{
 		{8, 10226, 1310200, true},
@@ -210,6 +210,8 @@ func TestSoftRingPace(t *testing.T) {
 		{9, 177972, 177972 * 128, false},
 		{9, 177972, 177972*256 + 3000, true},
 		{9, sramcapture.Words, 7, true},
+		{16, 200000, 200000<<15 + 3000, true}, // 26 s: past the stamp's wrap
+		{16, 200000, 100000 << 15, false},
 	} {
 		err := softRingPace(sramcapture.Metadata{Length: c.length}, c.n, c.last)
 		if (err == nil) != c.ok {
@@ -263,5 +265,27 @@ func TestSoftRingStartFallsBackOnce(t *testing.T) {
 	e.softLoss(s, errors.New("stream overrun"))
 	if s.ring || s.ringWhy == "" {
 		t.Fatalf("a ring stream that lost words kept the ring")
+	}
+}
+
+// The stamp's wraps of 17 s are told from the stream's own time: a bus so slow that its
+// frame is a minute old when the ring stops has its trigger mark on that frame.
+// TRLC-LINKS: REQ-SDS-035, REQ-SDS-240
+func TestSoftRingStampIsUnwrapped(t *testing.T) {
+	const second = 250_000_000 // raw words
+	for _, newest := range []uint64{0, second / 10, 10 * second, 17 * second, 18 * second, 60 * second, 137 * second} {
+		for _, late := range []time.Duration{-time.Second, 0, time.Second} {
+			ran := max(0, time.Duration(float64(newest)*2*2e-9*1e9)+late)
+			if got := softRingNewest(uint32(newest), ran); got != newest {
+				t.Errorf("a stamp %.1f s from the start, seen at %v, is taken for %.1f s", float64(newest)/second, ran, float64(got)/second)
+			}
+		}
+	}
+	const n = 17                                            // 137 s
+	newest, frame := uint64(90*second), uint64(2*30*second) // 60 s before the newest word
+	w, ok := softRingWord(sramcapture.Metadata{Length: sramcapture.Words}, n, newest, frame)
+	back := float64(sramcapture.Words-1-w) * float64(uint64(1)<<n) * 2e-9
+	if want := 60.; !ok || math.Abs(back-want) > .01 {
+		t.Errorf("the frame 60 s before the ring's end is placed %.2f s before it", back)
 	}
 }

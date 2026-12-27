@@ -58,8 +58,8 @@ body: 33 bytes, sha256 76551c56f6d5d8f7b906d7e99b0a31094ef33e53cb6fc086bafb26dbc
 request body: {"control":"triglevelcode","value":70000}
 status 200
 header Content-Type: application/json
-body: 64 bytes, sha256 7b1718ac59b84f2f90811271f45891f8473227d6312256ecde837ce61cdceb1a
-{"applied":70000,"err":"triglevelcode out of range","ok":false}
+body: 37 bytes, sha256 c9cb43352f7e4d241d0477088ee883d9bb915d469287caaa199589bcfe9200b3
+{"applied":65535,"err":"","ok":true}
 
 === POST /api/set
 request body: {"control":"triglevelcode","value":30000}

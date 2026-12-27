@@ -210,7 +210,7 @@ func (b *Board) StartFabric() {
 	if b.mem == nil {
 		return
 	}
-	b.imageLoaded = ImageGeneral
+	b.imageLoaded = ImageGeneral // ProbeImage publishes it
 	b.ProbeImage(b.logf)
 	b.StartConverters("the start", b.reloadImage)
 }

@@ -65,7 +65,7 @@ func TestStreamRingTopRTL(t *testing.T) {
 			}
 			num := func(b []byte) uint64 { v, _ := strconv.ParseUint(string(b), 10, 64); return v }
 			m := sramcapture.Metadata{Length: uint32(num(ring[1])), Start: uint32(num(ring[2])), TriggerIndex: uint32(num(ring[3])), Origin: uint32(num(ring[4]))}
-			last := uint32(num(ring[5]))
+			last := num(ring[5])
 			if err := softRingPace(m, c.ring, last); err != nil {
 				t.Fatalf("pace: %v", err)
 			}

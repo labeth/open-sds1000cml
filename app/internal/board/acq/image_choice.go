@@ -60,8 +60,8 @@ func (b *Board) chooseImage(t hal.TriggerSpec, keep, keepFast bool) string {
 	switch {
 	case g.Node == hal.NodePulse || g.Node == hal.NodeSlope || g.Node == hal.NodeVideo || len(g.Zones) != 0:
 		return have(ImageQualify)
-	case keep && b.imageLoaded == ImageQualify, keepFast && b.imageLoaded == ImageFast:
-		return b.imageLoaded
+	case keep && b.imageNow().name == ImageQualify, keepFast && b.imageNow().name == ImageFast:
+		return b.imageNow().name
 	}
 	return ImageGeneral
 }

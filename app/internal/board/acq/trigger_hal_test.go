@@ -194,6 +194,24 @@ func TestForcedRecordIsNoTrigger(t *testing.T) {
 	}
 }
 
+// Zones are planned within the hit counts' history as it is when they are read: the
+// FPGA reads them up to 35 clocks after the last bucket, and short buckets go on
+// overwriting the oldest meanwhile.
+// TRLC-LINKS: REQ-SDS-014
+func TestZonesLeaveTheirReadsTheHistory(t *testing.T) {
+	b, _, _ := newTestBoard("qualifier")
+	for us := 1.; us < 8; us += .05 {
+		z, _, why := b.PlanZones([]hal.Zone{{Source: hal.Source{Kind: hal.Analog}, FromS: -us * 1e-6, ToS: (us + .05) * 1e-6, Low: -1, High: 1}})
+		if why != "" {
+			t.Fatal(why)
+		}
+		w := z.Zones[0]
+		if span := int(z.Wait) - int(w.Start) + 1; span+(35+int(z.Bucket)-1)/int(z.Bucket) > 1023 {
+			t.Errorf("%.2f us: %d buckets of %d clocks", us, span, z.Bucket)
+		}
+	}
+}
+
 // A bus trigger refused because its frames' code or length is not known yet
 // says so; one whose length is known is told that no receiver takes it.
 // TRLC-LINKS: REQ-SDS-013
@@ -227,6 +245,23 @@ func TestBusRefusalNamesWhatIsNotKnown(t *testing.T) {
 	} {
 		if got := refusal(c.p); (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
 			t.Errorf("protocol %d of %d bits, match %v: %q, want %q in it", c.p.Proto, c.p.Bits, c.p.Bytes, got, c.want)
+		}
+	}
+}
+
+// The slope trigger's levels leave room for its band under the top code: over it the
+// fabric's five-sample sums never reach the band.
+// TRLC-LINKS: REQ-SDS-011
+func TestSlopeLevelsLeaveRoomForTheirBand(t *testing.T) {
+	b, _, _ := newTestBoard("qualifier")
+	in := b.trigInputs()
+	for _, top := range []uint8{200, 252, 253, 255} {
+		c := sramcapture.Config{TriggerLevel: top}
+		if err := b.qualConfig(&hal.TrigStage{Node: hal.NodeSlope, Levels: hal.Levels{Low: 1e3, High: 1e3}}, &in, 0, &c); err != nil {
+			t.Fatal(err)
+		}
+		if q := c.Qualifier; q.LevelB != min(top, 252) || q.LevelA > 252 || c.TriggerLevel != q.LevelA {
+			t.Errorf("an upper level of %d: levels %d and %d", top, q.LevelA, q.LevelB)
 		}
 	}
 }

@@ -329,3 +329,20 @@ func TestSoftEventsQueue(t *testing.T) {
 		t.Fatalf("queued %d (bound %d, cap %d), err %v", q, softEventsMax, cap(s.events), s.err)
 	}
 }
+
+// Only a record the symbol trigger fired on holds the stop value: one that was forced
+// does not, whatever the match counter took meanwhile (the trigger set before, or a
+// match after the record's end).
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestAForcedRecordIsNoHit(t *testing.T) {
+	for _, c := range []struct {
+		forced        bool
+		before, after int
+		want          bool
+	}{{false, 3, 4, true}, {true, 3, 4, false}, {false, 3, 3, false}, {false, -1, 4, false}} {
+		s := &softStream{trig: StreamOnValue, forced: c.forced, symCount: c.before}
+		if got := s.valueHit(c.after); got != c.want {
+			t.Errorf("forced %v, matches %d to %d: %v", c.forced, c.before, c.after, got)
+		}
+	}
+}

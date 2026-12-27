@@ -40,7 +40,9 @@ type Board struct {
 	session    hal.Session // the board's own stream sessions (session.go); nil: none
 
 	images      ImageSwitcher
-	imageLoaded string // the image in use: "" the general one
+	imageLoaded string // the image in use: "" the general one. OWNER; the others read inUse
+	inUse       atomic.Pointer[imageInUse]
+	imageWanted string // the one last asked for: a load that failed leaves imageNone in use
 	reloads     uint64 // image loads, a converter recovery's among them (CheckConverters)
 
 	// acquisition state, owner only
@@ -348,7 +350,7 @@ func (b *Board) diagJSON() json.RawMessage {
 	b.diagMu.Lock()
 	d := b.diag
 	b.diagMu.Unlock()
-	d.Image = imageName(b.imageLoaded)
+	d.Image = imageName(b.imageNow().name)
 	h := b.ConverterHealth()
 	d.ADCFault, d.ADCRecoveries, d.ADCRecovery, d.ADCCheckMs = h.Fault, h.Recoveries, h.Recovery, h.CheckMs
 	b.scan.mu.Lock()

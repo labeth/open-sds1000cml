@@ -10,10 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/labeth/open-dso-core/fsguard"
 )
 
 // uDisk is the USB stick's mount point (PRINT saves screenshots there).
 const uDisk = "/usr/bin/siglent/usr/media/U-disk0"
+
+// syncDir puts a directory's names on the medium.
+var syncDir = fsguard.SyncDir
 
 // mountedAt reports a filesystem mounted at dir.
 // TRLC-LINKS: REQ-SDS-136
@@ -39,6 +44,9 @@ func saveHardcopy(dir string, png []byte) (string, error) {
 		}
 		if err := writeWhole(f, png); err != nil {
 			_ = os.Remove(f.Name()) // a cut picture, as far as it can be
+			return "", err
+		}
+		if err := syncDir(dir); err != nil {
 			return "", err
 		}
 		return name, nil

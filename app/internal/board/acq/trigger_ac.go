@@ -21,8 +21,8 @@ import (
 // planning it again when it moved.
 
 // acMean is the channels' smoothed means of the records read, in volts at
-// the probe tip: a V/div or an offset set since moves the signal's codes, and
-// the mean is read as the code it then has. With it, the whole code an
+// the BNC: a V/div or an offset set since moves the signal's codes, and
+// the mean is read as the code it then has; a probe factor set since does not. With it, the whole code an
 // AC-coupled channel's scale is zeroed at, at the scale at. OWNER.
 type acMean struct {
 	known [2]bool
@@ -57,14 +57,14 @@ func (b *Board) noteMeans(f *sample.Frame) {
 			cnt++
 		}
 		dc := at.dc[ch]
-		mean := dc.Volts(float64(sum) / float64(cnt))
+		mean := dc.Volts(float64(sum)/float64(cnt)) / at.probe[ch]
 		if old := a.volts[ch]; a.known[ch] {
 			if sum == 0 && old < mean || sum == 255*cnt && old > mean {
 				mean = old // all off the screen: the rail is only a bound of it
 			}
 			mean = old + .25*(mean-old)
 		}
-		if code := acCode(dc, mean); !a.known[ch] || a.at[ch] != dc || math.Abs(code-a.zero[ch]) >= 1 {
+		if code := acCode(dc, mean*at.probe[ch]); !a.known[ch] || a.at[ch] != dc || math.Abs(code-a.zero[ch]) >= 1 {
 			a.zero[ch], a.at[ch] = math.Round(code), dc
 		}
 		a.volts[ch], a.known[ch] = mean, true
@@ -85,7 +85,7 @@ func (b *Board) acScale(ch int, fe hal.Channel, dc sample.Scale) (sample.Scale, 
 	}
 	zero := a.zero[ch]
 	if a.at[ch] != dc { // set since the mean was read
-		zero = math.Round(acCode(dc, a.volts[ch]))
+		zero = math.Round(acCode(dc, a.volts[ch]*probeOf(fe)))
 	}
 	return sample.Scale{Zero: zero, PerCode: dc.PerCode}, true
 }

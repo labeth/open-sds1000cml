@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -748,4 +749,117 @@ func clientFramesBody(session uint32, through uint64, frames []decode.StreamFram
 		}
 	}
 	return b
+}
+
+// A page's posts are bounded in their spans too, not only in their frames: a few
+// posts of many spans held 100 MB while the owner was busy. A queue that grew gives
+// its memory back at the session's end.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestClientFramesAreBoundedInTheirSpans(t *testing.T) {
+	var tp clientTap
+	tp.begin(ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}, 0)
+	big := func(at uint64) []byte {
+		f := make([]decode.StreamFrame, 4)
+		for i := range f {
+			f[i] = decode.StreamFrame{I0: at + uint64(i), I1: at + uint64(i), Spans: make([]decode.StreamSpan, 65535)}
+			for k := range f[i].Spans {
+				f[i].Spans[k].Kind = "data"
+			}
+		}
+		return clientFramesBody(9, at, f)
+	}
+	if err := tp.post(big(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tp.post(big(10)); !errors.Is(err, core.ErrClientQueueFull) || len(tp.spans) != 4*65535 || len(tp.frames) != 4 {
+		t.Fatalf("the second: %v, %d spans in %d frames held", err, len(tp.spans), len(tp.frames))
+	}
+	tp.end("the stream stopped")
+	if cap(tp.spans) > 1<<16 {
+		t.Errorf("room for %d spans kept", cap(tp.spans))
+	}
+}
+
+// A count of frames past a 32-bit int is refused, and changes nothing.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestClientFramesCountIsUnsigned(t *testing.T) {
+	var tp clientTap
+	tp.begin(ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}, 100)
+	b := clientFramesBody(9, 1<<40, nil)
+	binary.LittleEndian.PutUint32(b[16:], 0xffffffff)
+	if err := tp.post(b); !errors.Is(err, core.ErrNotFrames) || tp.decoded != 100 {
+		t.Errorf("%v, decoded through %d", err, tp.decoded)
+	}
+}
+
+// A new session keeps out of the words a page is still being sent of the last one,
+// and is not held up by it.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestANewSessionSparesTheWordsBeingSent(t *testing.T) {
+	var tp clientTap
+	info := ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}
+	words := func(v byte) []byte { return bytes.Repeat([]byte{v, v + 1, v + 2, v + 3, 7, 6, 5, v}, 8192) }
+	tp.begin(info, 0)
+	for i := range 40 {
+		tp.append(words(1), uint64(16*16384*i), false, true)
+	}
+	cw, release := tp.read(0, 1<<30, 0, nil)
+	var sent [][]byte
+	for _, c := range cw.Chunks {
+		sent = append(sent, append([]byte(nil), c.Enc...))
+	}
+	tp.end("started again")
+	info.Session++
+	tp.begin(info, 0)
+	from := tp.nextSeq
+	tp.append(words(100), 0, false, true)
+	if now, done := tp.read(from, 1<<30, 0, nil); len(now.Chunks) != 1 {
+		t.Error("the new session's first words were dropped")
+	} else {
+		done()
+	}
+	for i := range 400 { // several times round the ring
+		tp.append(words(100), uint64(16*16384*(1+i)), false, true)
+	}
+	for i, c := range cw.Chunks {
+		if !bytes.Equal(c.Enc, sent[i]) {
+			t.Fatalf("chunk %d of %d was overwritten while it was sent", i, len(cw.Chunks))
+		}
+	}
+	release()
+	dropped := tp.dropped
+	tp.append(words(100), 16*16384*500, false, true)
+	if tp.dropped != dropped {
+		t.Error("no word is taken after the reply was sent")
+	}
+}
+
+// Each time a page takes the decode it is a new session: frames it decoded before the
+// scope had it back are refused, and the page starts afresh.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestEachHandoverIsASession(t *testing.T) {
+	var tp clientTap
+	info := ClientStreamInfo{Session: 9, Mask: 0xFFFFFFFF, Active: true}
+	seen := map[uint32]bool{}
+	for i := range 6 {
+		if i == 4 {
+			info.Session++ // the next stream
+		}
+		tp.begin(info, 0)
+		cw, release := tp.read(0, 1<<20, 0, nil)
+		release()
+		if seen[cw.Info.Session] {
+			t.Errorf("session %d came again", cw.Info.Session)
+		}
+		for old := range seen {
+			if err := tp.post(clientFramesBody(old, 0, nil)); err == nil {
+				t.Errorf("frames of session %d taken in %d", old, cw.Info.Session)
+			}
+		}
+		if err := tp.post(clientFramesBody(cw.Info.Session, 0, nil)); err != nil {
+			t.Error(err)
+		}
+		seen[cw.Info.Session] = true
+		tp.end("the page stopped asking")
+	}
 }

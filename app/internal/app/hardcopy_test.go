@@ -59,3 +59,19 @@ func TestAPictureIsSavedWhenItIsOnTheStick(t *testing.T) {
 		}
 	}
 }
+
+// A saved picture is on the stick with its name: the directory is written out too.
+// TRLC-LINKS: REQ-SDS-136
+func TestAPicturesNameIsOnTheStick(t *testing.T) {
+	keep := syncDir
+	defer func() { syncDir = keep }()
+	dir, synced, fail := t.TempDir(), "", error(nil)
+	syncDir = func(d string) error { synced = d; return fail }
+	if name, err := saveHardcopy(dir, []byte("png")); err != nil || name == "" || synced != dir {
+		t.Errorf("%q, %v, the directory written out: %q", name, err, synced)
+	}
+	fail = errors.New("input/output error")
+	if name, err := saveHardcopy(dir, []byte("png")); err == nil {
+		t.Errorf("a stick pulled before the name was on it: %q saved", name)
+	}
+}

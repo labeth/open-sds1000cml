@@ -174,3 +174,35 @@ func TestTheHiddenChannelKeepsItsMean(t *testing.T) {
 		t.Fatalf("the means are codes %v, want C1's near 60 and C2's 180", z)
 	}
 }
+
+// A new probe factor leaves an AC-coupled channel's level on the signal: its codes
+// are the same, only the volts they stand for are ten times as many.
+// TRLC-LINKS: REQ-SDS-011, REQ-SDS-096
+func TestACLevelStaysOnTheSignalAtANewProbe(t *testing.T) {
+	b, _, _ := newTestBoard()
+	fe := &acProbeFE{vdiv: 1, probe: 1}
+	b.SetFrontEnd(fe)
+	spec := hal.TriggerSpec{Sweep: hal.NormalSweep, Stages: []hal.TrigStage{{Node: hal.NodeEdge, Source: hal.Source{Kind: hal.Analog}, Levels: hal.Levels{Slope: hal.Rising}}}}
+	for _, probe := range []float64{1, 10, 100, 1} {
+		fe.vdiv, fe.probe = probe, probe
+		if probe == 1 {
+			b.noteMeans(meanFrame(180))
+		}
+		if err := b.Trigger().Program(spec); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Staged().TriggerLevel; got != 180 {
+			t.Errorf("probe %gx: the level is code %d, the signal's mean is at 180", probe, got)
+		}
+	}
+}
+
+// acProbeFE is an AC-coupled front end at a V/div and a probe factor.
+type acProbeFE struct {
+	frontEnd
+	vdiv, probe float64
+}
+
+func (f *acProbeFE) Get(int) hal.Channel {
+	return hal.Channel{On: true, Coupling: hal.AC, VoltsDiv: f.vdiv, Probe: f.probe}
+}

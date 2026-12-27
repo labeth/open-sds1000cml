@@ -133,6 +133,7 @@ func TestImageNamesAndHolds(t *testing.T) {
 		{ImageQualify, false, false, ImageGeneral},
 	} {
 		b.imageLoaded = c.loaded
+		b.publishImage()
 		if got := im.ChooseHeld(edge, c.measuring, c.held); !slices.Equal(got, []string{FeatureOf(c.want)}) {
 			t.Errorf("%s loaded, measuring %v held %v: %v, want %s", c.loaded, c.measuring, c.held, got, c.want)
 		}
@@ -160,7 +161,7 @@ func TestLongWorkBeats(t *testing.T) {
 		t.Fatalf("%d beats in an image load", beats)
 	}
 	beats = 0
-	if _, err := b.StackSession(context.Background(), sramcapture.Config{}, superres.StackRequest{Records: 2}); err == nil || beats < 4 {
+	if _, err := b.StackSession(context.Background(), sramcapture.Config{}, superres.StackRequest{Records: 2, Stack: sramcapture.StackConfig{Bins: 1024}}); err == nil || beats < 4 {
 		t.Fatalf("%d beats in a stacking session (%v)", beats, err)
 	}
 }
@@ -182,4 +183,95 @@ func TestAdoptedRecordIsReadInItsOwnVolts(t *testing.T) {
 	if s := b.recordScale(0); s.PerCode != .1/CodesPerDiv || s.OffsetV != 0 {
 		t.Fatalf("the record reads %+v, want 0.1 V/div without offset", s)
 	}
+}
+
+// onceBroken is a loader whose loads with a number in fail do not work.
+type onceBroken struct {
+	switcher
+	loads []string
+	fail  map[int]bool
+}
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *onceBroken) load(name string, f func() error) error {
+	s.loads = append(s.loads, name)
+	if s.fail[len(s.loads)] {
+		return errors.New("the configuration broke off")
+	}
+	return f()
+}
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *onceBroken) LoadStream() error { return s.load("stream", s.switcher.LoadStream) }
+
+// TRLC-LINKS: REQ-SDS-005
+func (s *onceBroken) LoadGeneral() error { return s.load("general", s.switcher.LoadGeneral) }
+
+// Converter cores that stay stuck on the stream image are brought back by loading that
+// image again, also after a reload that failed; and a load that ends on no image, or
+// another one, says so.
+// TRLC-LINKS: REQ-SDS-005, REQ-SDS-231
+func TestTheRecoveryLoadsTheImageThatWasAsked(t *testing.T) {
+	for _, c := range []struct {
+		fail  map[int]bool
+		stuck int // the checks that find a stuck core
+		loads []string
+		works bool
+	}{
+		{map[int]bool{2: true}, 2, []string{"stream", "stream", "stream"}, true},
+		{map[int]bool{2: true, 3: true, 4: true}, 2, []string{"stream", "stream", "stream", "stream"}, false},
+	} {
+		b, fm, _ := newTestBoard()
+		b.mem = &stackMem{fakeMem: fm}
+		s := &onceBroken{fail: c.fail}
+		b.SetImages(s)
+		n, checks := uint8(0), 0
+		b.SetConverterPort(ConverterPort{
+			Snapshot: func(context.Context) ([10]uint8, error) {
+				if n%adcSnaps == 0 {
+					checks++
+				}
+				n++
+				v := 20 * (n % 8)
+				out := [10]uint8{v, v, v, v, v, v, v, v, v, v}
+				if checks <= c.stuck {
+					out[2] = 77
+				}
+				return out, nil
+			},
+			Restart: func() error { return nil },
+		})
+		err := b.loadFresh(ImageStream)
+		if !slices.Equal(s.loads, c.loads) || (err == nil) != c.works || c.works && b.imageLoaded != ImageStream {
+			t.Errorf("loads %d broken: %v, loads %v, on the image %q", len(c.fail), err, s.loads, b.imageLoaded)
+		}
+	}
+}
+
+// The page and SCPI ask for the image in use while the owner loads another one: they
+// see one or the other, never a name half written (run with -race).
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func TestTheImageInUseIsReadByAnyone(t *testing.T) {
+	b, _, _ := newTestBoard("uart")
+	b.SetImages(&switcher{})
+	im := (*imagesFacet)(b)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			if n := im.Current().Name; n != imageName(ImageGeneral) && n != ImageQualify {
+				t.Errorf("image %q", n)
+			}
+			im.Provides()
+			b.ImageCaps()
+			b.diagJSON()
+		}
+	}()
+	for i := range 40 {
+		if err := b.LoadImage([]string{ImageQualify, ImageGeneral}[i&1]); err != nil {
+			t.Error(err)
+		}
+		b.ProbeImage(func(string, ...any) {})
+	}
+	<-done
 }

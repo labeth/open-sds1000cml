@@ -3,10 +3,12 @@
 package acq
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/labeth/open-dso-core/decode"
 	core "github.com/labeth/open-dso-core/engine"
+	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
@@ -97,6 +99,88 @@ func TestARINCLevelsMatchDecoder(t *testing.T) {
 			if (v >= hi) != (c >= h) || (v <= lo) != (c <= l) || (v < exitHi) != (c < eh) || (v > exitLo) != (c > el) {
 				t.Fatalf("rails %v code %d: float %.2f %.2f %.2f %.2f integer %d %d %d %d", rails, c, hi, lo, exitHi, exitLo, h, l, eh, el)
 			}
+		}
+	}
+}
+
+// A match longer than a receiver's own four bytes needs the same image as a short one:
+// the sequence trigger matches it on the receiver of that image.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-229
+func TestALongMatchKeepsItsImage(t *testing.T) {
+	uart := core.SerialParams{Proto: core.SerUART, ChA: 0, Baud: 115200, Bits: 8, Parity: "even", Threshold: 128, HaveThr: true}
+	fine := core.SerialParams{Proto: core.SerSPI, ChA: 0, ChB: 1, Threshold: 128, HaveThr: true, ThresholdB: 128, HaveThrB: true, SPIClockHz: 1e6, Fine: true}
+	for name, p := range map[string]core.SerialParams{"UART 8E1": uart, "fine SPI": fine} {
+		short := ProtocolImage(p)
+		p.Bytes = []int{1, 2, 3, 4, 5}
+		if long := ProtocolImage(p); short != ImageFast || long != short {
+			t.Errorf("%s: image %q for no bytes, %q for five", name, short, long)
+		}
+	}
+}
+
+// A bus without a bit rate of its own is triggered on without one: SENT has its tick,
+// SD card, PDI and cJTAG their clock line.
+// TRLC-LINKS: REQ-SDS-013
+func TestBusesWithoutARateNeedNone(t *testing.T) {
+	for name, proto := range map[string]int{"SENT": core.SerSENT, "SD card": core.SerSDCard, "PDI": core.SerPDI, "cJTAG": core.SerCJTAG} {
+		p := core.SerialParams{Proto: proto, ChA: 0, ChB: 1, Threshold: 128, HaveThr: true, ThresholdB: 128, HaveThrB: true, TickNs: 3000}
+		on := PlanHardwareSymbol(&p).Enabled
+		if proto == core.SerSENT {
+			on = PlanHardwareSENT(&p).Enabled
+		}
+		if !on || !SerialThresholdOK(&p) {
+			t.Errorf("%s without a baud rate: planned %v, usable %v", name, on, SerialThresholdOK(&p))
+		}
+	}
+	if p := (core.SerialParams{Proto: core.SerCAN, Threshold: 128, HaveThr: true}); SerialThresholdOK(&p) {
+		t.Error("CAN without a rate")
+	}
+}
+
+// ARINC 429's levels that a larger V/div puts on one code, or an offset beyond the
+// codes, are refused when the trigger is set, not at every arm after it.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestARINCLevelsOnOneCodeAreRefused(t *testing.T) {
+	p := core.SerialParams{Proto: core.SerARINC, Baud: 100000, Threshold: 128, HaveThr: true}
+	for _, arinc := range []uint32{0x82808280, 0x8d80a180, 0xff72ff5c, 0x72008d00, 0x728da15c} {
+		if c := PlanHardwarePacket(&p, 0xffff, arinc); c.Enabled {
+			t.Errorf("levels %#x are taken: %+v", arinc, c)
+		}
+	}
+	if !PlanHardwarePacket(&p, 0xffff, 0x8d72a15c).Enabled {
+		t.Error("good levels are refused")
+	}
+}
+
+// The typed I2C and SPI triggers are not offered: the receivers take them from the bus
+// trigger only, which says the clock line and rate they need.
+// TRLC-LINKS: REQ-SDS-013
+func TestOnlyWhatCanBeProgrammedIsOffered(t *testing.T) {
+	c := trigCapsOf(Caps{UART: true, I2C: true, SPI: true})
+	if !slices.Contains(c.Protocols, "uart") || slices.Contains(c.Protocols, "i2c") || slices.Contains(c.Protocols, "spi") {
+		t.Errorf("offered: %v", c.Protocols)
+	}
+	if _, ok := c.Nodes[hal.NodeProtocol]; !ok {
+		t.Error("no bus trigger")
+	}
+	if _, ok := trigCapsOf(Caps{SampleSPI: true}).Nodes[hal.NodeProtocol]; !ok {
+		t.Error("no bus trigger on an image with SPI alone")
+	}
+}
+
+// A FlexRay rate whose bit window the receiver's 24-bit product cannot hold is
+// refused, not read with a wrong window.
+// TRLC-LINKS: REQ-SDS-013
+func TestAFlexRayRateTheWindowCannotHoldIsRefused(t *testing.T) {
+	for _, baud := range []int{10000, 100000, 293000, 294000, 2500000, 10000000} {
+		p := core.SerialParams{Proto: core.SerFlexRay, Baud: baud, HaveThr: true, Threshold: 128}
+		c := PlanHardwarePacket(&p, 1<<core.SerFlexRay, 0)
+		if holds := q8Ticks(baud)*154 < 1<<24; c.Enabled != holds {
+			t.Errorf("%d bit/s: taken %v", baud, c.Enabled)
+		}
+		cfg := sramcapture.Config{PreWords: 1, PostWords: 1, Normal: true, Packet: sramcapture.PacketTriggerConfig{Enabled: true, Protocol: sramcapture.PacketFlexRay, Ticks: q8Ticks(baud)}}
+		if err := cfg.Check(); (err == nil) != c.Enabled {
+			t.Errorf("%d bit/s: the configuration: %v", baud, err)
 		}
 	}
 }

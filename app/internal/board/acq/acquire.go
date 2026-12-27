@@ -339,11 +339,33 @@ func (b *Board) StartCapture(ctx context.Context, start func(context.Context) er
 }
 
 // after is the steps that failed, for a log line's end.
+// TRLC-LINKS: REQ-SDS-008
 func after(failed []error) string {
 	if len(failed) == 0 {
 		return ""
 	}
 	return "; before that " + errors.Join(failed...).Error()
+}
+
+// EndCapture halts the fabric before something else is set up on it. One that does
+// not halt gets its image loaded again: a halt that meets a record's start can leave
+// it waiting for samples that no longer come, and it then refuses all there is.
+// OWNER, LONG.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-005
+func (b *Board) EndCapture(ctx context.Context) error {
+	halt, cancel := context.WithTimeout(ctx, haltTimeout)
+	defer cancel()
+	err := b.mem.Halt(halt)
+	if err == nil || errors.Is(ctx.Err(), context.Canceled) {
+		return err
+	}
+	b.beat()
+	if e := b.reloadToEnd(); e != nil {
+		return errors.Join(err, e)
+	}
+	b.count(func(d *boardDiag) { d.StillRan++ })
+	b.logf("acq: the capture before still ran (%v): the image loaded again ended it", err)
+	return nil
 }
 
 // haltAgain halts the fabric with haltAgainTimeout. OWNER, LONG.

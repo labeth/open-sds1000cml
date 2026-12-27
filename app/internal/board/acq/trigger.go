@@ -69,6 +69,7 @@ type triggerFacet Board
 func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 	b := (*Board)(t)
 	b.stageLevelDAC()
+	reads, onBus, plan := b.trig.reads, b.trig.bus, b.plan
 	b.trig.reads = triggerReads(s)
 	b.trig.bus = slices.ContainsFunc(s.Stages, func(g hal.TrigStage) bool { return g.Proto != nil })
 	b.keepQuadTrigger()
@@ -78,6 +79,13 @@ func (t *triggerFacet) Program(s hal.TriggerSpec) error {
 	}
 	next := 1 - b.trig.cur
 	if err := b.trigConfig(&s, &in, &b.trig.parts[next]); err != nil {
+		// refused: the capture stays as it was
+		b.trig.reads, b.trig.bus = reads, onBus
+		if quadPlan(plan) && !quadPlan(b.plan) {
+			if e := (*acquirerFacet)(b).Configure(plan); e != nil {
+				b.logf("acq: one-channel plan after a refused trigger: %v", e)
+			}
+		}
 		return err
 	}
 	b.trig.cur, b.trig.free, b.trig.norm = next, s.FreeRun, s.Sweep != hal.Auto
@@ -100,7 +108,8 @@ type RecordFrontEnd struct {
 	dc    [2]sample.Scale // the same with no AC coupling
 	// the channels' ranges, V/div at the BNC, 0 where unknown: what a
 	// record's converter calibration goes by
-	vdiv [2]float64
+	vdiv  [2]float64
+	probe [2]float64 // the channels' probe factors
 }
 
 // frontEndAs is the front end as get gives its channels, or without one (no
@@ -113,7 +122,7 @@ type RecordFrontEnd struct {
 func (b *Board) frontEndAs(get func(f *frontEndFacet, ch int) hal.Channel) (r RecordFrontEnd) {
 	for ch := range 2 {
 		dc := sample.Scale{Zero: sample.Mid8, PerCode: 1.0 / CodesPerDiv}
-		r.scale[ch], r.dc[ch] = dc, dc
+		r.scale[ch], r.dc[ch], r.probe[ch] = dc, dc, 1
 		if b.frontEnd == nil {
 			continue
 		}
@@ -123,7 +132,7 @@ func (b *Board) frontEndAs(get func(f *frontEndFacet, ch int) hal.Channel) (r Re
 		}
 		dc = sample.Scale{Zero: sample.Mid8, PerCode: fe.VoltsDiv / b.frontEnd.codesPerDiv(ch, fe), OffsetV: fe.OffsetV}
 		r.scale[ch], r.dc[ch] = dc, dc
-		r.vdiv[ch] = bncRange(fe)
+		r.vdiv[ch], r.probe[ch] = bncRange(fe), probeOf(fe)
 		if s, ok := b.acScale(ch, fe, dc); ok {
 			r.scale[ch] = s // an AC-coupled channel's codes from its mean (trigger_ac.go)
 		}
@@ -135,11 +144,16 @@ func (b *Board) frontEndAs(get func(f *frontEndFacet, ch int) hal.Channel) (r Re
 // factor's division leaves no exact range.
 // TRLC-LINKS: REQ-SDS-016
 func bncRange(c hal.Channel) float64 {
-	p := c.Probe
-	if !(p > 0) {
-		p = 1
+	return math.Round(c.VoltsDiv/probeOf(c)*1e6) / 1e6
+}
+
+// probeOf is channel c's probe factor, 1 where it states none.
+// TRLC-LINKS: REQ-SDS-011
+func probeOf(c hal.Channel) float64 {
+	if !(c.Probe > 0) {
+		return 1
 	}
-	return math.Round(c.VoltsDiv/p*1e6) / 1e6
+	return c.Probe
 }
 
 // takeRecordAt notes the front end the record to read is taken at.
@@ -384,6 +398,10 @@ func busUnplanned(p *core.SerialParams) string {
 	return "no receiver of this FPGA image takes the request"
 }
 
+// slopeLevelMax is the highest level the slope trigger fires at: its band is three
+// codes, and over 255 no signal leaves it.
+const slopeLevelMax = 252
+
 // qualConfig is a pulse, slope or video stage as the qualifier. The
 // counter is planned from both limits whatever the condition: the one it
 // compares is the fabric's minimum for Shorter (under the minimum), its
@@ -414,8 +432,8 @@ func (b *Board) qualConfig(g *hal.TrigStage, in *trigInputs, ch int, c *sramcapt
 		q.Kind = sramcapture.QualPulse
 	case hal.NodeSlope:
 		q.Kind = sramcapture.QualSlope
-		lo := in.code(ch, g.Levels.Low)
-		q.LevelA, q.LevelB = lo, c.TriggerLevel
+		lo := min(in.code(ch, g.Levels.Low), slopeLevelMax)
+		q.LevelA, q.LevelB = lo, min(c.TriggerLevel, slopeLevelMax)
 		c.TriggerLevel = lo
 	case hal.NodeVideo:
 		if g.Video == nil {

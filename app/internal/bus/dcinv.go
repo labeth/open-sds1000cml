@@ -67,9 +67,8 @@ func realDcinvEnv() dcinvEnv {
 // EnsureDcinv makes /dev/dcinv available: loads the embedded module (written
 // next to the app binary on the U-disk, a reboot-recoverable location) when the
 // node is absent, and creates the node from /proc/devices if the kernel did not.
-// Failure is reported, not fatal: the EDMA drainer then falls back to a fresh
-// buffer per drain (which hardware showed is NOT coherent on this unit — the
-// caller logs the consequence).
+// Failure is reported, not fatal: records are then read without DMA, word by
+// word (the drain without the driver is not coherent: makeCoherent).
 // TRLC-LINKS: REQ-SDS-081
 func EnsureDcinv(logf func(string, ...any)) error {
 	exe, err := os.Executable()

@@ -176,6 +176,7 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 		owned, err := p.SetIsolatedStreamPump(true)
 		if err != nil {
 			_ = s.Stop()
+			b.GiveRing()
 			return err
 		}
 		if owned {
@@ -213,7 +214,9 @@ func (s *streamerFacet) Lease(ctx context.Context) (hal.StreamBlock, error) {
 	if !st.running {
 		return hal.StreamBlock{}, hal.Refuse("stream", "no stream is running")
 	}
-	s.applyMarks()
+	if s.applyMarks() {
+		_ = s.readMarks() // the crossings until here are the old channel's or level's
+	}
 	for {
 		first := st.expected
 		raw, err := s.nextWords()
@@ -334,21 +337,26 @@ func (b *Board) resolveMarks(m hal.MarkSpec) hal.MarkSpec {
 	return hal.MarkSpec{Channel: int(t.TriggerChannel & 1), Level: uint32(t.TriggerLevel), Rise: !t.Falling, Fall: t.Falling}
 }
 
-// applyMarks writes changed marks to a running stream.
+// applyMarks writes changed marks to a running stream and reports it did; marks
+// that could not be written are written again.
 // TRLC-LINKS: REQ-SDS-272
-func (s *streamerFacet) applyMarks() {
+func (s *streamerFacet) applyMarks() bool {
 	b := (*Board)(s)
 	st := s.streamOf()
 	st.markMu.Lock()
 	defer st.markMu.Unlock()
 	mc := b.resolveMarks(st.markWant)
 	if !st.marksOn || mc == st.applied {
-		return
+		return false
 	}
-	if err := b.mem.SetStreamMarks(mc.Channel&1, uint8(min(mc.Level, 255)), uint8(min(mc.Hyst, 255)), sramcapture.StreamMarkMode{Rise: mc.Rise, Fall: mc.Fall}); err != nil && b.panel.writeErr != nil {
-		b.panel.writeErr(err)
+	if err := b.mem.SetStreamMarks(mc.Channel&1, uint8(min(mc.Level, 255)), uint8(min(mc.Hyst, 255)), sramcapture.StreamMarkMode{Rise: mc.Rise, Fall: mc.Fall}); err != nil {
+		if b.panel.writeErr != nil {
+			b.panel.writeErr(err)
+		}
+		return false
 	}
 	st.applied = mc
+	return true
 }
 
 // readMarks is the image's newest marks since the last read: a rise and a

@@ -26,6 +26,7 @@ type drumMem struct {
 	next     uint64
 	fail     error
 	marks    sramcapture.StreamMarkRead
+	markErr  error // of a change of the marks
 	stopped  int
 	snapshot func(context.Context) ([10]uint8, error)
 }
@@ -65,7 +66,7 @@ func (m *drumMem) Snapshot(ctx context.Context) ([10]uint8, error) {
 func (m *drumMem) SetStreamMarks(ch int, _, _ uint8, mode sramcapture.StreamMarkMode) error {
 	m.setMarks = append(m.setMarks, mode)
 	_ = ch
-	return nil
+	return m.markErr
 }
 
 func (m *drumMem) StreamMarks() (sramcapture.StreamMarkRead, error) { return m.marks, nil }
@@ -240,5 +241,63 @@ func TestStreamRefusals(t *testing.T) {
 	}
 	if mk, ok := st.(hal.StreamMarker); !ok || mk.SetMarks(hal.MarkSpec{Channel: 2}) == nil {
 		t.Error("marks on C3 were taken")
+	}
+}
+
+// Crossings counted before the marks were moved to another channel are not that
+// channel's, and marks that could not be written are written again.
+// TRLC-LINKS: REQ-SDS-272
+func TestMarksOfTheOldChannelAreNotTheNewOnes(t *testing.T) {
+	b, m, _ := newDrumBoard(t)
+	plan, err := b.Planner().Plan(hal.Request{Channels: []int{0}, TimePerDivS: 1e-3, Mode: hal.Stream, Need: []hal.Feature{{Name: FeatureSound}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Acquirer().Configure(plan); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := b.Streamer()
+	mk, ok := st.(hal.StreamMarker)
+	if !ok {
+		t.Fatal("the streamer sets no marks")
+	}
+	if err := mk.SetMarks(hal.MarkSpec{Channel: 0, Level: 140, Rise: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Start(hal.StreamSpec{Payload: hal.PayloadCodes, Channels: []int{0, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	lease := func() []hal.Mark {
+		t.Helper()
+		m.banks = append(m.banks, bankOf(64, 0x8000, 0x9000))
+		blk, err := st.Lease(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return blk.Marks
+	}
+	lease()
+	m.marks.RiseCount, m.marks.RiseWord = 3, 70 // on C1, before the change
+	if err := mk.SetMarks(hal.MarkSpec{Channel: 1, Level: 140, Rise: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := lease(); len(got) != 0 {
+		t.Errorf("C1's crossings given as %+v", got)
+	}
+	m.marks.RiseCount, m.marks.RiseWord = 4, 150
+	if got := lease(); len(got) != 1 || got[0].Channel != 1 || got[0].Count != 1 {
+		t.Errorf("C2's crossing: %+v", got)
+	}
+	m.markErr = errors.New("the bus is held")
+	n := len(m.setMarks)
+	if err := mk.SetMarks(hal.MarkSpec{Channel: 0, Level: 140, Rise: true}); err != nil {
+		t.Fatal(err)
+	}
+	lease()
+	m.markErr = nil
+	lease()
+	lease()
+	if len(m.setMarks) != n+2 {
+		t.Errorf("marks that failed once were written %d times", len(m.setMarks)-n)
 	}
 }

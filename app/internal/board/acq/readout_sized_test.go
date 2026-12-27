@@ -4,6 +4,7 @@ package acq
 
 import (
 	"context"
+	"errors"
 	"io"
 	"testing"
 
@@ -129,6 +130,66 @@ func TestBoardSizedWindows(t *testing.T) {
 	}
 }
 
+// noReducer is a stream image's fabric (fpga/build.ts, revision 11): no envelope
+// reducer, so a bucketed read of it fails, and no forward recall.
+type noReducer struct{ rampMem }
+
+func (noReducer) SupportsEnvelope() (bool, error) { return false, nil }
+
+func (m noReducer) Recall(ctx context.Context, offset, count uint32, dst io.Writer) (int64, error) {
+	return m.rampMem.RecallForward(ctx, offset, count, dst)
+}
+
+func (noReducer) RecallForward(context.Context, uint32, uint32, io.Writer) (int64, error) {
+	return 0, errors.New("forward recall requires revision 10")
+}
+
+func (m noReducer) RecallReadsOf(ctx context.Context, meta sramcapture.Metadata, reads ...sramcapture.RecordRead) error {
+	for _, r := range reads {
+		if r.Bucket != 0 {
+			return errors.New("fabric lacks the envelope recall")
+		}
+	}
+	return m.rampMem.RecallReadsOf(ctx, meta, reads...)
+}
+
+// While a stream image is held after a decoded stream the live picture is read
+// on: the image has no envelope reducer, so its extremes are found here.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-040
+func TestThePictureOnAnImageWithoutTheReducer(t *testing.T) {
+	m := &fakeMem{freezeAt: 1, caps: map[string]bool{}}
+	b := New(Config{Memory: noReducer{rampMem{m}}, Panel: &cs3Log{}})
+	b.SetFrontEnd(frontEnd{})
+	b.ProbeImage(func(string, ...any) {})
+	plan, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 1e-6, PretrigFrac: .5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Acquirer().Configure(plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Acquirer().Arm(); err != nil {
+		t.Fatal(err)
+	}
+	m.meta.Frozen, m.meta.Ready, m.meta.Triggered = true, true, true
+	m.meta.Length, m.meta.TriggerIndex, m.meta.SamplesPerWord, m.meta.Revision, m.meta.RecordID = 8192, 4096, 2, 11, 9
+	st, err := b.Acquirer().Wait(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []sample.Role{hal.Main, hal.Zoom} {
+		f := &sample.Frame{}
+		w := hal.Window{Role: role, StartSample: 0, Span: 16, Points: 2, Want: sample.PeakPairs}
+		if err := b.Readout().Read(context.Background(), hal.ReadRequest{Record: st.Record, Windows: []hal.Window{w}}, []*sample.Frame{f}, nil); err != nil {
+			t.Fatalf("%v: %v", role, err)
+		}
+		c := f.Traces[0].Codes8
+		if first := byte(2 * 4096 & 255); f.Content != sample.PeakPairs || len(c) != 4 || c[0] != first || c[1] != first+7 || c[2] != first+8 || c[3] != first+15 {
+			t.Fatalf("%v: %v of %v", role, c, f.Content)
+		}
+	}
+}
+
 // turnFE is a front end whose V/div a controller turns.
 type turnFE struct {
 	frontEnd
@@ -173,5 +234,29 @@ func TestRecordKeepsTheScaleItWasCapturedAt(t *testing.T) {
 	arm()
 	if got := perCode(); got != 2.0/CodesPerDiv {
 		t.Errorf("the capture after the change states %g V/div", got*CodesPerDiv)
+	}
+}
+
+// The fabric's envelope is asked only for what its reducer gives in one read, of the
+// pairs it can write; the software reduces the other windows.
+// TRLC-LINKS: REQ-SDS-010
+func TestTheReducerIsAskedForWhatItGives(t *testing.T) {
+	const most = sramcapture.EnvelopeOutputWords
+	for _, c := range []struct {
+		name   string
+		frac   uint8
+		points int
+		want   bool
+	}{
+		{"fine, all it gives", 8, most / 2, true},
+		{"fine, zoomed", 8, most/2 + 144, false},
+		{"raw, all it gives", 0, most, true},
+		{"raw, more", 0, most + 2, false},
+		{"raw, odd", 0, 101, false},
+	} {
+		m := sramcapture.Metadata{SamplesPerWord: 1, FractionBits: c.frac, Length: sramcapture.Words}
+		if got := fabricEnvelope(m, hal.Window{Want: sample.PeakPairs, Points: c.points, Span: int64(c.points) * 4}); got != c.want {
+			t.Errorf("%s, %d points: %v", c.name, c.points, got)
+		}
 	}
 }

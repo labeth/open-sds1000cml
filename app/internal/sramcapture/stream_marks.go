@@ -99,7 +99,7 @@ func (c *Capture) StartStreamMarked(ctx context.Context, cfg Config, m StreamMar
 }
 
 // SetStreamMarks changes the marks' channel, level, hysteresis and
-// directions on the running stream.
+// directions on the running stream, which marks nothing meanwhile.
 // TRLC-LINKS: REQ-SDS-272
 func (c *Capture) SetStreamMarks(ch int, level, hyst uint8, m StreamMarkMode) error {
 	c.mu.Lock()
@@ -107,6 +107,9 @@ func (c *Capture) SetStreamMarks(ch int, level, hyst uint8, m StreamMarkMode) er
 	word := uint16(1 | 16) // the ADC source, normal
 	if ch&1 == 1 {
 		word |= 64
+	}
+	if err := c.write(19, 1|2); err != nil {
+		return err
 	}
 	if err := c.write(6, word); err != nil {
 		return err

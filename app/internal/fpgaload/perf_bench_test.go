@@ -2,7 +2,10 @@
 
 package fpgaload
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // nopPort takes writes and counts them: shiftAll's own cost.
 type nopPort struct{ n int }
@@ -90,6 +93,23 @@ func BenchmarkResolveBitOrder(b *testing.B) {
 	for b.Loop() {
 		if _, _, err := resolveBitOrder(rbf, BitOrderReverse, true); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// The words the mapped port takes, from the table, are the ones shiftAll writes.
+// TRLC-LINKS: REQ-SDS-005
+func TestThePortsTableIsTheBits(t *testing.T) {
+	for _, rev := range []bool{false, true} {
+		words := portWords(rev)
+		for by := range 256 {
+			port := &recPort{}
+			if err := shiftAll(port, []byte{byte(by)}, rev, &Options{}); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(port.w, words[by][:]) {
+				t.Fatalf("rev %v byte %#x: %#x, want %#x", rev, by, words[by], port.w)
+			}
 		}
 	}
 }

@@ -433,9 +433,10 @@ func (f *fakeScope) SetTrigSource(ch int) {
 func (f *fakeScope) SetTrigLevelCode(c uint16) uint16 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if c < engine.TrigCodeMin {
-		c = engine.TrigCodeMin
+	if c == 0 { // no level: nothing changes (board.ModelCodes)
+		return 0
 	}
+	c = min(max(c, engine.TrigCodeMin), engine.TrigCodeMax)
 	f.trigCode = &c
 	return c
 }
@@ -566,4 +567,19 @@ func levelsFor(sc Engine, fe Analog) Levels {
 		return board.New(be, bf)
 	}
 	return board.New(be, nil)
+}
+
+// A trigger level never set has no volts in the status: the page shows a dash, where
+// it showed the comparator's end.
+// TRLC-LINKS: REQ-SDS-098, REQ-SDS-164
+func TestAnUnsetTriggerLevelHasNoVolts(t *testing.T) {
+	fs := &fakeScope{}
+	s := newServer(fs, nil, nil, nil)
+	if v, there := getStatus(t, s)["trig_volts"]; there {
+		t.Errorf("a level never set reads %v V", v)
+	}
+	fs.stats.TrigCode = 31437
+	if v := getStatus(t, s)["trig_volts"]; v != 0.0 {
+		t.Errorf("a level of 0 V reads %v", v)
+	}
 }

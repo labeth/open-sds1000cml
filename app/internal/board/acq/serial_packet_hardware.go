@@ -18,7 +18,18 @@ import (
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
 func SerialThresholdOK(p *core.SerialParams) bool {
 	return p.HaveThr && !math.IsNaN(p.Threshold) && !math.IsInf(p.Threshold, 0) && p.Threshold >= 0 && p.Threshold <= 255 &&
-		p.ChA >= 0 && p.ChA <= 1 && p.Baud > 0
+		p.ChA >= 0 && p.ChA <= 1 && (p.Baud > 0 || rateFree(p.Proto))
+}
+
+// rateFree reports whether a bus is read without a bit rate: SENT by its tick
+// (TickNs), the others by their clock line.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func rateFree(proto int) bool {
+	switch proto {
+	case core.SerSENT, core.SerSDCard, core.SerPDI, core.SerCJTAG:
+		return true
+	}
+	return false
 }
 
 // q8Ticks is a bit period in 125 MHz receiver clocks with eight fraction bits.
@@ -59,13 +70,14 @@ func PlanHardwarePacket(p *core.SerialParams, mask uint16, arinc uint32) sramcap
 		}
 	case core.SerFlexRay:
 		c.Ticks = q8Ticks(p.Baud)
-		if c.Ticks < 1024 || c.Ticks > 0xffffff || !bytes(8) {
+		if c.Ticks < 1024 || c.Ticks > sramcapture.FlexRayTicksMax || !bytes(8) {
 			return off
 		}
 	case core.SerARINC:
 		// One data field per word: a single pattern value selects bits 11..29.
 		ticks := math.Round(125e6 / float64(p.Baud))
-		if arinc == 0 || ticks < 4 || ticks > 0xffffff || len(p.Bytes) > 1 {
+		exitHi, exitLo, hi, lo := arinc>>24, arinc>>16&0xff, arinc>>8&0xff, arinc&0xff
+		if lo >= exitLo || exitLo > exitHi || exitHi >= hi || ticks < 4 || ticks > 0xffffff || len(p.Bytes) > 1 {
 			return off
 		}
 		c.Ticks, c.Aux = uint32(ticks), arinc
@@ -195,6 +207,9 @@ const ImageGeneralName = "general"
 func ProtocolImage(p core.SerialParams) string {
 	if SymbolProtocol(p.Proto) {
 		return ImageQualify
+	}
+	if core.SequenceNeeded(p) { // matched by the sequence trigger on the receiver (PlanSerial)
+		p.Bytes, p.Pattern = nil, nil
 	}
 	switch p.Proto {
 	case core.SerManchester:

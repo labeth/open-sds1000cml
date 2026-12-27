@@ -189,6 +189,7 @@ func (b *Board) LoadImage(image string) error {
 	if image == imageNone {
 		image = ImageGeneral
 	}
+	b.imageWanted = image
 	// Nobody else is on the bus while the fabric is configured and until it
 	// answers (Configure): the panel's poll wrote its registers as the image
 	// came up, and the one stream epoch ever seen wrong (0xfffff6ee) followed
@@ -211,7 +212,29 @@ func (b *Board) LoadImage(image string) error {
 	if b.imageLoaded = image; err != nil {
 		b.imageLoaded = imageNone
 	}
+	b.publishImage()
 	return err
+}
+
+// imageInUse is the loaded image and what it can do, as the owner published it for
+// everybody else.
+type imageInUse struct {
+	name string
+	caps Caps
+}
+
+// publishImage shows the others the image in use as it is now. OWNER, after a change
+// of either part.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func (b *Board) publishImage() { b.inUse.Store(&imageInUse{b.imageLoaded, b.trig.caps}) }
+
+// imageNow is the image in use. ANY.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func (b *Board) imageNow() imageInUse {
+	if p := b.inUse.Load(); p != nil {
+		return *p
+	}
+	return imageInUse{}
 }
 
 type imagesFacet Board
@@ -233,10 +256,11 @@ func (i *imagesFacet) Provides() []hal.ImageSet {
 // TRLC-LINKS: REQ-SDS-005
 func (i *imagesFacet) Current() hal.ImageSet {
 	b := (*Board)(i)
-	if b.imageLoaded == imageNone {
-		return hal.ImageSet{Name: imageNone, Called: imageNone, Triggers: b.trigCaps(), Needs: []string{"sram"}, ReloadCost: imageReload}
+	now := b.imageNow()
+	if now.name == imageNone {
+		return hal.ImageSet{Name: imageNone, Called: imageNone, Triggers: trigCapsOf(now.caps), Needs: []string{"sram"}, ReloadCost: imageReload}
 	}
-	return hal.ImageSet{Name: imageName(b.imageLoaded), Called: imageCalled(b.imageLoaded), Features: []string{FeatureOf(b.imageLoaded)}, Triggers: b.trigCaps(), Needs: []string{"sram"}, ReloadCost: imageReload}
+	return hal.ImageSet{Name: imageName(now.name), Called: imageCalled(now.name), Features: []string{FeatureOf(now.name)}, Triggers: trigCapsOf(now.caps), Needs: []string{"sram"}, ReloadCost: imageReload}
 }
 
 // Load loads the image that has every feature asked: each image has one, so
@@ -297,6 +321,9 @@ func (b *Board) loadFresh(image string) error {
 	b.reprobe()
 	b.beat()
 	b.StartConverters("loading the "+imageName(image)+" image", b.reloadImage)
+	if b.imageLoaded != image { // the converters' recovery loaded it again, and failed
+		return fmt.Errorf("the %s image did not load again", imageName(image))
+	}
 	return nil
 }
 
@@ -310,14 +337,15 @@ func (b *Board) reprobe() {
 	}
 }
 
-// reloadImage configures the loaded image again (a converter recovery).
+// reloadImage configures the image last asked for again (a converter recovery): the one
+// in use, or the one whose last load failed.
 // OWNER, LONG.
 // TRLC-LINKS: REQ-SDS-005, REQ-SDS-231
 func (b *Board) reloadImage() error {
 	if b.images == nil {
 		return errNoReload
 	}
-	if err := b.LoadImage(b.imageLoaded); err != nil {
+	if err := b.LoadImage(b.imageWanted); err != nil {
 		return err
 	}
 	b.beat()

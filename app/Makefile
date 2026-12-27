@@ -2,7 +2,7 @@
 # Deploy with: otactl -tcp <device>:5900 update-app dist/app-arm
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+COMMIT  ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 # Honor SOURCE_DATE_EPOCH (reproducible-builds.org): with it set, two builds of
 # the same tree stamp the same Built and hash bit-identically.
 # `date -d @sec` is GNU, `date -r sec` is BSD/macOS — try both.

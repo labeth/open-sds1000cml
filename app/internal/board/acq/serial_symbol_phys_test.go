@@ -156,6 +156,8 @@ func physSymbolCases() []symCase {
 			{[]core.PatternElem{symStart, symData('S', 0xff)}, 2},
 			{[]core.PatternElem{symStart, symData('T', 0xff), symData('E', 0xff)}, 1},
 			{[]core.PatternElem{symData('O', 0xff)}, 2},
+			{[]core.PatternElem{symData('O', 0xff), symAny}, 2},
+			{[]core.PatternElem{symData('E', 0xff), symAny}, 1},
 		}},
 		{name: "DCF77", p: symParams(core.SerDCF77, 1000), wave: func() *symWave {
 			w := &symWave{}

@@ -452,3 +452,82 @@ func TestChannelSwitchedFromThePage(t *testing.T) {
 		t.Errorf("its status says CH1 on %v", st["on1"])
 	}
 }
+
+// A trigger level dragged past the comparator's ends stops there, as with the knob and
+// over SCPI; the page sends the code it works out, which may be any number.
+// TRLC-LINKS: REQ-SDS-098, REQ-SDS-162
+func TestTheTriggerLevelStopsAtItsEnds(t *testing.T) {
+	fs := &fakeScope{}
+	s := newServer(fs, nil, nil, nil)
+	for v, want := range map[float64]float64{-1359: engine.TrigCodeMin, 0: engine.TrigCodeMin, 66055: engine.TrigCodeMax, 1e12: engine.TrigCodeMax, 30000: 30000} {
+		if out := post(t, s, "triglevelcode", v); out["ok"] != true || out["applied"] != want {
+			t.Errorf("%g: %v, want %g", v, out, want)
+		}
+	}
+}
+
+// A number no setting has is refused, where another setting was made and the number
+// answered as applied.
+// TRLC-LINKS: REQ-SDS-162
+func TestNumbersNoSettingHasAreRefused(t *testing.T) {
+	fs := &fakeScope{}
+	s := newServer(fs, nil, nil, nil)
+	for _, c := range []struct {
+		name string
+		bad  []float64
+		good []float64
+	}{
+		{"acqmode", []float64{-1, 1.5, 4, 99}, []float64{0, 3}},
+		{"trigsource", []float64{-1, .5, 2}, []float64{0, 1}},
+		{"trigpos", []float64{-.1, 5}, []float64{0, 1, .5}},
+	} {
+		for _, v := range c.bad {
+			if out := post(t, s, c.name, v); out["ok"] == true || out["err"] == "" {
+				t.Errorf("%s %g: %v", c.name, v, out)
+			}
+		}
+		for _, v := range c.good {
+			if out := post(t, s, c.name, v); out["ok"] != true {
+				t.Errorf("%s %g: %v", c.name, v, out)
+			}
+		}
+	}
+}
+
+// dcAnalog is a front end of 25 codes a volt.
+type dcAnalog struct{ fakeAnalog }
+
+// TRLC-LINKS: REQ-SDS-164
+func (*dcAnalog) DCVolts(_ int, mean float64) float64 { return (mean - 128) / 25 }
+
+// The status's DC readings are of samples, not of minima and maxima, and of the signal
+// at the probe tip as its trace shows it.
+// TRLC-LINKS: REQ-SDS-164
+func TestTheStatusDCIsTheTraces(t *testing.T) {
+	codes := make([]uint8, 100)
+	for i := range codes {
+		codes[i] = 153
+	}
+	f := &sample.Frame{SampleS: 1e-6, WinPoints: 100, Traces: []sample.Trace{{Codes8: codes, Valid: 100}, {Ch: 1, Codes8: codes, Valid: 100}}}
+	fs := &fakeScope{frame: f}
+	fe := &dcAnalog{fakeAnalog{probe: [2]float64{1, 1}}}
+	inv := [2]bool{}
+	s := newServer(fs, fe, nil, nil)
+	s.SetInvertSource(func() [2]bool { return inv })
+	one := jsonAt[float64](t, getStatus(t, s), "dc1_v")
+	if one == 0 {
+		t.Fatal("no reading")
+	}
+	fe.SetProbe(0, 10)
+	if got := jsonAt[float64](t, getStatus(t, s), "dc1_v"); math.Abs(got-10*one) > 1e-9 {
+		t.Errorf("with a 10x probe %g, at 1x %g", got, one)
+	}
+	inv[0] = true
+	if got := jsonAt[float64](t, getStatus(t, s), "dc1_v"); math.Abs(got+10*one) > 1e-9 {
+		t.Errorf("inverted %g, upright %g", got, 10*one)
+	}
+	f.Content = sample.PeakPairs
+	if got := jsonAt[float64](t, getStatus(t, s), "dc1_v"); got != 0 {
+		t.Errorf("minima and maxima read %g V DC", got)
+	}
+}

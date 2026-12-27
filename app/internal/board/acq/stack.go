@@ -36,6 +36,26 @@ func (b *Board) FPGAStack(ctx context.Context, req superres.StackRequest) (super
 	return b.StackSession(ctx, cfg, req)
 }
 
+// stackBinsMax is the most bins an FPGA stack may have: those that take the memory
+// of the profile's largest software stack (superres_bins, stackSoftBytes a bin).
+// TRLC-LINKS: REQ-SDS-141
+func (b *Board) stackBinsMax() int {
+	soft := b.profile.Budget.DepthCaps["superres_bins"]
+	if soft <= 0 {
+		soft = stackSoftBins
+	}
+	return soft * stackSoftBytes / stackFPGABytes
+}
+
+const (
+	// stackFPGABytes a bin: the moments of two phases (56 bytes each) and the picture
+	// made of them; stackSoftBytes those of a software stack.
+	stackFPGABytes = 2*56 + 40
+	stackSoftBytes = 40
+	// stackSoftBins stands where the profile bounds no stack.
+	stackSoftBins = 163840
+)
+
 // StackSession is a whole stacking session of cfg's records: the fabric
 // halted, the stacking image loaded, req.Records raw captures of cfg
 // stacked, and the general image always loaded again before it returns.
@@ -48,6 +68,9 @@ func (b *Board) StackSession(ctx context.Context, cfg sramcapture.Config, req su
 	if req.Records < 1 || req.Records > 100000 {
 		return res, fmt.Errorf("records %d out of range", req.Records)
 	}
+	if most := b.stackBinsMax(); req.Stack.Bins < 1 || req.Stack.Bins > most {
+		return res, fmt.Errorf("a stack of %d bins: this scope has the memory for 1 to %d", req.Stack.Bins, most)
+	}
 	halt, cancel := context.WithTimeout(context.Background(), haltTimeout)
 	err = b.mem.Halt(halt)
 	cancel()
@@ -55,24 +78,20 @@ func (b *Board) StackSession(ctx context.Context, cfg sramcapture.Config, req su
 	if err != nil {
 		return res, err
 	}
+	b.streamWrites() // the routing of one channel off: the stack's records are of both
 	start := time.Now()
 	defer func() {
-		if restore := b.LoadImage(ImageGeneral); restore != nil {
+		if restore := b.loadFresh(ImageGeneral); restore != nil {
 			b.logf("FPGA stack: general image restore failed: %v", restore)
 			if err == nil {
 				err = fmt.Errorf("general image restore: %w", restore)
 			}
 		}
-		b.beat()
-		b.reprobe()
-		b.beat()
 	}()
-	if err = b.LoadImage(ImageStack); err != nil {
-		return res, fmt.Errorf("stacking image: %w", err)
+	if err = b.loadFresh(ImageStack); err != nil {
+		return res, err
 	}
 	loadS := time.Since(start).Seconds()
-	b.beat()
-	b.reprobe()
 	if b.panel.bus != nil {
 		if _, err = sramcapture.New(b.panel.bus); err != nil { // the fabric answers on the new image
 			return res, err

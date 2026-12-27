@@ -84,7 +84,7 @@ func (d *DecodedStreams) BeginDecodedStream(ctx context.Context, p SerialParams,
 		}()
 		want := acq.ProtocolImage(p)
 		if d.h.hasImages() && d.h.hasImage(want) && want != d.h.protocolImage() {
-			if err := d.h.memory().Halt(ctx); err != nil {
+			if err := d.h.board().EndCapture(ctx); err != nil {
 				return nil, err
 			}
 			d.h.loadImage(want)
@@ -146,7 +146,6 @@ func (d *DecodedStreams) ReadDecodedLines(ctx context.Context, id sramcapture.Re
 		if err := d.decodedIdentity(id); err != nil {
 			return nil, err
 		}
-		d.decodedContact = time.Now() // a reader follows the session
 		if lines = d.decodedLines; !lines {
 			return nil, nil
 		}
@@ -156,7 +155,7 @@ func (d *DecodedStreams) ReadDecodedLines(ctx context.Context, id sramcapture.Re
 	})
 	if err != nil && ctx.Err() != nil {
 		// gave up waiting: the job may still write into buf, which stays its own
-		return decodedlines.Batch{}, lines, err
+		return decodedlines.Batch{}, false, err // the job may still write lines too
 	}
 	defer lineBufs.Put(bp) // DecodeLines copies what it keeps
 	if err != nil || !lines {
@@ -239,8 +238,8 @@ func (d *DecodedStreams) FreezeDecodedStream(ctx context.Context, id sramcapture
 		}
 		return nil, nil
 	})
-	if err != nil {
-		return meta, false, err
+	if err != nil { // after a timeout the job may still write meta
+		return sramcapture.Metadata{}, false, err
 	}
 	return meta, adopted, nil
 }

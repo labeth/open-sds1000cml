@@ -212,6 +212,11 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 		if cfg.Symbol.Enabled {
 			return nil, errors.New("the image that triggers this protocol cannot stream its decoded events")
 		}
+		if d.decodedSession != nil {
+			if err := d.endDecoded(ctx, true); err != nil {
+				return nil, err
+			}
+		}
 		d.h.soundYield()
 		// Only UART, I2C and SPI stream from the general image; a request for
 		// a receiver on the samples streams from the fast image: SPI framed
@@ -230,7 +235,7 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 			want = acq.ImageFast
 		}
 		if d.h.hasImages() && d.h.hasImage(want) && want != d.h.protocolImage() {
-			if err := d.h.memory().Halt(ctx); err != nil {
+			if err := d.h.board().EndCapture(ctx); err != nil {
 				return nil, err
 			}
 			d.h.loadImage(want)
@@ -243,7 +248,7 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 			return nil, errors.New("loaded image lacks decoded capture support")
 		}
 		d.h.setRunning(false) // keeps the status in step: streaming is not RUN
-		if err := d.h.memory().Halt(ctx); err != nil {
+		if err := d.h.board().EndCapture(ctx); err != nil {
 			return nil, err
 		}
 		if _, err := d.h.memory().EnableDecodedEvents(false); err != nil {
@@ -331,11 +336,14 @@ func (d *DecodedStreams) decodedTaken(web bool) error {
 	return errors.New("the scope is streaming this bus (BUS Stream): end it there first")
 }
 
+// decodedIdentity checks id against the open session and notes that its client called
+// (expireDecoded).
 // TRLC-LINKS: REQ-SDS-013
 func (d *DecodedStreams) decodedIdentity(id sramcapture.RecordIdentity) error {
 	if d.decodedSession == nil || d.decodedSession.Identity != id {
 		return errors.New("decoded capture identity is no longer active")
 	}
+	d.decodedContact = time.Now()
 	return nil
 }
 
@@ -379,7 +387,6 @@ func (d *DecodedStreams) ReadDecodedBatchInto(ctx context.Context, id sramcaptur
 			return nil, d.decodedError
 		}
 		now := time.Now()
-		d.decodedContact = now
 		if !d.decodedService.lastConsumer.IsZero() {
 			d.decodedService.maxConsumerGap = max(d.decodedService.maxConsumerGap, now.Sub(d.decodedService.lastConsumer))
 		}
@@ -411,7 +418,6 @@ func (d *DecodedStreams) DecodedCaptureStatus(ctx context.Context, id sramcaptur
 		if err := d.decodedIdentity(id); err != nil {
 			return nil, err
 		}
-		d.decodedContact = time.Now()
 		m, err := d.h.memory().Status()
 		if err != nil {
 			return nil, err
@@ -433,6 +439,9 @@ func (d *DecodedStreams) RecallDecodedRecord(ctx context.Context, id sramcapture
 	if count > sramcapture.Words || uint64(offset)+uint64(count) > uint64(sramcapture.Words) {
 		return nil, errors.New("decoded recall exceeds SRAM capacity")
 	}
+	if _, err := d.decodedCall(ctx, func() (any, error) { return nil, d.decodedIdentity(id) }); err != nil {
+		return nil, err // before the memory is taken
+	}
 	out := make([]byte, int(count)*4)
 	// Queue each chunk separately: stream readers and panel requests can run
 	// between transfers. Every chunk verifies identity under the capture lock;
@@ -449,7 +458,6 @@ func (d *DecodedStreams) RecallDecodedRecord(ctx context.Context, id sramcapture
 			if err := d.decodedIdentity(id); err != nil {
 				return nil, err
 			}
-			d.decodedContact = time.Now()
 			d.pumpDecodedEvents()
 			if _, err := d.decodedSession.Recall(ctx, position, n, chunk); err != nil {
 				return nil, err
@@ -503,15 +511,16 @@ func (d *DecodedStreams) EndWebDecodedCapture(ctx context.Context) (bool, error)
 	return core.OwnerResult[bool](v, err)
 }
 
-// expireDecoded ends a web page's session no client has touched for
-// decodedAbandonAfter, on the acquisition owner (serviceCommands).
-// TRLC-LINKS: REQ-SDS-013
+// expireDecoded ends a decoded stream of any kind that no client has touched: a web
+// page's session after decodedAbandonAfter, the scope's own, decoded by the FPGA or in
+// software, after decodedOrphanAfter. On the acquisition owner (serviceCommands).
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018, REQ-SDS-240
 func (d *DecodedStreams) expireDecoded() {
-	if d.decodedSession == nil {
+	if !d.Active() {
 		return
 	}
 	idle := time.Since(d.decodedContact)
-	if d.decodedWeb {
+	if d.decodedSession != nil && d.decodedWeb {
 		if idle < decodedAbandonAfter {
 			return
 		}
@@ -524,16 +533,20 @@ func (d *DecodedStreams) expireDecoded() {
 		return
 	}
 	// The scope's own stream: its reader reads all the time it runs, so one
-	// silent past decodedOrphanAfter is gone (a reader failed and left the
-	// session open): end it and capture again, the fabric no longer held.
+	// silent past decodedOrphanAfter is gone (a reader failed, or gave up
+	// waiting for the start or the end, and left the stream open): end it and capture again, the fabric no longer held.
 	if idle < decodedOrphanAfter {
 		return
 	}
 	d.h.logf("engine: the scope's decoded stream has had no reader for %s - ended, capturing again", decodedOrphanAfter)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err := d.endDecoded(ctx, true); err != nil {
-		d.h.logf("engine: ending the orphaned decoded capture: %v", err)
+	end := func() error { return d.endDecoded(ctx, true) }
+	if d.soft != nil {
+		end = func() error { return d.softEnd(ctx, d.soft.id) }
+	}
+	if err := end(); err != nil {
+		d.h.logf("engine: ending the orphaned decoded stream: %v", err)
 	}
 	d.h.setRunning(true)
 }
@@ -590,8 +603,8 @@ const decodedIdlePause = time.Millisecond
 
 // decodedIdle is the owner loop's pass while a decoded capture runs: the
 // events are pumped elsewhere, so it waits on the FIFO service, or a little
-// between passes when the worker builds the lines (a pass with nothing to
-// do spun a whole core).
+// between passes when the worker holds the events or builds the lines (a pass
+// with nothing to do spun a whole core).
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
 func (d *DecodedStreams) decodedIdle() {
 	if d.decodedError != nil {
@@ -603,7 +616,7 @@ func (d *DecodedStreams) decodedIdle() {
 			d.decodedError = err
 		}
 		d.decodedService.maxPause = max(d.decodedService.maxPause, time.Since(stage))
-	} else if d.decodedLines {
+	} else {
 		d.h.clock().Sleep(decodedIdlePause)
 	}
 }

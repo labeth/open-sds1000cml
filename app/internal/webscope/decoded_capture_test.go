@@ -133,3 +133,43 @@ func TestDecodedHTTPGuards(t *testing.T) {
 		t.Fatal("stale record accepted")
 	}
 }
+
+// slowRecall holds a raw read of the record until it is let go.
+type slowRecall struct {
+	*decodedWebScope
+	in, out chan struct{}
+}
+
+// TRLC-LINKS: REQ-SDS-013
+func (f *slowRecall) RecallDecodedRecord(_ context.Context, _ sramcapture.RecordIdentity, _, count uint32) ([]byte, error) {
+	f.in <- struct{}{}
+	<-f.out
+	return make([]byte, count*4), nil
+}
+
+// The raw words of a decoded capture are read by one client at a time: each read is
+// up to 2 MB in the scope's memory.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
+func TestOneRawReadOfADecodedCaptureAtATime(t *testing.T) {
+	f := &slowRecall{&decodedWebScope{fakeScope: &fakeScope{}, id: sramcapture.RecordIdentity{Epoch: 7, Record: 9}}, make(chan struct{}, 4), make(chan struct{}, 4)}
+	h := newServer(f, nil, nil, nil).Handler()
+	get := func() int {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/decoded/record.bin?epoch=7&record=9&offset=0&words=4", nil))
+		return rr.Code
+	}
+	first := make(chan int, 1)
+	go func() { first <- get() }()
+	<-f.in
+	f.out <- struct{}{} // for the second read, if it gets that far
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Errorf("a second read beside the first: %d", code)
+	}
+	f.out <- struct{}{}
+	if code := <-first; code != http.StatusOK {
+		t.Errorf("the first read: %d", code)
+	}
+	if code := get(); code != http.StatusOK {
+		t.Errorf("a read after it: %d", code)
+	}
+}
