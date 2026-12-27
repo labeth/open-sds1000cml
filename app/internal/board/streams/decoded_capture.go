@@ -434,6 +434,9 @@ func (d *DecodedStreams) RecallDecodedRecord(ctx context.Context, id sramcapture
 	if count > sramcapture.Words || uint64(offset)+uint64(count) > uint64(sramcapture.Words) {
 		return nil, errors.New("decoded recall exceeds SRAM capacity")
 	}
+	if _, err := d.decodedCall(ctx, func() (any, error) { return nil, d.decodedIdentity(id) }); err != nil {
+		return nil, err // before the memory is taken
+	}
 	out := make([]byte, int(count)*4)
 	// Queue each chunk separately: stream readers and panel requests can run
 	// between transfers. Every chunk verifies identity under the capture lock;

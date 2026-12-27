@@ -5,6 +5,7 @@ package streams
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -114,5 +115,41 @@ func TestADecodedCapturePassWaits(t *testing.T) {
 		if d.decodedIdle(); !c.now.After(at) {
 			t.Errorf("lines %v: no wait", lines)
 		}
+	}
+}
+
+// served runs call, a client's, with the owner's passes beside it.
+// TRLC-LINKS: REQ-SDS-013
+func served(d *DecodedStreams, call func() error) error {
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	for {
+		d.serviceDecodedRequests()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+// A read of the raw words of a capture that is no longer there takes no memory.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
+func TestAStaleRawReadTakesNoMemory(t *testing.T) {
+	d, _ := webSession(t, true, 0)
+	id := d.decodedSession.Identity
+	id.Record++
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if err := served(d, func() error {
+		_, err := d.RecallDecodedRecord(t.Context(), id, 0, sramcapture.Words)
+		return err
+	}); err == nil {
+		t.Fatal("taken")
+	}
+	runtime.ReadMemStats(&after)
+	got := after.TotalAlloc - before.TotalAlloc
+	if got > 100000 {
+		t.Errorf("%d bytes for a refused read", got)
 	}
 }

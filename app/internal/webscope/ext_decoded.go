@@ -9,12 +9,16 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/webserver"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
+
+// rawWriteMax is the longest a client takes to read the raw words of a capture, 2 MB.
+const rawWriteMax = 30 * time.Second
 
 // Optional capability implemented by the normal SRAM acquisition owner.
 // HTTP handlers never touch the bus, and network writes happen after owner work.
@@ -123,6 +127,7 @@ func (s *Scope) decodedRoutes(board hal.Board) []webserver.Route {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	var recall sync.Mutex
 	add("GET /api/decoded/record.bin", func(w http.ResponseWriter, r *http.Request) {
 		id, err := decodedIdentity(r)
 		if err != nil {
@@ -139,6 +144,11 @@ func (s *Scope) decodedRoutes(board hal.Board) []webserver.Route {
 			http.Error(w, "invalid word range", http.StatusBadRequest)
 			return
 		}
+		if !recall.TryLock() { // up to 2 MB each
+			http.Error(w, "the capture's raw words are being read by another client: one at a time", http.StatusServiceUnavailable)
+			return
+		}
+		defer recall.Unlock()
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		data, err := source.RecallDecodedRecord(ctx, id, uint32(offset), uint32(count))
@@ -149,6 +159,8 @@ func (s *Scope) decodedRoutes(board hal.Board) []webserver.Route {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		// a client that stops reading does not keep them
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(rawWriteMax))
 		_, _ = w.Write(data) //nolint:gosec // G705: raw record words served as application/octet-stream, never rendered
 	})
 	add("GET /api/decoded/events.bin", func(w http.ResponseWriter, r *http.Request) {
