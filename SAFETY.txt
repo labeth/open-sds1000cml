@@ -11,7 +11,8 @@ series oscilloscope (developed and validated on the SDS1102CML+).
   acquisition bus). A bug can wedge the acquisition engine or leave the front end
   in an unexpected state.
 - It is for the SDS1000CML+ SERIES ONLY. Do not run it on other hardware.
-- Its network services (web UI on port 8080, SCPI, the agent's control port 5900)
+- Its network services (web UI on ports 80 and 8080, SCPI, the agent's control
+  port 5900)
   have NO AUTHENTICATION; port 5900 runs commands on the scope as root. Use it on
   a trusted network only.
 - There is NO WARRANTY. You are responsible for your instrument. See LICENSE (MIT).

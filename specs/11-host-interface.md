@@ -510,7 +510,7 @@ issue a GPMC access (spec 01 single-owner discipline).
 
 ## 8. The phone remote (HTTP)
 
-Beside SCPI, the web server (port 8080) serves a **phone remote** at `/remote` (`/r` redirects there). It is its
+Beside SCPI, the web server (ports 80 and 8080) serves a **phone remote** at `/remote` (`/r` redirects there). It is its
 own small page (`remote.html`, `remote.css`, `remote_*.js`; none of the main page's scripts) that changes every
 setting through the sheet model (spec 08 §7.4) and never opens, moves or closes anything on the LCD; the LCD
 confirms each change with a one-line `REMOTE` note. It shows control state only: setting values, no waveform, no

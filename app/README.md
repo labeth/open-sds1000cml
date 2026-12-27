@@ -5,7 +5,7 @@ The application that runs on the scope's ARM processor, module
 hands it the GPMC device, the health token's path and the stick's `ota/` directory (`SCOPE_GPMC`,
 `OTA_HEALTH_PATH`, `OTA_DIR`; the contract is in the OTA README); it refuses to start without them.
 It loads the FPGA images it embeds, owns acquisition over the GPMC bus, and serves the LCD, the front
-panel, the web UI and phone remote (port 8080) and SCPI over VXI-11. It has one way to run: no
+panel, the web UI and phone remote (ports 80 and 8080) and SCPI over VXI-11. It has one way to run: no
 alternative capture modes, environment switches or diagnostic pages (ADR-ONE-APP in the
 [model](../model/)).
 
