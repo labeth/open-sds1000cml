@@ -139,6 +139,9 @@ func (c *Capture) configureSymbol(revision uint16, p SymbolTriggerConfig) error 
 		if err := c.writeMany(append(regs, [2]uint16{98, 1})...); err != nil {
 			return err
 		}
+		if err := c.flushWrites(); err != nil { // queued in Arm: the table is there once they are sent
+			return err
+		}
 		c.symbolTable, c.symbolTableOK = p.Table, true
 	}
 	return c.writeMany(SymbolRegisters(p)...)
