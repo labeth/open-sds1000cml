@@ -225,8 +225,9 @@ func newRecordRigOn(t *testing.T, m *sram) *recordRig {
 	return r
 }
 
-// rigOn is newRecordRig on the fabric m, the bus p and the images im.
-func rigOn(t *testing.T, m acq.Memory, p bus.Bus, im acq.ImageSwitcher) *recordRig {
+// rigOn is newRecordRig on the fabric m, the bus p and the images im, its
+// parts changed by with before it starts.
+func rigOn(t *testing.T, m acq.Memory, p bus.Bus, im acq.ImageSwitcher, with ...func(*composition)) *recordRig {
 	t.Helper()
 	b := acq.New(acq.Config{Memory: m, Panel: p})
 	b.SetImages(im)
@@ -246,6 +247,9 @@ func rigOn(t *testing.T, m acq.Memory, p bus.Bus, im acq.ImageSwitcher) *recordR
 	b.SetFrontEnd(&ownerAnalog{FrontEnd: c.fe, a: c.afe})
 	b.SetLevelGrid(c.levels.TrigLevelGrid)
 	b.ProbeImage(t.Logf)
+	for _, f := range with {
+		f(c)
+	}
 	o := c.options()
 	handler, envs := make(chan http.Handler, 1), make(chan *scopeapp.Env, 1)
 	o.Logf, o.Mark = t.Logf, func(string) {}
