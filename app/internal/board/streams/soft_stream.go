@@ -1668,6 +1668,14 @@ func edgesUpTo(line []uint8, most int) int {
 	return len(line)
 }
 
+// valueHit reports whether the captures mode's record ended on the stop value: the
+// symbol trigger fired on it, its matches now being count. A forced record's match
+// was the trigger's set before, or came after the record's end.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) valueHit(count int) bool {
+	return s.trig == StreamOnValue && !s.forced && s.symCount >= 0 && count != s.symCount
+}
+
 // softCapture runs the captures mode one step: arm a record on the symbol
 // trigger, force it when the trigger does not fire, read and decode it.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
@@ -1710,7 +1718,7 @@ func (d *DecodedStreams) softCapture(s *softStream) {
 	}
 	end := d.h.clock().Now()
 	s.armed = false
-	hit := s.trig == StreamOnValue && s.symCount >= 0 && d.h.symbolCount(&s.capCfg) != s.symCount
+	hit := s.valueHit(d.h.symbolCount(&s.capCfg))
 	n := int(m.Length) * int(m.SamplesPerWord)
 	if n == 0 || !(m.SampleRateHz > 0) {
 		return
