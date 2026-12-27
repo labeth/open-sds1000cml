@@ -450,10 +450,7 @@ func (d *DecodedStreams) beginSoftStream(ctx context.Context, p SerialParams, tr
 				s.ring, s.ringLog, s.ringWhy = ok, uint8(n), why //nolint:gosec // G115: a decimation log2 of at most 20
 			}
 			s.newDecoder(int(quiet/s.sampleS), int((longest+quiet)/s.sampleS))
-			lead := int(decode.StreamLead(name, float64(p.Baud)) / s.sampleS)
-			s.setLead(lead)
-			s.leadWords = lead/16 + 2
-			s.keepWords = int(quiet/s.sampleS)/16 + s.leadWords + 2
+			s.setRest(name, float64(p.Baud), quiet)
 			// The stream starts on the loop's next step (softDrain), after
 			// the loop has ended a roll stream that may hold the banks.
 		} else {
@@ -499,6 +496,17 @@ func (s *softStream) newDecoder(closeN, maxN int) {
 		s.dec = decode.NewStreamDecoder(s.decodeFunc(), closeN, maxN)
 	}
 	s.dec.SetSubframes(s.subframes)
+}
+
+// setRest sets what of a line at rest the decoder is handed: what it needs before
+// a frame's start, with the last of a break however long it lasted, and the quiet
+// that ends one.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (s *softStream) setRest(name string, baud, quiet float64) {
+	lead := int(decode.StreamLead(name, baud) / s.sampleS)
+	s.setLead(lead)
+	s.leadWords = max(lead, int(decode.StreamRest(name, baud)/s.sampleS))/16 + 2
+	s.keepWords = int(quiet/s.sampleS)/16 + s.leadWords + 2
 }
 
 // setLead keeps n samples before a frame's start in the decoder's window.
@@ -634,7 +642,7 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 		return err
 	}
 	now := d.h.clock().Now()
-	s.noteLost(now)
+	s.noteLost(now, true)
 	s.sessBase, s.sessAt = s.dec.Next()+uint64(s.pending()), now //nolint:gosec // G115: a count of samples
 	s.streaming, s.expected, s.haveLast = true, 0, false
 	// The session's first words come from wherever the line is: a frame
@@ -657,9 +665,11 @@ func (d *DecodedStreams) softStreamStart(s *softStream) error {
 // noteLost puts the words lost since softLoss in the transcript and moves
 // the decoder past them, so that what comes next keeps its time: the
 // samples the session's time holds at now less those it brought. It counts
-// the stream's words, one at the least.
+// the stream's words, one at the least. With words that follow, a page that
+// decodes the stream says it instead: it meets the gap in the words' indices
+// and puts the loss between its frames, some of them still on their way.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
-func (s *softStream) noteLost(now time.Time) {
+func (s *softStream) noteLost(now time.Time, follow bool) {
 	if !s.lossDue {
 		return
 	}
@@ -671,8 +681,10 @@ func (s *softStream) noteLost(now time.Time) {
 		word = 16
 	}
 	words := max(lost/word, 1)
-	s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(at), Count: uint32(min(words, math.MaxUint32))}) // bounded here
-	s.skipSamples(uint64(words * word))                                                                                             // positive
+	if !follow || !s.client {
+		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(at), Count: uint32(min(words, math.MaxUint32))}) // bounded here
+	}
+	s.skipSamples(uint64(words * word)) // positive
 }
 
 // softStreamStop ends the stream session, if one runs.
@@ -811,15 +823,12 @@ func (d *DecodedStreams) softStartFailed(s *softStream, err error) bool {
 	if s.fails++; s.fails < softStartsMax && !short || s.phase != softStreaming {
 		return false
 	}
-	s.noteLost(d.h.clock().Now())
 	s.err, s.phase = fmt.Errorf("the stream does not start: %w", refusal{err}), softDone
 	if short {
 		s.err = err
 	}
-	if s.client {
-		s.client = false
-		d.ctap.end(s.err.Error())
-	}
+	d.softClientEnd(s, s.err.Error())
+	s.noteLost(d.h.clock().Now(), false)
 	d.h.logf("engine: %s stream: %v (%d tries)", s.decoder.Name, s.err, s.fails)
 	return true
 }
@@ -1846,12 +1855,10 @@ func (d *DecodedStreams) softFreeze(ctx context.Context, id sramcapture.RecordId
 		if s.client {
 			d.softClientFrames(s)
 		}
-		s.noteLost(d.h.clock().Now())
+		d.softClientEnd(s, "the stream stopped")
+		s.noteLost(d.h.clock().Now(), false)
 	}
-	if s.client {
-		s.client = false
-		d.ctap.end("the stream stopped")
-	}
+	d.softClientEnd(s, "the stream stopped")
 	d.softStreamStop(s)
 	if s.phase != softDone || !s.recOK {
 		if err := d.h.memory().Halt(ctx); err != nil {
@@ -1880,10 +1887,7 @@ func (d *DecodedStreams) softEnd(ctx context.Context, id sramcapture.RecordIdent
 	}
 	s := d.soft
 	d.softStreamStop(s)
-	if s.client {
-		s.client = false
-		d.ctap.end("the stream ended")
-	}
+	d.softClientEnd(s, "the stream ended")
 	err := d.h.memory().Halt(ctx)
 	d.soft = nil
 	d.h.logf("engine: software stream ended: %s, %d losses", s.modeText(d.h.clock().Now().Sub(s.start)), s.losses)

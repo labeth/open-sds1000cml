@@ -53,6 +53,11 @@ func (d *DecodedStreams) BeginDecodedStream(ctx context.Context, p SerialParams,
 		// event transport; these buses are decoded in software.
 		return d.beginSoftStream(ctx, p, trig, value)
 	}
+	if trig == StreamOnError {
+		if why := core.SerialRefusal(SerialParams{Proto: p.Proto, Pattern: []PatternElem{{Kind: core.PatternError}}}); why != "" {
+			return sramcapture.RecordIdentity{}, errors.New(why)
+		}
+	}
 	// An error trigger; a manual stream is planned as one, then made
 	// unmatchable below.
 	p.Pattern = []PatternElem{{Kind: core.PatternError}}
@@ -84,8 +89,8 @@ func (d *DecodedStreams) BeginDecodedStream(ctx context.Context, p SerialParams,
 			}
 			d.h.loadImage(want)
 		}
-		if p.Proto == core.SerARINC && d.h.arincAux() == 0 {
-			return nil, fmt.Errorf("%w: show the bus decoded a moment, then start again", ErrLevelsLearning)
+		if p.Proto == core.SerARINC && p.ARINCCodes == 0 && d.h.arincAux() == 0 {
+			return nil, fmt.Errorf("%w: use fewer V/div on this line, or trigger on the bus once, then start again", ErrLevelsLearning)
 		}
 		return d.decodedStreamConfig(p, trig)
 	})

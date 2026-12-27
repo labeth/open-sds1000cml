@@ -59,3 +59,57 @@ func TestStreamRingReserveCommitPeek(t *testing.T) {
 		t.Fatalf("unshared ring: %v", err)
 	}
 }
+
+// A stream's fault comes after the words drained before it, however the reader
+// takes them: in the shared ring, a part at a time or keeping some back, or
+// through the packets.
+// TRLC-LINKS: REQ-SDS-035
+func TestStreamFaultComesAfterTheWords(t *testing.T) {
+	broken := errors.New("stream overrun")
+	fresh := func() *acquisitionWorker {
+		w := &acquisitionWorker{sOn: true, sShared: true, sring: make([]byte, 64), sFault: broken}
+		for i := range 32 {
+			w.sring[i] = byte(i)
+		}
+		w.sCount = 32
+		return w
+	}
+	var reply [16]byte
+	w, had := fresh(), 0
+	release := uint32(0)
+	for range 10 {
+		if _, err := w.streamPeek(release, reply[:]); err != nil {
+			if !errors.Is(err, broken) {
+				t.Fatal(err)
+			}
+			break
+		}
+		release = min(12, binary.LittleEndian.Uint32(reply[12:]))
+		had += int(release)
+	}
+	if had != 32 {
+		t.Errorf("a reader in steps had %d of the 32 bytes before the fault", had)
+	}
+	w = fresh()
+	if _, err := w.streamPeek(0, reply[:]); err != nil {
+		t.Errorf("the first look: %v", err)
+	}
+	if _, err := w.streamPeek(16, reply[:]); err != nil || binary.LittleEndian.Uint32(reply[12:]) != 16 {
+		t.Errorf("a reader that keeps 16 bytes: %v", err)
+	}
+	if _, err := w.streamPeek(0, reply[:]); !errors.Is(err, broken) {
+		t.Errorf("a reader that waits for more: %v, want the fault", err)
+	}
+	w = fresh()
+	var req [workerHeader]byte
+	binary.LittleEndian.PutUint16(req[8:10], workerStreamWords)
+	binary.LittleEndian.PutUint32(req[16:20], 8+24)
+	for _, want := range []int{24, 8} {
+		if n := w.handle(req[:]); w.response[10] != 0 || n != workerHeader+8+want {
+			t.Errorf("%d bytes by packet (%q), want %d", n-workerHeader-8, w.response[workerHeader:n], want)
+		}
+	}
+	if n := w.handle(req[:]); w.response[10] != 1 || string(w.response[workerHeader:n]) != broken.Error() {
+		t.Errorf("after the words: %q", w.response[workerHeader:n])
+	}
+}

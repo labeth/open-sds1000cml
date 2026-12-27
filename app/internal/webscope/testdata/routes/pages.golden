@@ -2,12 +2,12 @@
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87698
+header Content-Length: 87693
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "184b1ead2f7094eb"
+header Etag: "8feecf5d7608d06f"
 header Vary: Accept-Encoding
-body: 87698 bytes, sha256 436d3a1a59df4ff77b2f9b0f551f99355f49d27da27196c359551453cdd6f7b9
+body: 87693 bytes, sha256 0dcf84ccffb99ea6719a90549acd5919df50b85bceec888198d66d7f7853a8e8
 
 === GET /remote
 status 200
@@ -145,11 +145,11 @@ body: 30 bytes, sha256 b7419965e3b91642ef8efe43a592b3b4e0b6d4fb4c5eb416f8bc11ad4
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 66276
+header Content-Length: 62605
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "b9cfbb5df0b98776"
+header Etag: "7296f9415b92a10e"
 header Vary: Accept-Encoding
-body: 66276 bytes, sha256 8507dc983de2f39e74565c13bc0b26255ba3fc777d54dc7884cf62620fbd67ed
+body: 62605 bytes, sha256 e6fb989a8bd0fdee6d95fb8d906e0c2619193cfbeb954b4422fde8306a7c69ee
 
 === GET /base.css
 status 200
@@ -497,9 +497,9 @@ header Accept-Ranges: bytes
 header Cache-Control: no-cache
 header Content-Encoding: gzip
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "b9cfbb5df0b98776-gz"
+header Etag: "7296f9415b92a10e-gz"
 header Vary: Accept-Encoding
-gzip body: 66276 bytes, sha256 8507dc983de2f39e74565c13bc0b26255ba3fc777d54dc7884cf62620fbd67ed
+gzip body: 62605 bytes, sha256 e6fb989a8bd0fdee6d95fb8d906e0c2619193cfbeb954b4422fde8306a7c69ee
 
 === GET /remote-awake.mp4
 request header Range: bytes=0-15
@@ -518,12 +518,12 @@ request header If-None-Match: "x"
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87698
+header Content-Length: 87693
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "184b1ead2f7094eb"
+header Etag: "8feecf5d7608d06f"
 header Vary: Accept-Encoding
-body: 87698 bytes, sha256 436d3a1a59df4ff77b2f9b0f551f99355f49d27da27196c359551453cdd6f7b9
+body: 87693 bytes, sha256 0dcf84ccffb99ea6719a90549acd5919df50b85bceec888198d66d7f7853a8e8
 
 === GET /debug/pprof/
 status 200

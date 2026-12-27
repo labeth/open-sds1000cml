@@ -3,9 +3,11 @@
 package streams
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/labeth/open-dso-core/decode"
+	"github.com/labeth/open-dso-core/decode/synth"
 	"github.com/labeth/open-dso-core/decodedlines"
 	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
@@ -235,5 +237,44 @@ func TestSoftStreamBitsQuietSkipped(t *testing.T) {
 			t.Fatalf("decoded %d samples with quiet words left out, %d with all", decodedN[1], decodedN[0])
 		}
 		t.Logf("%d words, %d events; samples decoded %d of %d", len(raw)/4, len(all), decodedN[1], decodedN[0])
+	})
+}
+
+// A LIN frame whose break lasts far longer than the quiet the stream leaves out is
+// read whole, its break said.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestALongBreakKeepsItsFrame(t *testing.T) {
+	withBitsImage(t, func() {
+		e := testStreams(t.Logf, nil)
+		s := clientTestStream(t, core.SerLIN, SerialParams{Proto: core.SerLIN, Baud: 19200, Threshold: 128, HaveThr: true}, 1<<20)
+		w := synth.NewLine(1 / s.sampleS)
+		w.Idle(0.1)
+		for _, breakS := range []float64{1e-3, 0.3} {
+			synth.LINFrame(w, 19200, breakS*19200, 0x12, []int{0xA5, 0x5A}, false)
+			w.Idle(0.1)
+		}
+		codes := w.Codes()
+		levels := make([]bool, len(codes))
+		for i, c := range codes {
+			levels[i] = c > 128
+		}
+		raw := bitsWords(levels, 1)
+		for at := 0; at < len(raw); at += 4 * 512 {
+			e.feedBitsQuiet(s, raw[at:min(at+4*512, len(raw))])
+			e.softPush(s)
+		}
+		var data []uint32
+		starts := 0
+		for _, ev := range s.events {
+			switch ev.Kind {
+			case sramcapture.EventStart:
+				starts++
+			case sramcapture.EventData:
+				data = append(data, ev.Value)
+			}
+		}
+		if starts != 2 || len(data) != 8 || !reflect.DeepEqual(data[:4], data[4:]) {
+			t.Fatalf("%d starts, data %X: want the frame twice", starts, data)
+		}
 	})
 }

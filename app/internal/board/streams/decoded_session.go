@@ -317,9 +317,15 @@ func (h *boardHost) stopping() bool {
 	return h.closed
 }
 
-// TRLC-LINKS: REQ-SDS-013
+// planSerial plans the request on the board, ARINC 429 on the slicer levels it
+// brings (read off the decode a stream starts from), else on the ones the bus
+// trigger learned.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
 func (h *boardHost) planSerial(c *sramcapture.Config, serial SerialParams, fallbackNormal bool) {
-	h.b.PlanSerial(c, serial, fallbackNormal, 0)
+	if serial.ARINCCodes != 0 {
+		h.b.NoteARINCAux(serial.ARINCCodes)
+	}
+	h.b.PlanSerial(c, serial, fallbackNormal, h.b.ARINCAux())
 }
 
 // TRLC-LINKS: REQ-SDS-011
@@ -339,8 +345,8 @@ func (h *boardHost) symbolCount(cfg *sramcapture.Config) int {
 	return int(st.Matches & 0xffff)
 }
 
-// arincAux is ARINC 429's slicer the cycle learned from the records, as
-// the board's bus trigger programmed it last (0: none yet).
+// arincAux is ARINC 429's slicer as the bus trigger learned it from the
+// records or a stream brought it, the last of them (0: none yet).
 // TRLC-LINKS: REQ-SDS-013
 func (h *boardHost) arincAux() uint32 { return h.b.ARINCAux() }
 
