@@ -81,6 +81,7 @@ module tb_stream_drum #(parameter REAL=0,FAST=0,MID=0,SWORDS=0,SPERIOD=256,HOST_
  reg [63:0] bmem[0:2*BANK-1];
  always @(posedge hclk)if(mw)bmem[ma]<=md;
  integer errors=0;reg [63:0] expected=0;reg draining=1;integer blocks=0;real drain_ns=0;
+ reg got=0; // drain_one found a bank
  task drain_one;
   integer b,i,n;reg [63:0] first;reg [BANK_AW:0] cnt;reg sg,tk;reg [31:0] w;
   begin
@@ -106,7 +107,7 @@ module tb_stream_drum #(parameter REAL=0,FAST=0,MID=0,SWORDS=0,SPERIOD=256,HOST_
  // at the first look that finds none; the worker then sleeps TICK_NS, or
  // with ADAPT 0.9 of a bank's fill time within LOOK_MIN..TICK_NS. Its first
  // look is FIRST_NS in, and every GAP_EVERY_NS one sleep lasts GAP_NS.
- reg got=0;integer pass_n=0;realtime next_gap=GAP_EVERY_NS,look=0;
+ integer pass_n=0;realtime next_gap=GAP_EVERY_NS,look=0;
  always begin
   if(TICK_NS==0)begin @(posedge host);if(draining && active)drain_one;end
   else begin

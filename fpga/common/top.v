@@ -164,6 +164,16 @@ module acq_sram_top(
  assign g2=0;assign d1=0;assign d2=0;assign a11=1;
  // comp_square.tcl gives A11 the 1 kHz probe-compensation square after the fit.
  wire [79:0] cores;
+ // The host interface's state and the record's outputs, declared before
+ // the acquisition paths that use them.
+ wire ready,write_ready,transport_done,read_valid;
+ reg command=0,command_read=0,command_discard=0,command_continue=0,prefetch_valid=0;
+ reg arm=0,halt=0,force_trigger=0,command_error=0;
+ reg dispatch=0,dispatch_arm_ok=0,dispatch_read_ok=0,config_idle=0;reg [3:0] dispatch_opcode=0;
+ reg priming=0;
+ wire running,record_done,triggered,config_error;
+ reg [15:0] cfg=0;
+ wire wc,rp,drive;wire [7:0] ws,rs;wire [15:0] wd;wire [1:0] aux;reg [15:0] rd;
 `ifdef INTERLEAVE
  wire adc_locked,il_raw_valid,il_fault;reg il_failed=0,frontend_run=0;wire [31:0] il_raw_word;
  reg frontend_finished=0;
@@ -1033,7 +1043,6 @@ module acq_sram_top(
  lane_in #(.N(80)) adc_inputs(.clk(sample_clk),.pad(lane),.q(lane_q));
  adc_unpack unpack(lane_q,cores);
 `endif
- wire wc,rp,drive;wire [7:0] ws,rs;wire [15:0] wd;wire [1:0] aux;reg [15:0] rd;
 `ifdef HOST_READ_FIX
  gpmc_slave #(.QUALIFIED_READ(1)) busif(clk,nCS1,nOE,nWE,{sel,gpmc_a2,gpmc_b1},gpmc_d,wc,ws,wd,aux,rp,rs,rd,drive);
 `else
@@ -1230,19 +1239,14 @@ module acq_sram_top(
  reg [2:0] req_s=0;reg ack=0;
  wire pending=req_s[2]!=ack;
  always @(posedge core) req_s<={req_s[1:0],request};
- wire ready,write_ready,transport_done,read_valid;
 `ifdef INTERLEAVE
  wire host_ready=ready && !snap_busy;
 `else
  wire host_ready=ready;
 `endif
  wire [31:0] read_data;wire [18:0] position;
- reg command=0,command_read=0,command_discard=0,command_continue=0,prefetch_valid=0;
  reg [19:0] command_count=0;
- reg arm=0,halt=0,force_trigger=0,command_error=0;
- reg dispatch=0,dispatch_arm_ok=0,dispatch_read_ok=0,config_idle=0;reg [3:0] dispatch_opcode=0;
  reg dispatch_discard=0,dispatch_continue=0;
- reg priming=0;
  reg prime_ready=0;always @(posedge core)prime_ready<=priming && write_ready;
 `ifdef INTERLEAVE
  reg [3:0] prime_left=0;
@@ -1253,10 +1257,8 @@ module acq_sram_top(
 `ifdef STREAM_RING
  reg [1:0] origin_step=2;
 `endif
- wire running,record_done,triggered,config_error;
  wire [18:0] write_addr,record_start;
  wire [19:0] record_length,trigger_index,filled;
- reg [15:0] cfg=0;
  reg [31:0] ramp=0,packed_word=0;reg ramp_carry=0;
  reg [15:0] selected=0,first_sample=0;reg half=0,packed_valid=0;
  reg [7:0] previous=0;
@@ -2022,6 +2024,21 @@ module sram_edge_pair #(parameter PIPELINED=0,parameter RUN=5)(input clk,enable,
  reg rising_armed=0,falling_armed=0;
  wire rise_after_first=(rising_armed || first_far_low) && first_low;
  wire fall_after_first=(falling_armed || first_far_high) && first_high;
+ // The sustained runs: the streak counts the samples at or past the level
+ // since the last one short of it (saturating past RUN, so it reaches RUN
+ // once a run); armed from the far band to a fire, which a streak reaching
+ // RUN makes. Within a run nothing arms (only a sample short of the level arms).
+ reg sustain_l=0;
+ always @(posedge clk)sustain_l<=sustain;
+ reg up_armed=0,dn_armed=0;reg [2:0] up_streak=0,dn_streak=0;
+ // TRLC-LINKS: REQ-SDS-039, REQ-SDS-042
+ function [2:0] streak_next(input [2:0] streak,input short_first,short_second);
+  if(short_second)streak_next=0;
+  else if(short_first)streak_next=1;
+  else streak_next=streak>=3'd5 ? 3'd7 : streak+3'd2;
+ endfunction
+ wire up_fire=up_armed && !first_low && (up_streak==RUN-1 || (!second_low && up_streak==RUN-2));
+ wire dn_fire=dn_armed && !first_high && (dn_streak==RUN-1 || (!second_high && dn_streak==RUN-2));
  always @(posedge clk)begin
   local_level<=level;local_low<=low_level;local_high<=high_level;
   valid_d<=compared_valid;
@@ -2045,19 +2062,4 @@ module sram_edge_pair #(parameter PIPELINED=0,parameter RUN=5)(input clk,enable,
   end
   if(!enable)begin valid_d<=0;rising_armed<=0;falling_armed<=0;rise<=0;fall<=0;up_armed<=0;dn_armed<=0;up_streak<=0;dn_streak<=0;end
  end
- // The sustained runs: the streak counts the samples at or past the level
- // since the last one short of it (saturating past RUN, so it reaches RUN
- // once a run); armed from the far band to a fire, which a streak reaching
- // RUN makes. Within a run nothing arms (only a sample short of the level arms).
- reg sustain_l=0;
- always @(posedge clk)sustain_l<=sustain;
- reg up_armed=0,dn_armed=0;reg [2:0] up_streak=0,dn_streak=0;
- // TRLC-LINKS: REQ-SDS-039, REQ-SDS-042
- function [2:0] streak_next(input [2:0] streak,input short_first,short_second);
-  if(short_second)streak_next=0;
-  else if(short_first)streak_next=1;
-  else streak_next=streak>=3'd5 ? 3'd7 : streak+3'd2;
- endfunction
- wire up_fire=up_armed && !first_low && (up_streak==RUN-1 || (!second_low && up_streak==RUN-2));
- wire dn_fire=dn_armed && !first_high && (dn_streak==RUN-1 || (!second_high && dn_streak==RUN-2));
 endmodule
