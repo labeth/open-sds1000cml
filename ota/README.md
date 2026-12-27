@@ -62,7 +62,9 @@ An update is refused, with the reason, when it could cost the good version or is
 
 `otactl update-agent` works the same way on `ota/agent.A` and `agent.B`; the boot anchor confirms and reverts
 them. An agent that has run for a minute is confirmed before the other slot is overwritten; one that has
-not refuses. When neither pointer leads to an agent that runs, the anchor tries the two slots in turn. The anchor
+not refuses. One boot anchor runs at a time: a second start ends at once and says so
+(`/dev/open-sds-startup.lock` holds the first one's process). An agent whose control port another program has ends with status 75,
+which counts neither for nor against its slot. When neither pointer leads to an agent that runs, the anchor tries the two slots in turn. The anchor
 itself (`startup.sh`) is never updated over the network: a new one comes with a new stick.
 
 ## The load-bearing rules (from specs 01 / 09)
