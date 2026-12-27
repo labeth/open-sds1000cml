@@ -185,11 +185,14 @@ if [ -f "$COMMANDS" ]; then
     ( : >>"$_out" ) 2>/dev/null || _out=/dev/null   # a read-only stick
     sh "$COMMANDS" >>"$_out" 2>&1 &
     _cmds=$!
-    ( sleep "$COMMANDS_MAX"; kill "$_cmds" ) >/dev/null 2>&1 &
-    _limit=$!
+    # Counted here, a second at a time: one long sleep would outlive the commands
+    # with /dev/Gpmc open, and the agent would take it for the factory app.
+    _i=0
+    while [ "$_i" -lt "$COMMANDS_MAX" ] && kill -0 "$_cmds" 2>/dev/null; do
+        sleep 1; _i=$((_i + 1))
+    done
+    kill "$_cmds" 2>/dev/null && log "commands-stopped after ${COMMANDS_MAX}s"
     wait "$_cmds" 2>/dev/null
-    [ $? -gt 128 ] && log "commands-stopped after ${COMMANDS_MAX}s"
-    kill "$_limit" 2>/dev/null
     log "commands-done"
 fi
 

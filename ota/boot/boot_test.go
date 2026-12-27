@@ -837,3 +837,34 @@ func TestATakenPortDoesNotSwitchTheSlot(t *testing.T) {
 		}
 	}
 }
+
+// The time limit of the commands file ends with the commands: a sleep left
+// behind would hold /dev/Gpmc as the factory app does.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheCommandsLimitLeavesNoSleep(t *testing.T) {
+	dir := t.TempDir()
+	otaDir := filepath.Join(dir, "ota")
+	writeStub(t, filepath.Join(otaDir, "agent.A"), "exit 0")
+	writeStub(t, filepath.Join(dir, "commands"), "echo the commands ran")
+	boot, _ := run(t, map[string]string{"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "1"}, "agent-loop-stop", 60*time.Second)
+	procs, err := filepath.Glob("/proc/[0-9]*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range procs {
+		env, _ := os.ReadFile(filepath.Join(p, "environ")) // ended, or another user's: not the script's
+		if !strings.Contains(string(env), "OTA_USB="+dir+"\x00") {
+			continue
+		}
+		cmd, _ := os.ReadFile(filepath.Join(p, "cmdline"))
+		if args := strings.Split(string(cmd), "\x00"); filepath.Base(args[0]) == "sleep" {
+			t.Errorf("left behind: %q", args)
+			if pid, err := strconv.Atoi(filepath.Base(p)); err == nil {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	}
+	if !strings.Contains(boot, "the commands ran") || strings.Contains(boot, "commands-stopped") {
+		t.Errorf("boot.log:\n%s", boot)
+	}
+}
