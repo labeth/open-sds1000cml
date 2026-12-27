@@ -330,6 +330,39 @@ func (c *Capture) setStreamPace(p StreamPace) error {
 	return nil
 }
 
+// StreamWordRate is how many words a second the running stream makes at most,
+// from the fabric's registers: a paced ramp's, a pace's (a peak bucket, or
+// sixteen digital periods), else the decimation's (in ring mode the ring's,
+// no coarser than the stream's). A caller that started no stream itself, the
+// bus worker, reads it here.
+// TRLC-LINKS: REQ-SDS-035
+func (c *Capture) StreamWordRate() (float64, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var v [7]uint16
+	if err := c.readMany([]uint16{13, 28, 61, 65, 66, 67, 68}, v[:]); err != nil {
+		return 0, err
+	}
+	if v[0] != 11 || v[1]&31 < 1 {
+		return 0, errors.New("sramcapture: no stream's word rate to read")
+	}
+	const core = 250e6 // raw words a second, two samples each
+	rate := core / float64(uint32(1)<<(v[1]&31-1))
+	if v[3] != streamPaceCapability {
+		return rate, nil
+	}
+	if pace := uint32(v[4]) | uint32(v[5]&15)<<16; pace != 0 {
+		rate = core / float64(max(pace&^1, 1)) // a bucket is whole pairs
+		if v[2] == streamRingCapability {
+			rate = core / 16 / float64(pace)
+		}
+	}
+	if v[6] != 0 {
+		rate = max(rate, core/float64(v[6]))
+	}
+	return rate, nil
+}
+
 // StartStream enables the stream banks and arms cfg: every word the record
 // writes is also published to the host through DrainStream, starting at
 // ordinal 0. continuous never triggers, so the stream runs until StopStream;

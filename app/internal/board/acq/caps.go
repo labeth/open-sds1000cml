@@ -18,6 +18,7 @@ type Caps struct {
 	Packet                           uint16 // the packet receiver's protocol set
 	RawOnly                          bool   // records raw samples only
 	BoxDecim, PickDecim, PickAlt     bool   // decimation by box averages, by picking, picking on asking
+	AverageMarks                     bool   // a stream's marks are of averages, in peak detect too
 }
 
 // ProbeImage reads the loaded image's capabilities, in the order the
@@ -69,6 +70,7 @@ func (b *Board) ProbeImage(logf func(string, ...any)) Caps {
 	if c.PickAlt, err = b.mem.PickOnAsking(); err != nil {
 		logf("pick-on-asking capability: %v", err)
 	}
+	c.AverageMarks = b.mem.StreamMarksAverages()
 	b.trig.caps = c
 	b.publishImage()
 	return c

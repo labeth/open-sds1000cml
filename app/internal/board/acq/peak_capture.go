@@ -275,6 +275,19 @@ func peakPlan(r hal.Request) hal.Plan {
 	}
 }
 
+// PeakNote is what the trigger of a peak capture misses on the stream image in use:
+// where the image marks the crossings of its averages, a pulse shorter than a
+// bucket is in the picture and does not trigger. "" with an image that marks the
+// extremes, on a plan of samples, and before the image is loaded. OWNER.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
+func (a *acquirerFacet) PeakNote() string {
+	b := (*Board)(a)
+	if !b.planned.peaks || b.imageLoaded != ImageStream || !b.trig.caps.AverageMarks {
+		return ""
+	}
+	return "short glitches are drawn but do not trigger"
+}
+
 // peakArm starts a capture of the staged plan; the stream runs on from the one
 // before when only the trigger changed. settle: the front end
 // was written, or may have been, since the last capture. OWNER,
