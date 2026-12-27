@@ -81,7 +81,7 @@ func TestI2CStreamOnErrorIsRefused(t *testing.T) {
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
 func TestARINCStreamPlansOnTheRealHost(t *testing.T) {
 	const brought, learned = 0x8d72a15c, 0x9070a55a
-	plan := func(codes uint32, note uint32) (sramcapture.Config, error) {
+	plan := func(codes, note uint32) (sramcapture.Config, error) {
 		e := testStreams(nil, nil)
 		if _, ok := e.h.(*boardHost); !ok {
 			t.Fatalf("the streams' host is a %T, not the scope's", e.h)
