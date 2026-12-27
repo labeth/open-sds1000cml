@@ -49,6 +49,6 @@ func TestWebFollowsTheScopeSheet(t *testing.T) {
 	r.pc.SetInverter(panel.Inverter2(inv))
 	sv := newServer(r.eng, r.fe, r.pc, nil)
 	sv.SetInvertSource(inv.Inverted)
-	r.gate.h = sv.Handler()
+	r.gate.serve(sv.Handler())
 	wsDriver(t, "web_follow_browser.mjs", r.app.URL)
 }

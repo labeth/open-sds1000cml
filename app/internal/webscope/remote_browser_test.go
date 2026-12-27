@@ -287,7 +287,18 @@ func (g *remoteGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 		return
 	}
-	g.h.ServeHTTP(w, r)
+	g.mu.Lock()
+	h := g.h
+	g.mu.Unlock()
+	h.ServeHTTP(w, r)
+}
+
+// serve puts h behind the gate, which serves already.
+// TRLC-LINKS: REQ-SDS-220
+func (g *remoteGate) serve(h http.Handler) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.h = h
 }
 
 // remoteRig is the app server (the remote's scope) and its control server.
