@@ -12,6 +12,7 @@
   "depth": 20480,
   "record_screens": 4,
   "record_depth": 1048576,
+  "decimation": {"filter": "cic3", "words": 524288, "rate": 500e6},
   "signals": {
     "C1": "square,1e3,3,1.5,rise=2e-7",
     "C2": "sine,2.5e3,2,0,noise=0.02"
