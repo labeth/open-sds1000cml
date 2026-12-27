@@ -173,3 +173,52 @@ func TestOneRawReadOfADecodedCaptureAtATime(t *testing.T) {
 		t.Errorf("a read after it: %d", code)
 	}
 }
+
+// slowEvents holds each read of the events until it is let go.
+type slowEvents struct {
+	*decodedWebScope
+	in, out chan struct{}
+}
+
+// TRLC-LINKS: REQ-SDS-013
+func (f *slowEvents) ReadDecodedBatch(ctx context.Context, _ sramcapture.RecordIdentity) ([]sramcapture.DecodedEvent, error) {
+	f.in <- struct{}{}
+	select {
+	case <-f.out:
+	case <-ctx.Done():
+	}
+	return nil, errors.New("over")
+}
+
+// The events of a decoded capture are read by two clients at a time at most: each
+// takes some 300 KB of the scope's memory for as long as it stays.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
+func TestFewReadersOfADecodedCapturesEvents(t *testing.T) {
+	f := &slowEvents{&decodedWebScope{fakeScope: &fakeScope{}, id: sramcapture.RecordIdentity{Epoch: 7, Record: 9}}, make(chan struct{}, 9), make(chan struct{}, 9)}
+	h := newServer(f, nil, nil, nil).Handler()
+	get := func(ctx context.Context) int {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/decoded/events.bin?epoch=7&record=9", nil))
+		return rr.Code
+	}
+	done := make(chan int, eventReadsMax)
+	for range eventReadsMax {
+		go func() { done <- get(t.Context()) }()
+		<-f.in
+	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel() // the one too many does not wait, if it gets that far
+	if code := get(gone); code != http.StatusServiceUnavailable {
+		t.Errorf("one more: %d", code)
+	}
+	f.out <- struct{}{}
+	f.out <- struct{}{}
+	for range eventReadsMax {
+		if code := <-done; code != http.StatusConflict {
+			t.Errorf("a reader: %d", code)
+		}
+	}
+	if code := get(gone); code == http.StatusServiceUnavailable {
+		t.Error("no place after they left")
+	}
+}

@@ -20,6 +20,29 @@ import (
 // rawWriteMax is the longest a client takes to read the raw words of a capture, 2 MB.
 const rawWriteMax = 30 * time.Second
 
+// eventReadsMax is how many clients read a capture's events at a time, each with
+// some 300 KB of the scope's memory: the capture's own, and one that the scope
+// is still writing to when the next capture's comes.
+const eventReadsMax = 2
+
+// eventReads holds a place for each of them.
+type eventReads chan struct{}
+
+// TryAcquire takes a place; false when there is none.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
+func (e eventReads) TryAcquire() bool {
+	select {
+	case e <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+// Release gives it back.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-001
+func (e eventReads) Release() { <-e }
+
 // Optional capability implemented by the normal SRAM acquisition owner.
 // HTTP handlers never touch the bus, and network writes happen after owner work.
 // TRLC-LINKS: REQ-SDS-013
@@ -128,6 +151,7 @@ func (s *Scope) decodedRoutes(board hal.Board) []webserver.Route {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	var recall sync.Mutex
+	reads := make(eventReads, eventReadsMax)
 	add("GET /api/decoded/record.bin", func(w http.ResponseWriter, r *http.Request) {
 		id, err := decodedIdentity(r)
 		if err != nil {
@@ -169,6 +193,11 @@ func (s *Scope) decodedRoutes(board hal.Board) []webserver.Route {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if !reads.TryAcquire() {
+			http.Error(w, "the capture's events are being read by other clients", http.StatusServiceUnavailable)
+			return
+		}
+		defer reads.Release()
 		readBatch := func() ([]sramcapture.DecodedEvent, error) { return source.ReadDecodedBatch(r.Context(), id) }
 		if reusable, ok := source.(decodedBatchSource); ok {
 			storage := make([]sramcapture.DecodedEvent, 4096)
