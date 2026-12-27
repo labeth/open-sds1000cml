@@ -256,6 +256,11 @@ func (b *Board) BusErrors() uint64 { return b.busErrors.Load() }
 // TRLC-LINKS: REQ-SDS-013
 func (b *Board) ARINCAux() uint32 { return b.arincAux.Load() }
 
+// NoteARINCAux keeps ARINC 429's slicer read off a record on screen, for the
+// streams that start on it.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func (b *Board) NoteARINCAux(aux uint32) { b.arincAux.Store(aux) }
+
 // SetBeat takes the owner's heartbeat, which the board's LONG work beats
 // between its steps (hal.BeatBoard): an image load, a converter recovery,
 // a stacking session, a stream's start on its own image. OWNER, once.

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-sds1000cml/app/internal/bus"
@@ -57,8 +58,9 @@ type peakCapture struct {
 	ring    streamPeeker // nil: no stream runs
 	log     uint8
 	marks   peakMarks
-	release int    // the bytes the next look gives back
-	pre     uint64 // words of a capture before its trigger, and from it on
+	seen    core.WordMark // the marks, as last looked at
+	release int           // the bytes the next look gives back
+	pre     uint64        // words of a capture before its trigger, and from it on
 	post    uint64
 	armed   bool
 	fresh   bool   // no look since the arm
@@ -68,7 +70,7 @@ type peakCapture struct {
 	at      uint64
 	seq     uint32
 	rec     []byte    // the capture's words
-	seen    time.Time // the last arm or look
+	looked  time.Time // the last arm or look
 }
 
 // peakRoom is whether the scope has the memory for the stream's ring, as the planner
@@ -281,7 +283,7 @@ func peakPlan(r hal.Request) hal.Plan {
 func (b *Board) peakArm(settle bool) error {
 	k, cfg := &b.pk, b.staged()
 	marks := peakMarks{ch: int(cfg.TriggerChannel & 1), level: cfg.TriggerLevel, hyst: cfg.TriggerHysteresis, falling: cfg.Falling}
-	if k.ring != nil && (k.log != cfg.DecimationLog2 || b.now().Sub(k.seen) > peakIdle) {
+	if k.ring != nil && (k.log != cfg.DecimationLog2 || b.now().Sub(k.looked) > peakIdle) {
 		b.peakOff()
 	}
 	switch {
@@ -296,7 +298,7 @@ func (b *Board) peakArm(settle bool) error {
 		k.marks = marks
 	}
 	k.pre, k.post = uint64(cfg.PreWords), uint64(cfg.PostWords)
-	k.armed, k.fresh, k.found, k.settle, k.seen = true, true, false, 0, b.now()
+	k.armed, k.fresh, k.found, k.settle, k.looked = true, true, false, 0, b.now()
 	if settle {
 		k.settle = uint64(peakSettle.Seconds() * 500e6 / float64(uint64(1)<<k.log))
 	}
@@ -361,7 +363,7 @@ func (b *Board) peakOff() {
 // was whole already). OWNER.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-035
 func (b *Board) peakRest() {
-	if k := &b.pk; k.ring != nil && !k.armed && b.now().Sub(k.seen) > peakIdle {
+	if k := &b.pk; k.ring != nil && !k.armed && b.now().Sub(k.looked) > peakIdle {
 		b.peakOff()
 	}
 }
@@ -375,7 +377,7 @@ func (b *Board) peakLook() (sramcapture.Metadata, error) {
 	if k.ring == nil || !k.armed {
 		return sramcapture.Metadata{}, errors.New("no peak capture is armed")
 	}
-	k.seen = b.now()
+	k.looked = b.now()
 	first, x, y, err := k.ring.PeekIsolatedStream(k.release)
 	k.release = 0
 	if err != nil {
@@ -399,6 +401,7 @@ func (b *Board) peakLook() (sramcapture.Metadata, error) {
 	case k.found:
 	case b.forced || b.trig.free:
 		k.at, k.found = max(end, from), true
+		k.seen.Unwatched() // this capture does not look at the marks
 	default:
 		if err := b.peakTrigger(from, end, word); err != nil {
 			return sramcapture.Metadata{}, err
@@ -430,8 +433,8 @@ func (b *Board) peakLook() (sramcapture.Metadata, error) {
 	}, nil
 }
 
-// peakTrigger takes the newest mark when it lies at word from or after: the capture's
-// trigger. Marks that come too fast to be read are crossings in every bucket or two:
+// peakTrigger takes the newest mark when it was made since the look before and lies at
+// word from or after: the capture's trigger. Marks that come too fast to be read are crossings in every bucket or two:
 // the first bucket that has the level in it is the trigger then.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
 func (b *Board) peakTrigger(from, end uint64, word func(uint64) []byte) error {
@@ -453,10 +456,8 @@ func (b *Board) peakTrigger(from, end uint64, word func(uint64) []byte) error {
 	if k.marks.falling {
 		count, w = r.FallCount, r.FallWord
 	}
-	// the mark's ordinal has 32 bits: it is the one nearest the stream's end
-	at := int64(end) + int64(int32(w-uint32(end))) //nolint:gosec // G115: the difference of two ordinals, taken modulo 2^32
-	if count != 0 && at >= 0 && uint64(at) >= from {
-		k.at, k.found = uint64(at), true
+	if at, made := k.seen.Look(count, w, end); made > 0 && at >= from {
+		k.at, k.found = at, true
 	}
 	return nil
 }

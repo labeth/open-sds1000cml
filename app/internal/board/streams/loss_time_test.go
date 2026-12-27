@@ -39,7 +39,7 @@ func TestALossKeepsTheTime(t *testing.T) {
 			t.Errorf("%s: %d events before the loss is known", c.name, n)
 		}
 		clk.now = clk.now.Add(2 * time.Second) // the image loads again
-		s.noteLost(clk.now)
+		s.noteLost(clk.now, false)
 		if len(s.events) != 1 || s.events[0].Kind != sramcapture.EventLoss {
 			t.Fatalf("%s: events %+v", c.name, s.events)
 		}
@@ -55,7 +55,7 @@ func TestALossKeepsTheTime(t *testing.T) {
 		if at < 2.1-3*float64(c.word)*s.sampleS || at > 2.1+3*float64(c.word)*s.sampleS {
 			t.Errorf("%s: the next sample is at %.6f s, want 2.1", c.name, at)
 		}
-		s.noteLost(clk.now)
+		s.noteLost(clk.now, false)
 		if len(s.events) != 1 {
 			t.Errorf("%s: the loss was said twice", c.name)
 		}

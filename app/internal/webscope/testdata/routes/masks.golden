@@ -81,13 +81,13 @@ body: 361 bytes, sha256 682a68cfa94cd7dfac6acafb0500070f6335266e2e244d90ef2df597
 === GET /api/bode
 status 200
 header Content-Type: application/json
-body: 79 bytes, sha256 27d8e6243ba0bed5025619d7f7343ff126da1c1e81f4fbe98232029458466a34
-{"freq":[1000,10000],"gain_db":[-0.1,-3],"n":2,"ok":true,"phase_deg":[-2,-45]}
+body: 115 bytes, sha256 9012e5f8487627eb764d072ff70fa6905d0e256fdf9a2c7f24e9c713c36fe921
+{"freq":[1000,10000],"gain_db":[-0.1,-3],"high_3db":-1,"low_3db":-1,"n":2,"ok":true,"peak":0,"phase_deg":[-2,-45]}
 
 === POST /api/bode
 request body: {}
 status 200
 header Content-Type: application/json
-body: 79 bytes, sha256 27d8e6243ba0bed5025619d7f7343ff126da1c1e81f4fbe98232029458466a34
-{"freq":[1000,10000],"gain_db":[-0.1,-3],"n":2,"ok":true,"phase_deg":[-2,-45]}
+body: 115 bytes, sha256 9012e5f8487627eb764d072ff70fa6905d0e256fdf9a2c7f24e9c713c36fe921
+{"freq":[1000,10000],"gain_db":[-0.1,-3],"high_3db":-1,"low_3db":-1,"n":2,"ok":true,"peak":0,"phase_deg":[-2,-45]}
 

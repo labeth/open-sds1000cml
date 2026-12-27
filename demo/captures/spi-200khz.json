@@ -32,6 +32,7 @@
     "neg_width_s",
     "packets",
     "packets.text",
+    "pairs_follow",
     "pos_width_s",
     "vmean",
     "vrms",

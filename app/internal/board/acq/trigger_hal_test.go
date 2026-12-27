@@ -4,9 +4,11 @@ package acq
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/labeth/open-dso-core/decode"
 	core "github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/hal/prototrig"
@@ -206,6 +208,43 @@ func TestZonesLeaveTheirReadsTheHistory(t *testing.T) {
 		w := z.Zones[0]
 		if span := int(z.Wait) - int(w.Start) + 1; span+(35+int(z.Bucket)-1)/int(z.Bucket) > 1023 {
 			t.Errorf("%.2f us: %d buckets of %d clocks", us, span, z.Bucket)
+		}
+	}
+}
+
+// A bus trigger refused because its frames' code or length is not known yet
+// says so; one whose length is known is told that no receiver takes it.
+// TRLC-LINKS: REQ-SDS-013
+func TestBusRefusalNamesWhatIsNotKnown(t *testing.T) {
+	b, _, _ := newTestBoard()
+	b.trig.caps.Symbol = true
+	b.SetFrontEnd(offsetFrontEnd{vdiv: [2]float64{1, 1}})
+	refusal := func(p core.SerialParams) string {
+		p.Threshold, p.HaveThr, p.Addr, p.RW, p.Baud = 128, true, -1, 2, 1667
+		bus := &prototrig.Bus{Request: p, Levels: [2]float64{0.1, 0.1}}
+		err := b.Trigger().Program(hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: bus}}})
+		if err == nil {
+			return ""
+		}
+		r, ok := hal.AsRefusal(err)
+		if !ok {
+			t.Fatal(err)
+		}
+		return r.Reason
+	}
+	for _, c := range []struct {
+		p    core.SerialParams
+		want string
+	}{
+		{core.SerialParams{Proto: core.SerIRMP}, "infrared code"},
+		{core.SerialParams{Proto: core.SerIRMP, Bits: decode.IRSamsung32}, ""},
+		{core.SerialParams{Proto: core.SerIRSIRC, Bytes: []int{1, 2, 3}}, "how long"},
+		{core.SerialParams{Proto: core.SerIRSIRC, Bits: 12, Bytes: []int{1, 2, 3}}, "no receiver"},
+		{core.SerialParams{Proto: core.SerIRSIRC, Bits: 20, Bytes: []int{1, 2, 3}}, "opens with SOF"},
+		{core.SerialParams{Proto: core.SerIRSIRC, Bits: 20, Pattern: []core.PatternElem{{Kind: core.PatternStart}, {Kind: core.PatternData, Value: 1, Mask: 0xff}, {Kind: core.PatternData, Value: 2, Mask: 0xff}, {Kind: core.PatternData, Value: 3, Mask: 0xff}}}, ""},
+	} {
+		if got := refusal(c.p); (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("protocol %d of %d bits, match %v: %q, want %q in it", c.p.Proto, c.p.Bits, c.p.Bytes, got, c.want)
 		}
 	}
 }

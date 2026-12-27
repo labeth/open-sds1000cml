@@ -404,7 +404,8 @@ func TestQuadLanes(t *testing.T) {
 // mode, with two channels, or on a decimated record.
 // TRLC-LINKS: REQ-SDS-293
 func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
-	bus := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: &prototrig.Bus{Request: prototrig.SerialParams{Proto: core.SerSPI, ChB: 1}}}}}
+	bus := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: &prototrig.Bus{Levels: [2]float64{.1, .1}, Request: prototrig.SerialParams{Proto: core.SerSPI, HaveThr: true, Addr: -1, RW: 2, ChB: 1, SPIClockHz: 2e5, MSB: true, Bytes: []int{0x48}}}}}}
+	uart := hal.TriggerSpec{Stages: []hal.TrigStage{{Node: hal.NodeProtocol, Source: hal.Source{Kind: hal.Analog}, Proto: &prototrig.Bus{Levels: [2]float64{.1, .1}, Request: prototrig.SerialParams{Proto: core.SerUART, HaveThr: true, ChB: 1, Addr: -1, RW: 2, Baud: 115200, Bits: 8, Bytes: []int{0x55}}}}}}
 	for _, c := range []struct {
 		name  string
 		chans []int
@@ -413,14 +414,15 @@ func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
 		want  string
 	}{
 		{"its own trigger", []int{0}, 50e-9, edgeOn(0), ""},
-		{"free run", []int{0}, 50e-9, hal.TriggerSpec{FreeRun: true}, ""},
+		{"free run", []int{0}, 50e-9, hal.TriggerSpec{Stages: edgeOn(0).Stages, FreeRun: true}, ""},
 		{"trigger on the hidden channel", []int{0}, 50e-9, edgeOn(1), "trigger"},
-		{"bus trigger of its one line", []int{0}, 50e-9, busOn(core.SerUART, 0), ""},
+		{"bus trigger of its one line", []int{0}, 50e-9, uart, ""},
 		{"bus trigger", []int{0}, 50e-9, bus, "bus trigger"},
 		{"both channels", []int{0, 1}, 50e-9, bus, ""},
 		{"decimated", []int{0}, 5e-3, edgeOn(1), ""},
 	} {
 		b, _ := quadBoard(0)
+		b.trig.caps.UART, b.trig.caps.SPI = true, true
 		p, err := b.Planner().Plan(hal.Request{Channels: c.chans, TimePerDivS: c.tdiv})
 		if err == nil {
 			err = b.Acquirer().Configure(p)
@@ -428,7 +430,9 @@ func TestRateNoteSaysWhatHoldsTheRate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		_ = b.Trigger().Program(c.trig) // the bare bus is refused; what it reads is noted first
+		if err := b.Trigger().Program(c.trig); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
 		noter, ok := b.Acquirer().(hal.RateNoter)
 		if !ok {
 			t.Fatalf("%s: the acquirer notes no rate", c.name)

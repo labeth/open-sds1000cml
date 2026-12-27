@@ -4,13 +4,14 @@ package scpi
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/labeth/open-dso-core/measure"
 	"github.com/labeth/open-dso-core/sample"
-	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
+	"github.com/labeth/open-dso-core/uimodel"
 )
 
 // square is a 0/200-code square of the given period starting high at phase.
@@ -70,58 +71,62 @@ func TestMEADDelays(t *testing.T) {
 	}
 }
 
+// fakeCursors is a panel whose cursors read r.
 type fakeCursors struct {
 	fakeDisplay
-	on  bool
-	typ int
-	x   [2]float64
-	y   [2]float64
+	r uimodel.CursorReadout
 }
 
 // TRLC-LINKS: REQ-SDS-024
-func (d *fakeCursors) CursorState() (bool, int, [2]float64, [2]float64) { return d.on, d.typ, d.x, d.y }
+func (d *fakeCursors) CursorReadout(int) uimodel.CursorReadout { return d.r }
 
-// Cn:CRVA? reads the panel cursors in the LCD readout's mapping.
+// Cn:CRVA? answers the panel's own reading of its cursors.
 // TRLC-LINKS: REQ-SDS-024
 func TestCRVACursorValues(t *testing.T) {
-	h, fs := newH(t)
+	h, _ := newH(t)
 	d := &fakeCursors{}
 	h.disp = d
-	fs.stats = engine.Stats{TdivS: 1e-6, TrigPosFrac: .5}
-	c := make([]uint8, 1000)
-	for i := range c {
-		c[i] = uint8(128 + i/10) // a ramp: code 128 at sample 0
-	}
-	fs.frame = &sample.Frame{SampleS: 1e-9, TriggerAt: 500, WinPoints: 1000, Traces: []sample.Trace{{Codes8: c, Valid: 1000}, {Ch: 1, Codes8: c, Valid: 1000}}}
 	if out := do(t, h, "C1:CRVA? HREL"); out != "C1:CRVA OFF\n" {
 		t.Fatalf("cursors off: %q", out)
 	}
-	d.on, d.x, d.y = true, [2]float64{0.25, 0.75}, [2]float64{0.25, 0.75}
-	out := do(t, h, "C1:CRVA? HREL")
-	// dt = 0.5 of 10 us; cursors at samples 250 and 750 -> codes 153, 203 at 1 V/div (25 codes/div)
-	want := fmt.Sprintf("C1:CRVA HREL,%s,%s,%s,%s\n", sciS(5e-6), "2.00E+05Hz", sciV(1.0), sciV(3.0))
-	if out != want {
-		t.Fatalf("HREL %q want %q", out, want)
+	d.r = uimodel.CursorReadout{On: true, Time: [2]float64{-1e-6, 4e-6}, Trace: [2]float64{1, math.NaN()}, Level: [2]float64{2, -2}}
+	if out, want := do(t, h, "C1:CRVA? HREL"), "C1:CRVA HREL,"+sciS(5e-6)+",2.00E+05Hz,"+sciV(1)+",****\n"; out != want {
+		t.Errorf("HREL %q want %q", out, want)
 	}
-	// VREL: y 0.25 -> +2 div, 0.75 -> -2 div at 1 V/div: dV = -4 V
-	if out := do(t, h, "C1:CRVA? VREL"); out != fmt.Sprintf("C1:CRVA VREL,%s,%s,%s\n", sciV(-4), sciV(2), sciV(-2)) {
-		t.Fatalf("VREL %q", out)
+	if out, want := do(t, h, "C2:CRVA? VREL"), "C2:CRVA VREL,"+sciV(-4)+","+sciV(2)+","+sciV(-2)+"\n"; out != want {
+		t.Errorf("VREL %q want %q", out, want)
 	}
-	// drawn upside down, the volts are those shown: the upper cursor reads the higher
-	do(t, h, "C1:INVS ON")
-	if out := do(t, h, "C1:CRVA? VREL"); out != fmt.Sprintf("C1:CRVA VREL,%s,%s,%s\n", sciV(-4), sciV(2), sciV(-2)) {
-		t.Errorf("inverted, VREL %q", out)
+	d.r.Time[1] = d.r.Time[0]
+	if out := do(t, h, "C1:CRVA? HREL"); !strings.Contains(out, ",****,") {
+		t.Errorf("cursors on one another: %q", out)
 	}
-	if out := do(t, h, "C1:CRVA? HREL"); out != fmt.Sprintf("C1:CRVA HREL,%s,%s,%s,%s\n", sciS(5e-6), "2.00E+05Hz", sciV(-1.0), sciV(-3.0)) {
-		t.Errorf("inverted, HREL %q", out)
-	}
-	do(t, h, "C1:INVS OFF;C1:CPL A1M")
-	if out := do(t, h, "C1:CRVA? HREL"); !strings.HasSuffix(out, sciV(-1.0)+","+sciV(1.0)+"\n") {
-		t.Errorf("AC, HREL %q: the ramp's middle is 0 V", out)
-	}
-	do(t, h, "C1:CPL D1M")
 	if out := do(t, h, "C1:CRVA? XREL"); out != errHeader+"\n" {
 		t.Fatalf("bad mode: %q", out)
+	}
+}
+
+// With the scope's own panel zoomed in, CRVA? answers the time and the volts of
+// the places its cursors are at, not of the same places of the whole screen.
+// TRLC-LINKS: REQ-SDS-024
+func TestCRVAWithThePanelZoomed(t *testing.T) {
+	h, p := panelHandler(t, func(i int) uint8 { return uint8(28 + i/10) }) // a ramp over 2000 samples of 10 ns
+	h.HandleLine([]byte("TDIV 2US\n"))
+	if r := p.SheetSet("time.zoom", nil, "10x"); !r.OK {
+		t.Fatalf("zoom: %+v", r)
+	}
+	placeCursors(t, p, "-500ns", "400ns") // on the zoomed screen of 2 us
+	at := p.CursorReadout(0)
+	if dt := at.Time[1] - at.Time[0]; math.Abs(dt-900e-9) > 1e-12 {
+		t.Fatalf("the cursors are %g s apart, want 900 ns", dt)
+	}
+	want := "C1:CRVA HREL," + sciS(at.Time[1]-at.Time[0]) + "," + fmt.Sprintf("%.2EHz", 1/(at.Time[1]-at.Time[0])) + "," + sciV(at.Trace[0]) + "," + sciV(at.Trace[1]) + "\n"
+	if out := do(t, h, "C1:CRVA? HREL"); out != want {
+		t.Errorf("%q, the panel reads %q", out, want)
+	}
+	// on the ramp, the volts between the cursors are the time between them
+	slope := (at.Trace[1] - at.Trace[0]) / (at.Time[1] - at.Time[0]) * 1e-7
+	if step := h.fe.VdivV(0) / 25; math.Abs(slope-step) > .3*step {
+		t.Errorf("a code each 100 ns is %g V, the cursors read %g V", step, slope)
 	}
 }
 

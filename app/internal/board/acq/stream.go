@@ -77,10 +77,10 @@ type streamState struct {
 	reload bool
 
 	markMu   sync.Mutex
-	markWant hal.MarkSpec // what SetMarks asked
-	marksOn  bool         // the image marks crossings on this stream
-	applied  hal.MarkSpec // the marks the image makes now
-	markSeen [2]uint16    // the image's rise and fall counts last read
+	markWant hal.MarkSpec     // what SetMarks asked
+	marksOn  bool             // the image marks crossings on this stream
+	applied  hal.MarkSpec     // the marks the image makes now
+	markSeen [2]core.WordMark // the image's rises and falls, as last read
 	marks    []hal.Mark
 }
 
@@ -169,7 +169,7 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 	st.sampleS = float64(uint64(1)<<cfg.DecimationLog2) / 500e6
 	st.mu.Unlock()
 	st.markMu.Lock()
-	st.marksOn, st.applied, st.markSeen = marks, mc, [2]uint16{}
+	st.marksOn, st.applied, st.markSeen = marks, mc, [2]core.WordMark{}
 	st.markMu.Unlock()
 	b.state = hal.Armed
 	if p, ok := b.panel.bus.(streamPumper); ok {
@@ -376,13 +376,12 @@ func (s *streamerFacet) readMarks() []hal.Mark {
 	}
 	ch := st.applied.Channel & 1
 	st.marks = st.marks[:0]
-	if m.RiseCount != st.markSeen[0] {
-		st.marks = append(st.marks, hal.Mark{At: core.UnwrapWord(m.RiseWord, st.expected), Kind: hal.MarkRise, Channel: ch, Count: int(m.RiseCount - st.markSeen[0])})
+	if at, n := st.markSeen[0].Look(m.RiseCount, m.RiseWord, st.expected); n > 0 {
+		st.marks = append(st.marks, hal.Mark{At: at, Kind: hal.MarkRise, Channel: ch, Count: n})
 	}
-	if m.FallCount != st.markSeen[1] {
-		st.marks = append(st.marks, hal.Mark{At: core.UnwrapWord(m.FallWord, st.expected), Kind: hal.MarkFall, Channel: ch, Count: int(m.FallCount - st.markSeen[1])})
+	if at, n := st.markSeen[1].Look(m.FallCount, m.FallWord, st.expected); n > 0 {
+		st.marks = append(st.marks, hal.Mark{At: at, Kind: hal.MarkFall, Channel: ch, Count: n})
 	}
-	st.markSeen = [2]uint16{m.RiseCount, m.FallCount}
 	if len(st.marks) == 2 && st.marks[1].At < st.marks[0].At {
 		st.marks[0], st.marks[1] = st.marks[1], st.marks[0]
 	}

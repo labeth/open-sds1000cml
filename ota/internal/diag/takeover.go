@@ -372,7 +372,7 @@ func (bn *bench) edges(balls []Ball, tr TriggerResult, ch, det int, centre uint1
 		return EdgeResult{Error: "no trigger comparator for the channel"}
 	}
 	ball := slices.IndexFunc(balls, func(x Ball) bool { return x.Ball == b })
-	p := tr.Patterns[b][0]
+	p := tr.patterns(ch)[b][0]
 	var band []int
 	for i := 1; i < len(p); i++ {
 		if p[i] == '~' {

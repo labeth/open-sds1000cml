@@ -736,7 +736,7 @@ func routeCases() []routeCase {
 			rpost("/api/set", `{"control":"eresbits","value":1.5}`), rpost("/api/set", `{"control":"trigsource","value":1}`),
 			rpost("/api/set", `{"control":"vdiv","ch":0,"value":0.5}`), rpost("/api/set", `{"control":"vdiv","ch":1,"value":0.3}`),
 			rpost("/api/set", `{"control":"offset","ch":0,"value":0.25}`), rpost("/api/set", `{"control":"offset","ch":1,"value":99}`),
-			rpost("/api/set", `{"control":"probe","ch":1,"value":10}`), rpost("/api/set", `{"control":"probe","ch":0,"value":5}`),
+			rpost("/api/set", `{"control":"probe","ch":1,"value":10}`), rpost("/api/set", `{"control":"probe","ch":0,"value":0.5}`),
 			rpost("/api/set", `{"control":"coupling","ch":1,"value":2}`), rpost("/api/set", `{"control":"coupling","ch":0,"value":7}`),
 			rpost("/api/set", `{"control":"bwlimit","ch":0,"value":1}`), rpost("/api/set", `{"control":"nope"}`),
 			rpost("/api/set", `{"control":"tdiv","value":1e999}`), rpost("/api/set", `{"control":"tdiv","value":1} {"x":2}`),

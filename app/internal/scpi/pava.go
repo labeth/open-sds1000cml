@@ -3,6 +3,7 @@
 package scpi
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -69,7 +70,7 @@ func (h *Handler) pava(c *core.Call, ch int, arg string) error {
 	}
 	core.WaitReading(c)
 	if arg == "ALL" || arg == "MEAN" || arg == "RMS" {
-		h.askMoments(ch)
+		h.askMoments(c, ch)
 	}
 	r := h.measure(ch)
 	header := chHeader(ch, "PAVA")
@@ -103,9 +104,9 @@ const (
 // askMoments has channel ch's mean and RMS read of the live records' samples,
 // which they are only while asked for, and waits for a frame that has them: at
 // the first question, and after a setting, until the captures at it are read. A
-// scope that reads none is waited for once.
+// scope that reads none is waited for once. Other sessions go on meanwhile.
 // TRLC-LINKS: REQ-SDS-021, REQ-SDS-024
-func (h *Handler) askMoments(ch int) {
+func (h *Handler) askMoments(c *core.Call, ch int) {
 	x, ok := h.sc.(interface {
 		LeaseMoments(d time.Duration) (first bool)
 	})
@@ -115,7 +116,8 @@ func (h *Handler) askMoments(ch int) {
 	if first := x.LeaseMoments(momentsFor); !first && h.noMoments.Load() {
 		return
 	}
-	for end := time.Now().Add(momentsWait); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	pause := func() { time.Sleep(5 * time.Millisecond) }
+	for end := time.Now().Add(momentsWait); time.Now().Before(end); c.Unlocked(pause) {
 		due := false
 		h.sc.WithFrame(func(f *sample.Frame) {
 			if f != nil && f.Content == sample.PeakPairs {
@@ -147,35 +149,17 @@ func (h *Handler) measure(ch int) *measure.Result {
 		if f == nil || f.Len() == 0 || !f.Reads(st.Running, st.ScaleGen) {
 			return
 		}
-		t := acq.TraceOf(f, ch)
-		if t == nil {
+		at := slices.IndexFunc(f.Traces, func(t sample.Trace) bool { return t.Ch == ch && !t.Unread })
+		if at < 0 {
 			return
 		}
+		t := &f.Traces[at]
 		// The measurement reads the trace on the 8-bit view at its own codes
 		// a division; a wider converter's words are measured as Q8.8 there.
-		sig := t.Codes8
-		if t.Format.Storage == sample.U16 {
-			sig = t.View8()
-		}
 		offV, vpc := h.taken(t, ch, offV*probe, vdiv/t.CodesPerDiv8()*probe) // at the probe tip
-		if t.Format.Storage == sample.U16 {
-			r = measure.TraceOfFrame(f, t, vpc, offV, cpl)
-		} else {
-			r = measure.OfFrame(f, sig, t.Precision, func(sig []uint8, q []uint16) *measure.Result {
-				return measure.ComputeAcquisition(sig, q, vpc, offV, f.SampleS, cpl, f.Cond.Guard)
-			})
-		}
-		r = r.WithClip(measure.TraceClips(t, min(f.Len(), len(sig))))
-		if r != nil && f.Content == sample.PeakPairs {
-			base := r
-			r = measure.OfFrame(f, sig, nil, func(sig []uint8, _ []uint16) *measure.Result {
-				return base.OfEnvelope(f, ch, sig, vpc, offV, f.SampleS, cpl)
-			})
-		}
+		v := measure.View{VoltsPerCode: vpc, OffV: offV, SampleS: f.SampleS, Coupling: cpl, Invert: h.inverted(ch)}
+		r = v.Shown(f, at)
 	})
-	if r != nil && h.inverted(ch) {
-		r = r.Inverted() // measure what the inverted trace shows
-	}
 	return r
 }
 

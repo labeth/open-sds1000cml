@@ -291,13 +291,13 @@ argument returns the §3.4 error token.
 |---|---|---|
 | Common (IEEE-488.2) | `*IDN?` `*RST` `*CLS` `*OPC` `*STB?` `*ESR?` `*ESE` `*SRE` `*WAI` `*TST?` `*CAL?` `*SAV` `*RCL` | `*RST` = Default Setup; `*SAV <n>`/`*RCL <n>` setup memory; `*OPC?`/`*WAI`: waits for a record taken with the settings before it: at once while stopped, with no channel on, or once a NORMAL or SINGLE trigger has been armed and quiet (1 s, or 25 times the time/div if longer); at most 10 s + 20 times the time/div, 2 min at the longest |
 | Comm / util | `CHDR ON\|OFF\|SHORT` `BUZZ ON\|OFF` `INR?` `CMR?` `ALST?` | header echo, buzzer, internal/comm/all status registers |
-| Channel (`Cn:…`) | `Cn:VDIV <v>` `Cn:OFST <v>` `Cn:CPL <enum>` `Cn:ATTN <x>` `Cn:BWL ON\|OFF` `Cn:TRA ON\|OFF` `Cn:UNIT <enum>` `Cn:SKEW <s>` `Cn:INVS ON\|OFF` | `n`∈{1,2}. `VDIV`/`OFST` in probe-tip volts like `TRLV` and `PAVA?` (`ATTN` 10: `VDIV 5` = the 0.5 V/div BNC range; sci/SI accepted). `CPL` coupling (`A1M`/`D1M`/`GND` form). `ATTN` probe factor, 1 or more. `UNIT` is `V` and `SKEW` 0: another value would change nothing and is refused (range error). `BWL` 20 MHz limit. `TRA` trace, `INVS` invert (the same shadow as the CH tabs' Invert row; `PAVA?` and `CRVA?` answer the inverted volts the screen shows; `WF?` transfers the acquired codes and `MEAD?` times the acquired edges, while the web's file exports follow the display) |
+| Channel (`Cn:…`) | `Cn:VDIV <v>` `Cn:OFST <v>` `Cn:CPL <enum>` `Cn:ATTN <x>` `Cn:BWL ON\|OFF` `Cn:TRA ON\|OFF` `Cn:UNIT <enum>` `Cn:SKEW <s>` `Cn:INVS ON\|OFF` | `n`∈{1,2}. `VDIV`/`OFST` in probe-tip volts like `TRLV` and `PAVA?` (`ATTN` 10: `VDIV 5` = the 0.5 V/div BNC range; sci/SI accepted). `CPL` coupling (`A1M`/`D1M`/`GND` form). `ATTN` probe factor, 1 to 10000, as the web page and a recalled setup take it. `UNIT` is `V` and `SKEW` 0: another value would change nothing and is refused (range error). `BWL` 20 MHz limit. `TRA` trace, `INVS` invert (the same shadow as the CH tabs' Invert row; `PAVA?` and `CRVA?` answer the inverted volts the screen shows; `WF?` transfers the acquired codes and `MEAD?` times the acquired edges, while the web's file exports follow the display) |
 | Timebase | `TDIV <s>` `TRDL <s>` | seconds/div; trigger delay (position) |
-| Trigger | `TRMD <mode>` `TRSE <src>` `TRSL <slope>` `TRCP <cpl>` `TRLV <v>` `TRLV2 <v>` | `TRMD`∈{`AUTO`,`NORM`,`SINGLE`,`STOP`}; `TRSL`∈{`POS`,`NEG`,`WINDOW`}; `TRLV`/`TRLV2` level in volts; `TRSE EDGE,SR,<C1\|C2>[,HT,OFF]` selects the edge trigger, another type or a hold-off is refused (range error), a missing `SR` too (header error); `TRSE?` answers the running type, whoever set it: `EDGE`, `GLIT` (pulse), `SLEW` (slope), `TV`, `SERIAL` |
+| Trigger | `TRMD <mode>` `TRSE <src>` `TRSL <slope>` `TRCP <cpl>` `TRLV <v>` `TRLV2 <v>` | `TRMD`∈{`AUTO`,`NORM`,`SINGLE`,`STOP`}, as the scope's Run/Stop, Single and trigger-mode keys do them (`ARM`, `STOP` and `FRTR` too): `STOP` ends a bus stream, which refuses the others (`Settings conflict`), and each ends a decoded capture a web page holds; `TRSL`∈{`POS`,`NEG`,`WINDOW`}; `TRLV`/`TRLV2` level in volts; `TRSE EDGE,SR,<C1\|C2>[,HT,OFF]` selects the edge trigger, and with `HT,OFF` ends a holdoff; another type or a hold-off to set is refused (range error), a missing `SR` too (header error); `TRSE?` answers the running type, whoever set it: `EDGE` (with `HT,OFF`, or `HT,TI,HV,<s>S` while a holdoff set on the panel or the page is on), `GLIT` (pulse), `SLEW` (slope), `TV`, `SERIAL` |
 | Run-state verbs | `ARM` `STOP` `FRTR` `ASET` (`AUTO_SETUP`) | value-less momentary actions (no query form): arm/run, stop, force-trigger, auto-setup |
-| Acquire | `ACQW <mode>` `AVGA <n>` `SAST?` `SARA?` `SANU?` `XYDS ON\|OFF` | acq mode (sample/peak/average/eres); `ACQW AVERAGE,<n>` sets the count too, 1 to 256; `ACQW?` answers `PRECISION` while the panel runs it, which a host cannot select; `AVGA` average count; X-Y display |
+| Acquire | `ACQW <mode>` `AVGA <n>` `SAST?` `SARA?` `SANU?` `XYDS ON\|OFF` | acq mode (sample/peak/average/eres); `ACQW AVERAGE,<n>` sets the count too, 1 to 256; `ACQW?` answers the mode the records are taken in: `PRECISION` while the panel runs it, which a host cannot select, and `SAMPLING` where peak detect was chosen and the timebase has none (choosing it there: `Settings conflict`); `AVGA` average count; X-Y display |
 | Waveform | `WFSU <pairs>` `Cn:WF? DAT2\|DESC` | §4 / §3.5 |
-| Measure / cursor | `PACU` `PAVA?` `CRMS` `CRVA?` `CRST` `MEAD?` | parameter/cursor measurement |
+| Measure / cursor | `PACU` `PAVA?` `CRMS` `CRVA?` `CRST` `MEAD?` | parameter/cursor measurement; `PACU <param>,<source>` puts that measurement of that channel on the display beside those chosen (`NDUTY`, which it does not have: `Data out of range`) |
 | Display | `GRDS` `INTS` `PESU` `MENU` | grid / intensity / persistence / menu (`MENU ON` opens the workspace's settings sheet as Menu On/Off does, `OFF` closes a sheet, the byte picker or the view list; spec 08 §7.2) |
 | Save / recall | `*SAV` `*RCL` `PNSU` `STPN` `RCPN` | setups & panel memory |
 | Pass/Fail | `PFDD` `PFDS` `PFCT` `PFST` `PFSL` `PFCM` | mask test display/source/control/state/select/compare |
@@ -319,6 +319,7 @@ them; a controller may receive them):
 | Unknown command / unmapped verb | `Undefined header` |
 | Channel suffix out of range (e.g. `C9`) | `Header suffix out of range` |
 | Argument value outside range | `Data out of range` |
+| A setting or an action the scope refuses as it stands (this firmware) | `Settings conflict` |
 | Unknown macro/`*DDT` header | `Macro header not found` |
 
 The full IEEE-488.2 error-token set (`Command error`, `Numeric data error`, `Query INTERRUPTED`,
@@ -348,8 +349,9 @@ out-of-range value is rejected and the setting left unchanged (no transfer occur
 
 ### 3.6 Cursor values and channel delay
 
-`Cn:CRVA? HREL|VREL` reads the panel's manual cursors in the LCD readout's mapping (10 time
-divisions, 8 voltage divisions at the displayed V/div, probe-tip volts):
+`Cn:CRVA? HREL|VREL` answers the panel's own reading of its manual cursors: the times, and the
+probe-tip volts of the trace there, that the LCD readout shows, zoomed or panned and on a stopped
+record whose time/div was changed since too:
 
 | Query | Reply |
 |---|---|
@@ -358,7 +360,10 @@ divisions, 8 voltage divisions at the displayed V/div, probe-tip volts):
 | cursors off | `C1:CRVA OFF` |
 
 `Ca-Cb:MEAD? <param>` (a, b ∈ {1,2}, a ≠ b) is the delay from a channel-a edge to a channel-b edge
-on the published frame, at 50 % of each channel's swing (10 % hysteresis), interpolated:
+on the published frame, at 50 % of each channel's swing (10 % hysteresis), interpolated. The edges
+are the acquired ones, whatever `INVS` says: with one of the two channels inverted, `PHA` is 180
+degrees from the picture. On a stopped record `TDIV?` and `TRDL?` answer the settings of now; the
+record's own times are in its `WF? DESC` (`HORIZ_INTERVAL`, `HORIZ_OFFSET`):
 `FRR FRF FFR FFF` (first rising/falling of a → first rising/falling of b), `LRR LRF LFR LFF`
 (last edges), `SKEW` (rising edges nearest the trigger) in seconds, and `PHA` (phase of b's rising edge
 over a's period, degrees, ±180). Reply `Ca-Cb:MEAD <param>,<value>` with `%.6E` and `S` (no unit for

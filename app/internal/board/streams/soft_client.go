@@ -38,7 +38,7 @@ type clientTap struct {
 	notify  chan struct{}
 	// pins are the chunk ranges being written to a page straight from buf:
 	// the owner does not overwrite them (it drops its newest words instead,
-	// which the page then reads as lost).
+	// which the page then reads as lost and says so in its frames).
 	pins    []clientPin
 	first   int // where in buf a session's first chunk goes: after the words still being sent
 	dropped int // chunks the owner dropped for a pin
@@ -145,6 +145,31 @@ func (t *clientTap) behind() uint64 {
 	return t.written - min(t.decoded, t.written)
 }
 
+// unread is the words handed out that the page has posted nothing for, a line at
+// rest not counted: what a stream that ends now loses. from is the stream sample
+// the frames posted run through.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (t *clientTap) unread() (words, from uint64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.info.Active {
+		return 0, t.decoded
+	}
+	at := t.decoded
+	for _, c := range t.chunks {
+		end := c.Index + uint64(16*c.Words) //nolint:gosec // G115: a chunk's words, never negative
+		if end <= at {
+			continue
+		}
+		words += (max(c.Index, at) - at) / 16                     // the ring gave them up, or they never went in
+		if rest := len(c.Enc) == 8 && c.Enc[3]&0x80 != 0; !rest { // not one run of a quiet word
+			words += (end - max(c.Index, at)) / 16
+		}
+		at = end
+	}
+	return words, t.decoded
+}
+
 // append codes raw (whole words) as the stream's chunk starting at stream
 // sample index, dropping the oldest chunks for room.
 // TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
@@ -182,7 +207,6 @@ func (t *clientTap) append(raw []byte, index uint64, brk, check bool) {
 			// the tail is given up: the chunks there are the oldest
 			for len(t.chunks) > 0 && t.chunks[0].Off >= at {
 				if t.pinned(t.chunks[0].Seq) {
-					t.dropped++
 					return
 				}
 				t.chunks = t.chunks[1:]
@@ -194,7 +218,6 @@ func (t *clientTap) append(raw []byte, index uint64, brk, check bool) {
 		if t.pinned(t.chunks[0].Seq) {
 			// A page's read of the oldest words is under way: these words
 			// go instead (the next chunk marks the loss).
-			t.dropped++
 			return
 		}
 		t.chunks = t.chunks[1:]
@@ -245,6 +268,7 @@ func (t *clientTap) read(seq uint64, limit int, wait time.Duration, dst []Client
 	if t.written > t.decoded {
 		out.Lag = t.written - t.decoded
 	}
+	out.Decoded = t.decoded
 	release = func() {}
 	if !t.info.Active {
 		return out, release
@@ -392,7 +416,7 @@ func (t *clientTap) post(b []byte) error {
 			case k == 0 && kind == 4:
 				f.Start = decodedlines.StartNoteCodeBytes(text)
 			case k == 0 && kind == 6:
-				f.Loss = true
+				f.Loss, f.Lost = true, binary.LittleEndian.Uint32(b[at+8:])
 			}
 			at += 13
 		}
@@ -473,11 +497,14 @@ func (d *DecodedStreams) softClientMode(s *softStream) bool {
 	want := s.bits && d.ctap.leased(time.Now())
 	switch {
 	case want && !s.client:
-		// What the scope queued is decoded and its whole frames handed out;
-		// a frame still open is the page's to decode from its start.
+		// What the scope queued is decoded and its whole frames handed out.
 		d.softPush(s)
 		if s.phase != softStreaming {
 			return true
+		}
+		if open := s.dec.Open(); open > 0 && s.skipped == 0 {
+			// a frame under way is cut in two: neither decodes it
+			s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next() - uint64(open)), Count: uint32((open + 15) / 16)}) //nolint:gosec // G115: the window's samples
 		}
 		s.leaveOut()
 		s.idleWords, s.haveLvl = 0, false
@@ -491,10 +518,11 @@ func (d *DecodedStreams) softClientMode(s *softStream) bool {
 		// The words the page took but did not post frames for are lost,
 		// and the scope's decoding takes up the line where it is.
 		undecoded := max(d.ctap.behind()/16, 1)
+		lostAt := s.dec.Next() - min(16*undecoded, s.dec.Next())
 		d.ctap.end("the page stopped asking")
 		s.dec.Skip(0)
 		s.dec.CutStart(s.dec.Next())
-		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(s.dec.Next()), Count: uint32(min(undecoded, math.MaxUint32))}) // bounded here
+		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(lostAt), Count: uint32(min(undecoded, math.MaxUint32))}) // bounded here
 		if s.overBudget {
 			// A plan only a page keeps up with: decoded here it would fall a
 			// ring behind again and again with the CPU the display needs. The
@@ -521,9 +549,10 @@ func (d *DecodedStreams) softClientFrames(s *softStream) bool {
 	s.cliFrames, s.cliSpans = d.ctap.take(s.cliFrames, s.cliSpans)
 	for _, f := range s.cliFrames {
 		if f.Loss {
-			// The page lost words (it fell behind by the ring).
+			// Words the page did not get (it fell behind by the ring, the
+			// stream lost them), between the frames they lay between.
 			s.losses++
-			s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(f.I0), Count: 1})
+			s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(f.I0), Count: max(f.Lost, 1)})
 			continue
 		}
 		if s.emitClient(f, s.cliSpans[f.From:f.To]) {
@@ -535,6 +564,23 @@ func (d *DecodedStreams) softClientFrames(s *softStream) bool {
 		}
 	}
 	return false
+}
+
+// softClientEnd ends the page's decode with the stream, for why: its frames
+// queued go in the transcript, and the words it had not decoded are lost.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func (d *DecodedStreams) softClientEnd(s *softStream, why string) {
+	if !s.client {
+		return
+	}
+	stop := s.noStop
+	s.noStop = true // it is ending
+	d.softClientFrames(s)
+	s.noStop, s.client = stop, false
+	if n, from := d.ctap.unread(); n > 0 {
+		s.addEvent(sramcapture.DecodedEvent{Kind: sramcapture.EventLoss, Sample: s.ord(from), Count: uint32(min(n, math.MaxUint32))}) // bounded here
+	}
+	d.ctap.end(why)
 }
 
 // emitClient is emit of one of the page's frames (its start of frame's

@@ -98,9 +98,13 @@ func (w *acquisitionWorker) streamPeek(release uint32, data []byte) (int, error)
 	w.sHead = (w.sHead + int(release)) % len(w.sring)
 	w.sCount -= int(release)
 	w.sFirst += uint64(release / 4)
-	if w.sFault != nil {
+	end := w.sFirst + uint64(w.sCount/4) //nolint:gosec // G115: a count inside the ring
+	if w.sFault != nil && (w.sCount < 4 || release == 0 && end == w.sTold) {
+		// After the words drained before it: the reader has had them, or
+		// waits for more than there will be.
 		return 0, w.sFault
 	}
+	w.sTold = end
 	binary.LittleEndian.PutUint64(data[0:], w.sFirst)
 	binary.LittleEndian.PutUint32(data[8:], uint32(w.sHead))   //nolint:gosec // G115: a position inside the ring (< its size, far below 2^31)
 	binary.LittleEndian.PutUint32(data[12:], uint32(w.sCount)) //nolint:gosec // G115: a count inside the ring (< its size, far below 2^31)

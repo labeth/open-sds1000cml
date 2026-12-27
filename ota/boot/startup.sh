@@ -131,7 +131,9 @@ rotate_log() {
 if [ -f "$COMMANDS" ]; then
     log "commands-run"
     # With a time limit: a file that hangs must not keep the agent from starting.
-    sh "$COMMANDS" >>"$LOG" 2>&1 &
+    _out=$LOG
+    ( : >>"$_out" ) 2>/dev/null || _out=/dev/null   # a read-only stick
+    sh "$COMMANDS" >>"$_out" 2>&1 &
     _cmds=$!
     ( sleep "$COMMANDS_MAX"; kill "$_cmds" ) >/dev/null 2>&1 &
     _limit=$!
@@ -158,14 +160,26 @@ uptime_s() {   # whole seconds since power-on: a clock set meanwhile does not mo
     { read -r _up _ < /proc/uptime; } 2>/dev/null && echo "${_up%%.*}" || date +%s 2>/dev/null || echo 0
 }
 
-revert_over() {   # after a good run: once the stick takes a write again, the pointer counts again
-    [ -n "$revert" ] || return 0
-    # In a subshell: a redirection that fails for ":" would end this one.
-    ( : > "$ACTIVE_FILE.tmp" ) 2>/dev/null && rm -f "$ACTIVE_FILE.tmp" && revert=""
+write_slot() {   # $1 = pointer file, $2 = A|B: on the stick before it is in place, and read back there
+    # The copy is read too: a full stick can take the file and not its text.
+    { printf '%s\n' "$2" > "$1.tmp"; } 2>/dev/null && sync &&
+        [ "$(read_slot "$1.tmp" '')" = "$2" ] && mv -f "$1.tmp" "$1" 2>/dev/null && sync
+    rm -f "$1.tmp" 2>/dev/null
+    [ "$(read_slot "$1" '')" = "$2" ] && return 0
+    log "agent-pointer-not-written $1 $2"
+    return 1
 }
 
-write_slot() {   # $1 = pointer file, $2 = A|B: on the stick before it is in place
-    printf '%s\n' "$2" > "$1.tmp" 2>/dev/null && sync && mv -f "$1.tmp" "$1" 2>/dev/null && sync
+revert_over() {   # when an agent ends: the revert is over once the pointer file is right again
+    [ -n "$revert" ] || return 0
+    if [ -n "$updated" ] || [ "$(read_slot "$ACTIVE_FILE" A)" != "$held" ]; then
+        revert=""   # written since by an update, or by hand
+    elif write_slot "$ACTIVE_FILE" "$revert"; then
+        log "agent-revert-stored $revert"
+        revert=""
+    else
+        held=$(read_slot "$ACTIVE_FILE" A)
+    fi
 }
 
 agent_loop() {
@@ -176,8 +190,8 @@ agent_loop() {
     prev_active=""
     fails=0
     runs=0
-    revert=""   # the slot reverted to, and what the pointer file said after:
-    held=""     # on a stick that takes no write the file keeps the bad slot
+    revert=""   # the slot reverted to while the stick took no write of it, and
+    held=""     # what the pointer file said after: it keeps the bad slot
     while :; do
         # Re-read the active pointer EVERY iteration: an agent self-update
         # (agent.update) flips ACTIVE_FILE and exits, and the loop must pick up
@@ -197,11 +211,19 @@ agent_loop() {
         bin=$(agent_slot_path "$active")
         log "agent-start slot=$active"
         rotate_log "$AGENTLOG"
+        rotate_log "$LOG"
         # Clear any stale intent marker so only THIS run's exit is classified.
-        rm -f "$OTA_DIR/agent.intent" 2>/dev/null
+        # One that cannot be removed (a read-only stick) says nothing.
+        rm -f "$OTA_DIR/agent.intent" "$OTA_DIR/agent.updated" 2>/dev/null
+        stale_intent=""; [ -f "$OTA_DIR/agent.intent" ] && stale_intent=1
+        stale_updated=""; [ -f "$OTA_DIR/agent.updated" ] && stale_updated=1
         start=$(uptime_s)
         if [ -x "$bin" ]; then
-            "$bin" >>"$AGENTLOG" 2>&1   # capture agent + app logs
+            # Captures agent + app logs. A log that cannot be opened (a
+            # read-only stick) must not keep the agent from starting.
+            out=$AGENTLOG
+            ( : >>"$out" ) 2>/dev/null || out=/dev/null
+            "$bin" >>"$out" 2>&1
         else
             log "agent-missing $bin"   # broken/absent agent:
         fi
@@ -213,10 +235,17 @@ agent_loop() {
         # restarting a freshly-activated-but-unproven slot cannot spuriously
         # revert it.
         intent=""
-        if [ -f "$OTA_DIR/agent.intent" ]; then
+        if [ -z "$stale_intent" ] && [ -f "$OTA_DIR/agent.intent" ]; then
             intent=$(cat "$OTA_DIR/agent.intent" 2>/dev/null)
+            [ -n "$intent" ] || intent=unnamed   # a full stick took the file, not its text
             rm -f "$OTA_DIR/agent.intent" 2>/dev/null
         fi
+        # An update leaves agent.updated beside its pointer; older agents leave
+        # only the intent.
+        updated=""
+        [ -z "$stale_updated" ] && [ -f "$OTA_DIR/agent.updated" ] && updated=1
+        [ "$intent" = update ] && updated=1
+        revert_over
 
         if [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
             # ran long enough -> this agent slot is trustworthy, however the run
@@ -228,15 +257,12 @@ agent_loop() {
             [ -n "$intent" ] && log "agent-intent $intent slot=$active"
             confirmed=$active
             if [ "$(read_slot "$CONFIRMED_FILE" '')" != "$active" ]; then
-                write_slot "$CONFIRMED_FILE" "$active"
-                log "agent-confirmed slot=$active"
+                write_slot "$CONFIRMED_FILE" "$active" && log "agent-confirmed slot=$active"
             fi
             fails=0
-            revert_over
         elif [ -n "$intent" ]; then
             log "agent-intent $intent slot=$active"
             fails=0
-            revert_over
         else
             fails=$((fails + 1))
             log "agent-fastexit slot=$active $fails/$AGENT_MAXFAILS"
@@ -249,9 +275,11 @@ agent_loop() {
             fi
             if [ "$fails" -ge "$AGENT_MAXFAILS" ] && [ -x "$(agent_slot_path "$to")" ]; then
                 log "agent-revert $active -> $to"
-                write_slot "$ACTIVE_FILE" "$to"
-                revert=$to
-                held=$(read_slot "$ACTIVE_FILE" A)
+                revert=""
+                if ! write_slot "$ACTIVE_FILE" "$to"; then
+                    revert=$to
+                    held=$(read_slot "$ACTIVE_FILE" A)
+                fi
                 prev_active=$to   # we made this change; don't re-trip the switch reset
                 fails=0
             fi

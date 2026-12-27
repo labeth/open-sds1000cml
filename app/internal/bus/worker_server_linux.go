@@ -35,6 +35,7 @@ type acquisitionWorker struct {
 	epoch       uint32
 	fault       error
 	queueLost   uint64 // events the full queue dropped (errWorkerQueueOverflow)
+	lostAt      uint64 // the sample of the first of them
 	head, count int
 	ring        []byte
 	events      [512]sramcapture.DecodedEvent
@@ -53,6 +54,7 @@ type acquisitionWorker struct {
 	sHead, sCount      int    // bytes
 	sFirst             uint64 // ordinal of the word at sHead
 	sFault             error
+	sTold              uint64 // the ordinal after the newest word a peek has shown
 	sring              []byte
 	shared             *sharedRing        // the ring shared with the app; nil: sring is the worker's own, while a stream runs
 	room               func() (int, bool) // the memory the scope has to spare; nil: memoryRoom
@@ -244,7 +246,7 @@ func (w *acquisitionWorker) spinPause(busy time.Duration) time.Duration {
 // streamPumpOn starts or stops the stream pump and its FIFO service.
 // TRLC-LINKS: REQ-SDS-035
 func (w *acquisitionWorker) streamPumpOn(on bool) error {
-	w.sOn, w.sExpected, w.sHead, w.sCount, w.sFirst, w.sFault = on, 0, 0, 0, 0, nil
+	w.sOn, w.sExpected, w.sHead, w.sCount, w.sFirst, w.sFault, w.sTold = on, 0, 0, 0, 0, nil, 0
 	w.sLastPump, w.sMaxGap, w.sMaxDrain = time.Time{}, 0, 0
 	w.sRate, w.sEvery, w.sBank = 0, 0, 0
 	w.sBacklog, w.sSpin, w.sRateAt = false, time.Time{}, time.Time{}
@@ -396,6 +398,13 @@ func (w *acquisitionWorker) pump() {
 	if !w.active {
 		return
 	}
+	if errors.Is(w.fault, errWorkerQueueOverflow) {
+		// Counted on, so that the loss said is the whole of it.
+		if events, err := w.capture.ReadDecodedEventsInto(w.epoch, w.events[:]); err == nil {
+			w.dropEvents(events)
+		}
+		return
+	}
 	if w.fault != nil {
 		_, _ = w.capture.SupportsDecodedCapture()
 		return
@@ -421,10 +430,11 @@ func (w *acquisitionWorker) pump() {
 		}
 		return
 	}
-	for _, event := range events {
+	for i, event := range events {
 		if w.count == workerQueueEvents {
 			w.fault = errWorkerQueueOverflow
-			w.queueLost += uint64(len(events))
+			w.queueLost = 0
+			w.dropEvents(events[i:])
 			return
 		}
 		index := (w.head + w.count) % workerQueueEvents
@@ -433,6 +443,22 @@ func (w *acquisitionWorker) pump() {
 			return
 		}
 		w.count++
+	}
+}
+
+// dropEvents counts events the full queue has no room for, a loss among them as
+// the events it stands for.
+// TRLC-LINKS: REQ-SDS-013
+func (w *acquisitionWorker) dropEvents(events []sramcapture.DecodedEvent) {
+	for i := range events {
+		if w.queueLost == 0 {
+			w.lostAt = events[i].Sample
+		}
+		n := uint64(1)
+		if events[i].Kind == sramcapture.EventLoss {
+			n = max(uint64(events[i].Count), 1)
+		}
+		w.queueLost += n
 	}
 }
 
@@ -607,7 +633,7 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 				err = errors.New("inactive or stale decoded epoch")
 				break
 			}
-			if w.fault != nil {
+			if w.fault != nil && w.count == 0 { // after the events read before it
 				err = w.fault
 				break
 			}
@@ -632,15 +658,6 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 			}
 			w.linesStore.Reset(int(value))
 			w.lines, w.looked = w.linesStore, time.Time{}
-			if errors.Is(w.fault, errWorkerQueueOverflow) {
-				// The queue overflowed before the switch (a busy bus fills it
-				// while the stream is being set up, about a second): the
-				// transcript says so and goes on, as it does for the FIFO's
-				// own losses.
-				w.fault = nil
-				w.lines.Add([]sramcapture.DecodedEvent{{Kind: sramcapture.EventLoss, Count: uint32(min(w.queueLost, 1<<31))}})
-			}
-			w.queueLost = 0
 			// Events drained before the switch go into the transcript too.
 			for ; w.count > 0; w.count-- {
 				e, perr := sramcapture.ParseDecodedEvent(w.ring[w.head*32 : (w.head+1)*32])
@@ -649,17 +666,26 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 				}
 				w.head = (w.head + 1) % workerQueueEvents
 			}
+			if errors.Is(w.fault, errWorkerQueueOverflow) {
+				// The queue overflowed before the switch (a busy bus fills it
+				// while the stream is being set up, about a second): after the
+				// events it held the transcript says how many more came, and
+				// goes on, as it does for the FIFO's own losses.
+				w.fault = nil
+				w.lines.Add([]sramcapture.DecodedEvent{{Kind: sramcapture.EventLoss, Sample: w.lostAt, Count: uint32(min(w.queueLost, 1<<31))}})
+			}
+			w.queueLost = 0
 		case workerLines:
 			if !w.active || w.lines == nil || epoch != w.epoch {
 				err = errors.New("no decoded line stream")
 				break
 			}
-			if w.fault != nil {
+			if plane&1 != 0 || w.fault != nil {
+				w.lines.Flush()
+			}
+			if w.fault != nil && int(sel)<<16|int(value) >= w.lines.Next() { // after the lines read before it
 				err = w.fault
 				break
-			}
-			if plane&1 != 0 {
-				w.lines.Flush()
 			}
 			n = w.lines.EncodeLines(int(sel)<<16|int(value), data[:count])
 		case workerRecall:
@@ -739,7 +765,7 @@ func (w *acquisitionWorker) handle(request []byte) int { //nolint:gocyclo,funlen
 				err = errors.New("no stream pump")
 				break
 			}
-			if w.sFault != nil {
+			if w.sFault != nil && w.sCount < 4 { // after the words drained before it
 				err = w.sFault
 				break
 			}
