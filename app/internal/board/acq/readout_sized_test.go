@@ -236,3 +236,24 @@ func TestRecordKeepsTheScaleItWasCapturedAt(t *testing.T) {
 		t.Errorf("the capture after the change states %g V/div", got*CodesPerDiv)
 	}
 }
+
+// The fabric's envelope is asked only for what its reducer gives in one read, of the
+// pairs it can write; the software reduces the other windows.
+// TRLC-LINKS: REQ-SDS-010
+func TestTheReducerIsAskedForWhatItGives(t *testing.T) {
+	const most = sramcapture.EnvelopeOutputWords
+	for _, c := range []struct {
+		name   string
+		frac   uint8
+		points int
+		want   bool
+	}{
+		{"fine, all it gives", 8, most / 2, true}, {"fine, zoomed", 8, most/2 + 144, false},
+		{"raw, all it gives", 0, most, true}, {"raw, more", 0, most + 2, false}, {"raw, odd", 0, 101, false},
+	} {
+		m := sramcapture.Metadata{SamplesPerWord: 1, FractionBits: c.frac, Length: sramcapture.Words}
+		if got := fabricEnvelope(m, hal.Window{Want: sample.PeakPairs, Points: c.points, Span: int64(c.points) * 4}); got != c.want {
+			t.Errorf("%s, %d points: %v", c.name, c.points, got)
+		}
+	}
+}

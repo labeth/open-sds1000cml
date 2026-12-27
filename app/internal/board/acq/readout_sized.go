@@ -197,6 +197,15 @@ func fabricEnvelope(m sramcapture.Metadata, w hal.Window) bool {
 	if words%int64(w.Points) != 0 || words > int64(sramcapture.Words-16) {
 		return false
 	}
+	out := w.Points // words the reducer writes for it: one a bucket, two of Q8.8
+	if m.FractionBits == 8 {
+		out *= 2
+	} else if out%2 != 0 {
+		return false
+	}
+	if out > sramcapture.EnvelopeOutputWords {
+		return false
+	}
 	bucket := words / int64(w.Points)
 	return bucket >= 2 && bucket%2 == 0
 }
