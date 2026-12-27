@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/labeth/open-dso-core/dsp"
 	"github.com/labeth/open-dso-core/measure"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
-	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
+	"github.com/labeth/open-dso-core/uimodel"
 )
 
 // findEdges is a channel's mid-swing crossings on the 8-bit view.
@@ -64,14 +63,13 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 
 // cursorReader is a Display whose manual cursors can be read (CRVA?).
 type cursorReader interface {
-	CursorState() (on bool, typ int, x, y [2]float64)
+	CursorReadout(ch int) uimodel.CursorReadout
 }
 
-// crva answers Cn:CRVA? HREL|VREL from the panel's manual cursors, in the
-// LCD readout's own mapping (10 time divisions, 8 voltage divisions at the
-// displayed V/div): HREL = dt, 1/dt and the channel's volts at both time
-// cursors; VREL = dV and both cursor levels. OFF when the cursors are off. The
-// volts are the channel's as drawn, coupled and inverted, as the panel reads them.
+// crva answers Cn:CRVA? HREL|VREL with the panel's own reading of its manual
+// cursors, zoomed and on a stopped record too: HREL = dt, 1/dt and the channel's
+// volts at both time cursors; VREL = dV and both cursor levels. OFF when the
+// cursors are off.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	header := chHeader(ch, "CRVA")
@@ -82,84 +80,32 @@ func (h *Handler) crva(c *core.Call, ch int, arg string) error {
 	if !ok {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	on, _, x, y := cr.CursorState()
-	if !on {
+	r := cr.CursorReadout(ch)
+	if !r.On {
 		c.Reply(header, "OFF")
 		return nil
 	}
-	if arg == "HREL" { // it reads the trace
-		core.WaitReading(c)
-	}
-	probe := h.probe(ch)
-	vdiv, dispVdiv := 1.0, 1.0
-	st := h.sc.Snapshot()
-	offV, cpl, inv := 0.0, h.coupling(ch), h.Inverted()[ch&1]
-	// TRLC-LINKS: REQ-SDS-024
-	shown := func(v float64) string {
-		if inv {
-			v = 0 - v
-		}
-		return sciV(v)
-	}
-	if h.fe != nil {
-		// a cursor's grid position is in volts through the gain trim
-		vdiv, dispVdiv = h.fe.RangeV(ch&1), h.fe.VdivV(ch&1)*h.fe.Trim(ch&1)
-		offV = h.lv.OffsetIn(ch, st)
-	}
 	if arg == "VREL" {
-		if cpl != dsp.CoupleDC { // a coupled trace is drawn about the centre
-			offV = 0
-		}
-		// TRLC-LINKS: REQ-SDS-024
-		level := func(fy float64) float64 {
-			if inv { // drawn mirrored about the centre
-				fy = 1 - fy
-			}
-			return (0.5-fy)*8*dispVdiv*probe - offV*probe
-		}
-		v0, v1 := level(y[0]), level(y[1])
-		c.Reply(header, fmt.Sprintf("VREL,%s,%s,%s", shown(v1-v0), shown(v0), shown(v1)))
+		c.Reply(header, fmt.Sprintf("VREL,%s,%s,%s", readV(r.Level[1]-r.Level[0]), readV(r.Level[0]), readV(r.Level[1])))
 		return nil
 	}
-	tdiv, posFrac := st.TdivS, st.TrigPosFrac
-	if !(posFrac >= 0 && posFrac <= 1) {
-		posFrac = .5
-	}
-	dt := (x[1] - x[0]) * 10 * tdiv
-	val := [2]string{meas.NoReading, meas.NoReading}
-	h.sc.WithFrame(func(f *sample.Frame) {
-		if f == nil || !f.Reads(st.Running, st.ScaleGen) || f.Len() < 2 || f.WinPoints < 2 {
-			return
-		}
-		t := acq.TraceOf(f, ch)
-		if t == nil {
-			return
-		}
-		sig, cpd := view8(t), t.CodesPerDiv8()
-		if len(sig) < f.Len() {
-			return
-		}
-		off, vpc := h.taken(t, ch, offV*probe, vdiv/cpd*probe)
-		if cpl != dsp.CoupleDC {
-			sig, off = dsp.CoupleDisplay(sig[:f.Len()], cpl), 0
-		}
-		centre := f.TriggerAt
-		if centre < 0 {
-			centre = float64(f.Len()) * posFrac
-		}
-		for k := range val {
-			i := int(math.Round(centre + (x[k]-posFrac)*float64(f.WinPoints)))
-			if i >= 0 && i < f.Len() {
-				val[k] = shown((float64(sig[i])-sample.Mid8)*vpc - off)
-			}
-		}
-	})
-	rate := meas.NoReading
+	core.WaitReading(c) // it reads the trace
+	r = cr.CursorReadout(ch)
+	dt, rate := r.Time[1]-r.Time[0], meas.NoReading
 	if dt != 0 {
 		rate = fmt.Sprintf("%.2EHz", 1/math.Abs(dt))
 	}
-	c.Reply(header, fmt.Sprintf("HREL,%s,%s,%s,%s", sciS(dt), rate, val[0], val[1]))
+	c.Reply(header, fmt.Sprintf("HREL,%s,%s,%s,%s", sciS(dt), rate, readV(r.Trace[0]), readV(r.Trace[1])))
 	return nil
+}
+
+// readV is v volts, or that there are none to tell.
+// TRLC-LINKS: REQ-SDS-024
+func readV(v float64) string {
+	if math.IsNaN(v) {
+		return meas.NoReading
+	}
+	return sciV(v)
 }
 
 // view8 is trace t's codes on the 8-bit view: 8-bit codes as they are (their

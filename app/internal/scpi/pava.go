@@ -69,7 +69,7 @@ func (h *Handler) pava(c *core.Call, ch int, arg string) error {
 	}
 	core.WaitReading(c)
 	if arg == "ALL" || arg == "MEAN" || arg == "RMS" {
-		h.askMoments(ch)
+		h.askMoments(c, ch)
 	}
 	r := h.measure(ch)
 	header := chHeader(ch, "PAVA")
@@ -103,9 +103,9 @@ const (
 // askMoments has channel ch's mean and RMS read of the live records' samples,
 // which they are only while asked for, and waits for a frame that has them: at
 // the first question, and after a setting, until the captures at it are read. A
-// scope that reads none is waited for once.
+// scope that reads none is waited for once. Other sessions go on meanwhile.
 // TRLC-LINKS: REQ-SDS-021, REQ-SDS-024
-func (h *Handler) askMoments(ch int) {
+func (h *Handler) askMoments(c *core.Call, ch int) {
 	x, ok := h.sc.(interface {
 		LeaseMoments(d time.Duration) (first bool)
 	})
@@ -115,7 +115,8 @@ func (h *Handler) askMoments(ch int) {
 	if first := x.LeaseMoments(momentsFor); !first && h.noMoments.Load() {
 		return
 	}
-	for end := time.Now().Add(momentsWait); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	pause := func() { time.Sleep(5 * time.Millisecond) }
+	for end := time.Now().Add(momentsWait); time.Now().Before(end); c.Unlocked(pause) {
 		due := false
 		h.sc.WithFrame(func(f *sample.Frame) {
 			if f != nil && f.Content == sample.PeakPairs {

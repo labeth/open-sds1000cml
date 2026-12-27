@@ -92,10 +92,14 @@ func TestProbeAttenuation(t *testing.T) {
 	fa := &fakeAnalog{}
 	s := newServer(fs, fa, nil, nil)
 
-	// only 1/10/100 are valid factors.
-	if out := postCh(t, s, "probe", 0, 3); out["ok"] != false {
-		t.Fatalf("probe 3× accepted: %v", out)
+	// a factor below 1 has no scale; one the page's buttons lack is as good as from SCPI.
+	if out := postCh(t, s, "probe", 0, 0.5); out["ok"] != false {
+		t.Fatalf("probe 0.5× accepted: %v", out)
 	}
+	if out := postCh(t, s, "probe", 0, 20); out["ok"] != true || fa.probe[0] != 20 {
+		t.Fatalf("probe 20×: %v fa=%+v", out, fa)
+	}
+	postCh(t, s, "probe", 0, 1)
 	_, base := s.vertScales() // both channels ×1
 	tv1 := jsonAt[float64](t, getStatus(t, s), "trig_volts")
 

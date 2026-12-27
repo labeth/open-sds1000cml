@@ -3,6 +3,7 @@
 package scpi
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 	"github.com/labeth/open-dso-core/scpi/meas"
+	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-sds1000-board/analog"
 )
 
@@ -106,22 +108,15 @@ func (h *Handler) dialect() core.Dialect {
 		cmd{Pattern: "TRSE", Handler: h.setTRSE},
 		cmd{Pattern: "TRSE?", Handler: h.trseQuery},
 		// ARM_ACQUISITION: one single acquisition, as TRMD SINGLE.
-		cmd{Pattern: "ARM", Handler: func(*core.Call) error {
-			h.sc.SetSingle()
-			h.trmd = "SINGLE"
-			return nil
-		}},
+		cmd{Pattern: "ARM", Handler: func(c *core.Call) error { return h.runAs(c, "SINGLE") }},
 		// FORCE_TRIGGER: capture now, even while NORMAL or SINGLE waits.
-		cmd{Pattern: "FRTR", Handler: func(*core.Call) error { return instrument{h}.Force() }},
-		cmd{Pattern: "STOP", Handler: func(*core.Call) error {
-			h.sc.SetRunning(false)
-			h.trmd = "STOP"
-			return nil
-		}},
+		cmd{Pattern: "FRTR", Handler: h.force},
+		cmd{Pattern: "STOP", Handler: func(c *core.Call) error { return h.runAs(c, "STOP") }},
 		cmd{Pattern: "ACQW", Handler: h.setACQW},
 		cmd{Pattern: "ACQW?", Handler: func(c *core.Call) error {
 			modes := [...]string{"SAMPLING", "AVERAGE", "ERES", "PEAK_DETECT", "PRECISION"}
-			m := h.sc.Snapshot().AcqMode
+			st := h.sc.Snapshot()
+			m := st.AcqRuns()
 			if m < 0 || m >= len(modes) {
 				return c.Error(core.ErrDataOutOfRange)
 			}
@@ -250,10 +245,12 @@ func (h *Handler) reset(c *core.Call) {
 	h.sc.SetRunning(true)
 	h.sc.SetTdiv(500e-6)
 	h.sc.SetTrigPosFrac(.5) // TRDL 0
-	h.trmd = "AUTO"
+
 	c.SetHeaderMode(core.HeaderShort)
 	h.wfSP, h.wfNP, h.wfFP, h.wfSN = 1, 0, 0, 0
-	h.invs.Store(0)
+	for ch := range 2 { // told to the trigger's level and slope, which went with the trace
+		h.SetInverted(ch, false)
+	}
 	h.tra = [2]bool{true, true}
 	h.cpl = [2]string{"D1M", "D1M"}
 	h.attn = [2]float64{1, 1}
@@ -275,24 +272,29 @@ func (h *Handler) reset(c *core.Call) {
 	if p, ok := h.disp.(interface {
 		InjectButtonWait(string, time.Duration) bool
 	}); ok {
-		c.Unlocked(func() { p.InjectButtonWait("defaultsetup", 5*time.Second) })
+		ran := false
+		c.Unlocked(func() { ran = p.InjectButtonWait("defaultsetup", 5*time.Second) })
+		if !ran {
+			_ = h.refused(c, errors.New("the panel is busy: no Default Setup"))
+		}
 	}
 }
 
 // setup runs *SAV/*RCL: an error for anything the setup memory cannot do,
-// never a silent success a controller takes for a restore.
+// never a silent success a controller takes for a restore. The file and the
+// panel take their time: other sessions go on meanwhile.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setup(c *core.Call, head string, n int) error {
-	if n < 1 || n > setupSlots || h.setups == nil {
+	m := h.setups
+	if n < 1 || n > setupSlots || m == nil {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	var err error
+	do := m.RecallSetup
 	if head == "*SAV" {
-		err = h.setups.SaveSetup(n)
-	} else {
-		err = h.setups.RecallSetup(n)
+		do = m.SaveSetup
 	}
-	if err != nil {
+	var err error
+	if c.Unlocked(func() { err = do(n) }); err != nil {
 		h.logf("scpi: %s %d: %v", head, n, err)
 		return c.Error(core.ErrDataOutOfRange)
 	}
@@ -394,27 +396,73 @@ func (h *Handler) setTRDL(c *core.Call) error {
 
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setTRMD(c *core.Call) error {
-	arg := c.Arg()
-	switch arg {
-	case "AUTO":
-		h.sc.SetNorm(false)
-		h.sc.SetRunning(true)
-	case "NORM":
-		h.sc.SetNorm(true)
-		h.sc.SetRunning(true)
-	case "SINGLE":
-		h.sc.SetSingle() // true single-shot
-	case "STOP":
+	switch arg := c.Arg(); arg {
+	case "AUTO", "NORM", "SINGLE", "STOP":
+		return h.runAs(c, arg)
+	}
+	return c.Error(core.ErrHeader)
+}
+
+// runAsks are TRMD's modes as the panel's run control takes them.
+var runAsks = map[string]int{"AUTO": panel.RunAuto, "NORM": panel.RunNormal, "SINGLE": panel.RunSingle, "STOP": panel.RunStop}
+
+// runAs puts the scope in TRMD's mode, as its own keys do (runControl). What
+// they refuse is an error, never a silent success TRMD? then contradicts.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) runAs(c *core.Call, mode string) error {
+	if err := h.runControl(c.Unlocked, runAsks[mode]); err != nil {
+		return h.refused(c, err)
+	}
+	return nil
+}
+
+// refused is the answer to what the scope refuses as it stands, its reason in the
+// log.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) refused(c *core.Call, err error) error {
+	h.logf("scpi: refused: %v", err)
+	return c.Error(core.ErrSettingsConflict)
+}
+
+// force is the panel's Force key: a stopped scope refuses it, and so does one
+// that streams a bus.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) force(c *core.Call) (err error) {
+	p, ok := h.disp.(interface{ ForceNow() error })
+	if !ok {
+		return instrument{h}.Force()
+	}
+	c.Unlocked(func() { err = p.ForceNow() })
+	if err != nil {
+		return h.refused(c, err)
+	}
+	return nil
+}
+
+// runControl runs, stops or arms: through the panel where there is one (a bus
+// stream is what stops, and refuses the rest; a decoded capture a page holds
+// ends), without the command lock, which the panel may read past; else on the
+// engine.
+// TRLC-LINKS: REQ-SDS-024
+func (h *Handler) runControl(unlocked func(func()), ask int) (err error) {
+	if p, ok := h.disp.(interface{ RunControl(ask int) (bool, error) }); ok {
+		unlocked(func() { _, err = p.RunControl(ask) })
+		return err
+	}
+	switch ask {
+	case panel.RunSingle:
+		h.sc.SetSingle()
+	case panel.RunStop:
 		h.sc.SetRunning(false)
 	default:
-		return c.Error(core.ErrHeader)
+		h.sc.SetNorm(ask == panel.RunNormal)
+		h.sc.SetRunning(true)
 	}
-	h.trmd = arg
 	return nil
 }
 
 // trmdQuery answers from the engine: RUN/STOP, SINGLE and AUTO/NORMAL change
-// on the panel and the web too, which never touch h.trmd.
+// on the panel and the web too.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) trmdQuery(c *core.Call) error {
 	st := h.sc.Snapshot()
@@ -501,7 +549,7 @@ type trigTyper interface {
 var trigTypes = [...]string{"EDGE", "GLIT", "SLEW", "TV"}
 
 // trseQuery answers the running trigger's type and source, whoever set it. An
-// edge has a hold-off field, always off here.
+// edge has a hold-off field: the time set on the panel or the page, or off.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) trseQuery(c *core.Call) error {
 	st := h.sc.Snapshot()
@@ -515,7 +563,11 @@ func (h *Handler) trseQuery(c *core.Call) error {
 	case t > 0 && t < len(trigTypes):
 		c.Reply("TRSE", trigTypes[t]+src)
 	default:
-		c.Reply("TRSE", "EDGE"+src+",HT,OFF")
+		ht := ",HT,OFF"
+		if st.HoldoffS > 0 {
+			ht = ",HT,TI,HV," + strconv.FormatFloat(st.HoldoffS, 'E', -1, 64) + "S"
+		}
+		c.Reply("TRSE", "EDGE"+src+ht)
 	}
 	return nil
 }
@@ -538,7 +590,7 @@ func (h *Handler) setTRSE(c *core.Call) error {
 	default:
 		return c.Error(core.ErrHeader)
 	}
-	src := -1
+	src, noHoldoff := -1, false
 	for toks = toks[1:]; len(toks) > 0; toks = toks[2:] {
 		if len(toks) < 2 {
 			return c.Error(core.ErrHeader)
@@ -551,6 +603,7 @@ func (h *Handler) setTRSE(c *core.Call) error {
 		case key == "SR" && (v == "EX" || v == "EX5" || v == "EX10" || v == "LINE"):
 			return c.Error(core.ErrDataOutOfRange)
 		case key == "HT" && v == "OFF":
+			noHoldoff = true
 		case key == "HT" || key == "HV" || key == "HV2":
 			return c.Error(core.ErrDataOutOfRange)
 		default:
@@ -569,6 +622,9 @@ func (h *Handler) setTRSE(c *core.Call) error {
 		t.SetTrigType(0)
 	}
 	h.sc.SetTrigSource(src)
+	if x, ok := h.sc.(interface{ SetHoldoff(sec float64) float64 }); ok && noHoldoff {
+		x.SetHoldoff(0)
+	}
 	return nil
 }
 
@@ -593,6 +649,9 @@ func (h *Handler) setACQW(c *core.Call) error {
 	case "SAMPLING", "SAMPLE":
 		h.sc.SetAcqMode(coreengine.AcqNormal)
 	case "PEAK_DETECT", "PEAK":
+		if st := h.sc.Snapshot(); st.AcqRefused(coreengine.AcqPeak) != nil {
+			return h.refused(c, st.AcqRefused(coreengine.AcqPeak))
+		}
 		h.sc.SetAcqMode(coreengine.AcqPeak)
 	case "AVERAGE", "AVG":
 		h.sc.SetAcqMode(coreengine.AcqAverage)
@@ -618,13 +677,12 @@ func (h *Handler) setupFile(c *core.Call, head string) error {
 	if bad != 0 {
 		return c.Error(bad)
 	}
-	var err error
+	do := files.RecallSetupFile
 	if head == "STPN" {
-		err = files.SaveSetupFile(name)
-	} else {
-		err = files.RecallSetupFile(name)
+		do = files.SaveSetupFile
 	}
-	if err != nil {
+	var err error
+	if c.Unlocked(func() { err = do(name) }); err != nil {
 		h.logf("scpi: %s %s: %v", head, name, err)
 		return c.Error(core.ErrDataOutOfRange)
 	}
@@ -651,8 +709,8 @@ func (h *Handler) setCRMS(c *core.Call) error {
 	return nil
 }
 
-// setPACU: PACU <param>,<source> puts a measurement on the display: the
-// measurement panel shows every parameter of the channels.
+// setPACU: PACU <param>,<source> puts a measurement on the display, beside those
+// chosen there; one the display does not have (NDUTY) is refused.
 // TRLC-LINKS: REQ-SDS-024
 func (h *Handler) setPACU(c *core.Call) error {
 	f := strings.Split(c.Arg(), ",")
@@ -660,16 +718,17 @@ func (h *Handler) setPACU(c *core.Call) error {
 	if len(f) != 2 {
 		return c.Error(core.ErrHeader)
 	}
-	if _, known := meas.Lookup(strings.TrimSpace(f[0])); !known {
+	p, known := meas.Lookup(strings.TrimSpace(f[0]))
+	if !known {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	if src := strings.TrimSpace(f[1]); src != "C1" && src != "C2" {
+	src := strings.TrimSpace(f[1])
+	if src != "C1" && src != "C2" {
 		return c.Error(core.ErrHeaderSuffixRange)
 	}
-	if !ok {
+	if !ok || !cm.AddMeas(p.ID(), int(src[1]-'1')) {
 		return c.Error(core.ErrDataOutOfRange)
 	}
-	cm.SetMeasOn(true)
 	return nil
 }
 
@@ -788,7 +847,7 @@ func (h *Handler) channelCommands() []cmd {
 		}},
 		{Pattern: "C#:ATTN", Handler: func(c *core.Call) error {
 			v, err := parseNum(c.Arg())
-			if err != nil || !(v >= 1) || math.IsInf(v, 0) { // the front end takes no factor below 1
+			if err != nil || !analog.ProbeOK(v) {
 				return c.Error(core.ErrDataOutOfRange)
 			}
 			h.attn[ch(c)] = v
