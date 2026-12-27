@@ -58,7 +58,7 @@ The file is `ota/user-cal-cml.json` on the stick. The DL+ firmware uses its own 
    in ADC codes:
 
    ```
-               zero C1      zero C2      offset 3 div C1  offset 3 div C2
+               zero CH1     zero CH2     offset 3 div CH1 offset 3 div CH2
    2 mV/div    0.68 > 0.09   3.71 > 0.08    +6.80 > 0.08      +9.21 > 0.15
    5 mV/div    0.01 > 0.01k  1.46 > 0.03    +8.00 > 0.03      +8.86 > 0.04
    ```

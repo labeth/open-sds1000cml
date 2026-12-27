@@ -129,7 +129,7 @@ func (s *streamerFacet) Start(spec hal.StreamSpec) error {
 		return hal.Refuse("stream payload", "the drum streams sample codes; decoded and digital streams run through the engine's stream view")
 	}
 	if len(spec.Channels) == 0 || len(spec.Channels) > 2 || slices.ContainsFunc(spec.Channels, func(c int) bool { return c < 0 || c > 1 }) {
-		return hal.Refuse("stream channels", "the drum streams C1 and C2")
+		return hal.Refuse("stream channels", "the drum streams CH1 and CH2")
 	}
 	if !b.HasImage(ImageStream) {
 		return hal.Refuse("stream", "this build has no stream image")
@@ -304,7 +304,7 @@ func (s *streamerFacet) nextWords() ([]byte, error) {
 // TRLC-LINKS: REQ-SDS-268, REQ-SDS-272
 func (s *streamerFacet) SetMarks(m hal.MarkSpec) error {
 	if m.Channel < 0 || m.Channel > 1 {
-		return hal.Refuse("stream marks", "the image marks crossings on C1 or C2")
+		return hal.Refuse("stream marks", "the image marks crossings on CH1 or CH2")
 	}
 	st := s.streamOf()
 	st.markMu.Lock()

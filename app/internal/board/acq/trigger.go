@@ -271,7 +271,7 @@ func (b *Board) trigConfig(s *hal.TriggerSpec, in *trigInputs, tp *trigPart) err
 	}
 	g := &s.Stages[0]
 	if g.Source.Kind != hal.Analog || g.Source.Index < 0 || g.Source.Index > 1 {
-		return hal.Refuse("trigger source", "the fabric triggers on C1 or C2")
+		return hal.Refuse("trigger source", "the fabric triggers on CH1 or CH2")
 	}
 	ch := g.Source.Index
 	*tp = trigPart{}
@@ -565,7 +565,7 @@ func (t *triggerFacet) LevelGrid(src hal.Source) hal.Grid {
 func (t *triggerFacet) Default(node hal.TrigNode, src hal.Source) (hal.TrigStage, error) {
 	b := (*Board)(t)
 	if src.Kind != hal.Analog || src.Index < 0 || src.Index > 1 {
-		return hal.TrigStage{}, hal.Refuse("trigger source", "the fabric triggers on C1 or C2")
+		return hal.TrigStage{}, hal.Refuse("trigger source", "the fabric triggers on CH1 or CH2")
 	}
 	centre := 0.0
 	if b.frontEnd != nil {

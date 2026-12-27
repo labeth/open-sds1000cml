@@ -30,7 +30,7 @@ channel, 2.1 ms at the full 500 MSa/s, and every packet in it is listed.
 scope. Unless a caption says otherwise they come from the simulator (`cmd/dsodemo` in
 [open-dso-core](https://github.com/labeth/open-dso-core)), which runs the scope's panel, decoders and web
 server on a signal generator. The SPI bus is a 10 MHz flash read: `0B 00 10 00`, a dummy byte and
-`OPEN-SDS 0123`, data on C1 and clock on C2. LCD images are the 800 × 480 screen in the look the scope starts
+`OPEN-SDS 0123`, data on CH1 and clock on CH2. LCD images are the 800 × 480 screen in the look the scope starts
 with. The pictures show the main branch; release 1.5.1 still has the earlier interface.</sub>
 
 ### On the scope
@@ -43,7 +43,7 @@ and nothing is replaced).
 
 | | |
 |---|---|
-| ![SCOPE workspace: simulated SPI data on C1 and its clock on C2, the decoded bytes under the traces, the readings and the overview of the record](docs/images/scope-scope.png) | ![SCOPE again: X-Y, two simulated sines at 2 and 3 kHz drawing a Lissajous figure](docs/images/scope-xy.png) |
+| ![SCOPE workspace: simulated SPI data on CH1 and its clock on CH2, the decoded bytes under the traces, the readings and the overview of the record](docs/images/scope-scope.png) | ![SCOPE again: X-Y, two simulated sines at 2 and 3 kHz drawing a Lissajous figure](docs/images/scope-xy.png) |
 | **SCOPE:** the traces, the decoded strip, the readings and the record's overview | **SCOPE again:** X-Y (two sines, 2 and 3 kHz) |
 | ![BUS again: the list of views on the F-keys, F1 Packets, F2 Eye diagram, F3 Stream, F4 Visual](docs/images/scope-views.png) | ![The match editor: a full-screen keypad for the trigger's match bytes, in hex](docs/images/scope-match-editor.png) |
 | **BUS again:** the list of views, each on its F-key | **The match editor:** the knobs move over a full-screen keypad, hex or text |
@@ -51,10 +51,10 @@ and nothing is replaced).
 | **BUS, Eye diagram:** eye height, width and TIE jitter (a 1 Mbit/s UART) | **BUS, Visual:** the bus drawn as what it carries (here MIDI on a piano) |
 | ![BUS, Stream: the transcript of a decoded stream with its rate, total and loss counters, drawn by the renderer from example data](docs/images/scope-bus-stream.png) | ![SPECTRUM, Sound: level meters, the tuner and a tone's modulation, drawn by the renderer from example data](docs/images/scope-sound.png) |
 | **BUS, Stream:** the bus decoded without gaps, as a transcript (example data: the simulator has no stream) | **SPECTRUM, Sound:** meters, tuner and modulation on the audio stream (example data) |
-| ![SPECTRUM: the FFT of a simulated 1 MHz square wave on C1 and a 2.5 MHz sine on C2, with the peak table of the square's harmonics](docs/images/scope-spectrum.png) | ![SPECTRUM, Waterfall: the spectrum over time of a simulated square wave swept from 3 to 10 MHz, its harmonics fanning out](docs/images/scope-spectrogram.png) |
+| ![SPECTRUM: the FFT of a simulated 1 MHz square wave on CH1 and a 2.5 MHz sine on CH2, with the peak table of the square's harmonics](docs/images/scope-spectrum.png) | ![SPECTRUM, Waterfall: the spectrum over time of a simulated square wave swept from 3 to 10 MHz, its harmonics fanning out](docs/images/scope-spectrogram.png) |
 | **SPECTRUM:** the FFT and the peak table with the harmonics | **SPECTRUM, Waterfall:** the spectrum over time (a square wave swept from 3 to 10 MHz) |
-| ![SPECTRUM, Bode: gain and phase from 1 to 40 MHz at nine points, a simulated source on C1 and the same signal through the simulated 20 MHz bandwidth limit on C2](docs/images/scope-bode.png) | ![MEASURE: statistics of the chosen readouts, now, mean, min, max and standard deviation](docs/images/scope-measure.png) |
-| **SPECTRUM, Bode:** gain and phase against frequency (here the 20 MHz bandwidth limit of C2) | **MEASURE:** statistics of the chosen readouts |
+| ![SPECTRUM, Bode: gain and phase from 1 to 40 MHz at nine points, a simulated source on CH1 and the same signal through the simulated 20 MHz bandwidth limit on CH2](docs/images/scope-bode.png) | ![MEASURE: statistics of the chosen readouts, now, mean, min, max and standard deviation](docs/images/scope-measure.png) |
+| **SPECTRUM, Bode:** gain and phase against frequency (here the 20 MHz bandwidth limit of CH2) | **MEASURE:** statistics of the chosen readouts |
 | ![MEASURE again: every value of both channels](docs/images/scope-measure-all.png) | ![COMPARE again, then Start: captures of a simulated UART being averaged into a master, with the count so far](docs/images/scope-compare-stacking.png) |
 | **MEASURE again:** every value of both channels | **COMPARE again, then Start:** stacking the master |
 | ![COMPARE: a master stacked from 64 captures of a simulated UART in REF A and its mask testing live captures](docs/images/scope-compare.png) | ![The BUS settings sheet: the tabs along the top, the SPI decoder's rows, a live preview and help](docs/images/scope-sheet-bus.png) |
@@ -322,7 +322,7 @@ and the timing margin left on each side.
 * **Cursors** in time and voltage, with Δt, 1/Δt and ΔV. They stay on the signal: a timebase, V/div,
   offset or zoom change moves them with the waveform (an arrow marks one off the screen), so Δt and ΔV
   keep reading the same edges and levels.
-* **Math:** C1 − C2, C2 − C1, C1 + C2, C1 × C2, and carrier removal using FFT peaks.
+* **Math:** CH1 − CH2, CH2 − CH1, CH1 + CH2, CH1 × CH2, and carrier removal using FFT peaks.
 * **FFT** with a peak table (up to 64 peaks; a peak you pick on the web follows its tone within a few
   bins; when the tone is gone it reads greyed as lost for 3 s, then is cleared), harmonics and THD.
   The LCD takes two 8,192-point spectra for each picture (about 15 pictures a second).
@@ -354,7 +354,7 @@ and the timing margin left on each side.
   SPECTRUM at least 50 (the marker on the fundamental),
   both with the largest swing that stays on the screen; COMPARE takes the setup of the mask or
   reference so the live trace sits on it; BUS frames the bus (above). A trace left past the screen's
-  edge steps to a coarser V/div, and the notice says what AUTO did ("AUTO: 2 cycles, C1 500mV/div").
+  edge steps to a coarser V/div, and the notice says what AUTO did ("AUTO: 2 cycles, CH1 500 mV/div").
   AUTO on the web page frames for the workspace the page shows, whichever the LCD shows.
 
 ## Connect and control

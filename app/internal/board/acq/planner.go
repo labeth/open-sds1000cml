@@ -54,7 +54,7 @@ func (pl *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	}
 	for _, c := range r.Channels {
 		if c < 0 || c > 1 {
-			return hal.Plan{}, hal.Refuse("channel", "the record holds C1 and C2")
+			return hal.Plan{}, hal.Refuse("channel", "the record holds CH1 and CH2")
 		}
 	}
 	trig := r.Trigger
