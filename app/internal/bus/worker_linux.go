@@ -159,11 +159,7 @@ func (d *Dev) StartWorker(executable string, logf func(string, ...any)) error {
 	keep.Go("the wait for the worker", func() {
 		err := cmd.Wait()
 		close(ended)
-		if u, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok && !c.closing.Load() {
-			logf("bus: acquisition worker %d ended: %v; its VmRSS was %d kB at the most", cmd.Process.Pid, cmd.ProcessState, u.Maxrss)
-		}
-		c.done <- err
-		c.lose(fmt.Errorf("bus: the worker ended: %v", err)) //nolint:errorlint // nil too: it ended by itself
+		c.ended(cmd.Process.Pid, cmd.ProcessState, err)
 	})
 	var ready [1]byte
 	n, err := c.call(workerHello, 0, 0, 0, 0, ready[:])
@@ -343,6 +339,21 @@ func (c *workerClient) fail(err error) error {
 	_ = c.conn.Close()
 	c.lose(err)
 	return err
+}
+
+// ended tells who waits that worker pid ended in state, nil when that could not
+// be had, and of err; the log hears of it last, so nothing there keeps it from them.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func (c *workerClient) ended(pid int, state *os.ProcessState, err error) {
+	closing := c.closing.Load()
+	c.done <- err
+	c.lose(fmt.Errorf("bus: the worker ended: %v", err)) //nolint:errorlint // nil too: it ended by itself
+	if state == nil || closing {
+		return
+	}
+	if u, ok := state.SysUsage().(*syscall.Rusage); ok {
+		c.logf("bus: acquisition worker %d ended: %v; its VmRSS was %d kB at the most", pid, state, u.Maxrss)
+	}
 }
 
 // lose tells the application, once, that the worker serves no more.
