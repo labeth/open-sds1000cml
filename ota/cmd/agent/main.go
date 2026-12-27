@@ -16,6 +16,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -63,6 +64,9 @@ func main() {
 
 	if err := a.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "[agent] fatal: %v\n", err)
+		if errors.Is(err, agent.ErrPortTaken) {
+			os.Exit(agent.ExitPortTaken)
+		}
 		os.Exit(1)
 	}
 }

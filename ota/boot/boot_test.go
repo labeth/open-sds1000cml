@@ -14,7 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -47,6 +49,7 @@ func run(t *testing.T, env map[string]string, wantMarker string, timeout time.Du
 		"OTA_USB":          dir,
 		"OTA_DIR":          filepath.Join(dir, "ota"),
 		"OTA_BOOT_LOG":     bootLogPath,
+		"OTA_LOCK":         filepath.Join(dir, "lock"),
 		"OTA_RESPAWN":      "0", // don't sleep between respawns
 		"OTA_AGENT_STABLE": "1",
 	}
@@ -570,7 +573,7 @@ func TestAReadOnlyLogDoesNotStopTheAgent(t *testing.T) {
 	}
 	// The boot log itself out of reach: only what ran can tell.
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", scriptPath(t))
-	cmd.Env = append(os.Environ(), "OTA_USB="+dir, "OTA_DIR="+otaDir, "OTA_AGENT_RUNS=1", "OTA_BOOT_LOG=/dev/null/boot.log")
+	cmd.Env = append(os.Environ(), "OTA_USB="+dir, "OTA_DIR="+otaDir, "OTA_AGENT_RUNS=1", "OTA_BOOT_LOG=/dev/null/boot.log", "OTA_LOCK="+dir+"/lock")
 	_ = cmd.Run() // its status is that of the last line, a log line that is lost
 	twice := func() bool {
 		a, _ := os.ReadFile(filepath.Join(dir, "agent-ran"))
@@ -675,5 +678,162 @@ func TestTheStickIsWrittenWithoutOwners(t *testing.T) {
 	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// twoStarts lays out a stick with the same stub in both agent slots, and returns a start of the script on it.
+// TRLC-LINKS: REQ-SDS-176
+func twoStarts(t *testing.T, agentA string, env ...string) (dir string, start func() *exec.Cmd) {
+	t.Helper()
+	dir = t.TempDir()
+	writeStub(t, filepath.Join(dir, "ota", "agent.A"), agentA)
+	writeStub(t, filepath.Join(dir, "ota", "agent.B"), agentA)
+	return dir, func() *exec.Cmd {
+		cmd := exec.CommandContext(t.Context(), "/bin/sh", scriptPath(t))
+		cmd.Env = append(append(os.Environ(), "OTA_USB="+dir, "OTA_DIR="+dir+"/ota", "OTA_LOCK="+dir+"/lock",
+			"OTA_RESPAWN=0", "OTA_AGENT_STABLE=3600"), env...)
+		return cmd
+	}
+}
+
+// startOnce runs one start to its end and returns what it said. The loop it
+// leaves behind has the output open, so that is a file and no pipe.
+// TRLC-LINKS: REQ-SDS-176
+func startOnce(t *testing.T, cmd *exec.Cmd) (string, error) {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	cmd.Stdout, cmd.Stderr = f, f
+	err = cmd.Run()
+	out, _ := os.ReadFile(f.Name())
+	return string(out), err
+}
+
+// bootLogOf waits for the marker in the stick's boot log.
+// TRLC-LINKS: REQ-SDS-176
+func bootLogOf(t *testing.T, dir, marker string) string {
+	t.Helper()
+	var b []byte
+	for end := time.Now().Add(60 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		b, _ = os.ReadFile(filepath.Join(dir, "ota", "logs", "boot.log"))
+		if strings.Contains(string(b), marker) {
+			return string(b)
+		}
+	}
+	t.Fatalf("no %q in the boot log:\n%s", marker, b)
+	return ""
+}
+
+// A second start while the first one's loop runs, or while it is still at the
+// commands file, starts nothing and says so; of several at once one runs.
+// TRLC-LINKS: REQ-SDS-176
+func TestASecondStartStartsNothing(t *testing.T) {
+	dir, start := twoStarts(t, `echo x >> "$OTA_USB/ran"; while [ ! -f "$OTA_USB/go" ]; do sleep 0.1; done`, "OTA_AGENT_RUNS=1")
+	writeStub(t, filepath.Join(dir, "commands"), "sleep 1")
+	const starts = 4
+	refused := make(chan bool, starts)
+	for range starts {
+		go func() {
+			out, err := startOnce(t, start())
+			refused <- err != nil && strings.Contains(out, "an agent loop already runs")
+		}()
+	}
+	n := 0
+	for range starts {
+		if <-refused {
+			n++
+		}
+	}
+	bootLogOf(t, dir, "agent-start")
+	out, err := startOnce(t, start()) // the loop holds the lock, its script has ended
+	if n != starts-1 || err == nil || !strings.Contains(out, "an agent loop already runs") {
+		t.Errorf("%d of %d refused at once; later: %v %s", n, starts, err, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := bootLogOf(t, dir, "agent-loop-stop")
+	if ran, _ := os.ReadFile(filepath.Join(dir, "ran")); string(ran) != "x\n" || strings.Count(log, "commands-run") != 1 {
+		t.Errorf("agents started %q\n%s", ran, log)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "lock*")); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+// A lock whose holder has ended, or whose number another process has by now, or
+// that no holder has written, does not keep the agent from starting; nor does a
+// place where no lock can be made.
+// TRLC-LINKS: REQ-SDS-176
+func TestAStaleLockIsTaken(t *testing.T) {
+	self := strconv.Itoa(os.Getpid())
+	for _, holder := range []string{"", "999999999 1 x", self + " 1 x", self + " ", "none"} {
+		dir, start := twoStarts(t, "exit 0", "OTA_AGENT_RUNS=1")
+		lock := filepath.Join(dir, "lock")
+		cmd := start()
+		if holder == "none" {
+			cmd.Env = append(cmd.Env, "OTA_LOCK=/dev/null/lock")
+		} else {
+			if err := os.Mkdir(lock, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if holder != "" {
+				if err := os.WriteFile(filepath.Join(lock, "holder"), []byte(holder+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if out, err := startOnce(t, cmd); err != nil {
+			t.Errorf("holder %q: %v %s", holder, err, out)
+			continue
+		}
+		bootLogOf(t, dir, "agent-loop-stop")
+	}
+}
+
+// The loop that was killed leaves its lock; the next start takes it.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheLoopKilledStartsAgain(t *testing.T) {
+	dir, start := twoStarts(t, "sleep 1", "OTA_AGENT_RUNS=1000")
+	if out, err := startOnce(t, start()); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	bootLogOf(t, dir, "agent-start")
+	b, _ := os.ReadFile(filepath.Join(dir, "lock", "holder"))
+	pid, _ := strconv.Atoi(strings.Fields(string(b) + " 0")[0])
+	if pid < 2 {
+		t.Fatalf("holder %q", b)
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	cmd := start()
+	cmd.Env = append(cmd.Env, "OTA_AGENT_RUNS=1")
+	if out, err := startOnce(t, cmd); err != nil {
+		t.Errorf("%v %s", err, out)
+	}
+	bootLogOf(t, dir, "agent-loop-stop")
+}
+
+// An agent that ends because another program has its port (status 75) is no
+// failure of its slot: neither pointer changes. Another quick end still is.
+// TRLC-LINKS: REQ-SDS-176
+func TestATakenPortDoesNotSwitchTheSlot(t *testing.T) {
+	for status, want := range map[string]string{"75": "A", "1": "B"} {
+		dir, start := twoStarts(t, "exit "+status, "OTA_AGENT_RUNS=4")
+		active := filepath.Join(dir, "ota", "agent.active")
+		if err := os.WriteFile(active, []byte("A\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := startOnce(t, start()); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		log := bootLogOf(t, dir, "agent-loop-stop")
+		if b, _ := os.ReadFile(active); string(b) != want+"\n" || strings.Contains(log, "agent-port-taken") != (want == "A") {
+			t.Errorf("status %s: active %q\n%s", status, b, log)
+		}
 	}
 }
