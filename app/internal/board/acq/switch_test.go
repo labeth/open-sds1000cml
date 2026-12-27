@@ -133,6 +133,7 @@ func TestImageNamesAndHolds(t *testing.T) {
 		{ImageQualify, false, false, ImageGeneral},
 	} {
 		b.imageLoaded = c.loaded
+		b.publishImage()
 		if got := im.ChooseHeld(edge, c.measuring, c.held); !slices.Equal(got, []string{FeatureOf(c.want)}) {
 			t.Errorf("%s loaded, measuring %v held %v: %v, want %s", c.loaded, c.measuring, c.held, got, c.want)
 		}
@@ -245,4 +246,32 @@ func TestTheRecoveryLoadsTheImageThatWasAsked(t *testing.T) {
 			t.Errorf("loads %d broken: %v, loads %v, on the image %q", len(c.fail), err, s.loads, b.imageLoaded)
 		}
 	}
+}
+
+// The page and SCPI ask for the image in use while the owner loads another one: they
+// see one or the other, never a name half written (run with -race).
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func TestTheImageInUseIsReadByAnyone(t *testing.T) {
+	b, _, _ := newTestBoard("uart")
+	b.SetImages(&switcher{})
+	im := (*imagesFacet)(b)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			if n := im.Current().Name; n != imageName(ImageGeneral) && n != ImageQualify {
+				t.Errorf("image %q", n)
+			}
+			im.Provides()
+			b.ImageCaps()
+			b.diagJSON()
+		}
+	}()
+	for i := range 40 {
+		if err := b.LoadImage([]string{ImageQualify, ImageGeneral}[i&1]); err != nil {
+			t.Error(err)
+		}
+		b.ProbeImage(func(string, ...any) {})
+	}
+	<-done
 }

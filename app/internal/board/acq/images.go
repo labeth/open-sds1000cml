@@ -212,7 +212,29 @@ func (b *Board) LoadImage(image string) error {
 	if b.imageLoaded = image; err != nil {
 		b.imageLoaded = imageNone
 	}
+	b.publishImage()
 	return err
+}
+
+// imageInUse is the loaded image and what it can do, as the owner published it for
+// everybody else.
+type imageInUse struct {
+	name string
+	caps Caps
+}
+
+// publishImage shows the others the image in use as it is now. OWNER, after a change
+// of either part.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func (b *Board) publishImage() { b.inUse.Store(&imageInUse{b.imageLoaded, b.trig.caps}) }
+
+// imageNow is the image in use. ANY.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-005
+func (b *Board) imageNow() imageInUse {
+	if p := b.inUse.Load(); p != nil {
+		return *p
+	}
+	return imageInUse{}
 }
 
 type imagesFacet Board
@@ -234,10 +256,11 @@ func (i *imagesFacet) Provides() []hal.ImageSet {
 // TRLC-LINKS: REQ-SDS-005
 func (i *imagesFacet) Current() hal.ImageSet {
 	b := (*Board)(i)
-	if b.imageLoaded == imageNone {
-		return hal.ImageSet{Name: imageNone, Called: imageNone, Triggers: b.trigCaps(), Needs: []string{"sram"}, ReloadCost: imageReload}
+	now := b.imageNow()
+	if now.name == imageNone {
+		return hal.ImageSet{Name: imageNone, Called: imageNone, Triggers: trigCapsOf(now.caps), Needs: []string{"sram"}, ReloadCost: imageReload}
 	}
-	return hal.ImageSet{Name: imageName(b.imageLoaded), Called: imageCalled(b.imageLoaded), Features: []string{FeatureOf(b.imageLoaded)}, Triggers: b.trigCaps(), Needs: []string{"sram"}, ReloadCost: imageReload}
+	return hal.ImageSet{Name: imageName(now.name), Called: imageCalled(now.name), Features: []string{FeatureOf(now.name)}, Triggers: trigCapsOf(now.caps), Needs: []string{"sram"}, ReloadCost: imageReload}
 }
 
 // Load loads the image that has every feature asked: each image has one, so

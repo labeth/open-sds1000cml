@@ -52,6 +52,7 @@ func TestImageChoice(t *testing.T) {
 		{"UART on the general image", bus(core.SerialParams{Proto: core.SerUART, Baud: 9600, Bits: 8}), false, ImageGeneral, "general"},
 	} {
 		b.imageLoaded = c.on
+		b.publishImage()
 		if got := ch.Choose(c.t, c.keep); len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s: %v, want %s", c.name, got, c.want)
 		}

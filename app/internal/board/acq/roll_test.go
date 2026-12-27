@@ -207,6 +207,7 @@ func TestRollChunksLeaveTheStreamImages(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.imageLoaded = image
+		b.publishImage()
 		if err := b.rollStart(hal.StreamSpec{Payload: hal.PayloadChunks, Channels: []int{0, 1}}); err != nil {
 			t.Fatal(err)
 		}
