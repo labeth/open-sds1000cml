@@ -308,8 +308,8 @@ func TestAllSettingsBrowser(t *testing.T) {
 }
 
 // TestBusBrowser: Auto-detect in BUS finds the UART and turns
-// decoding on; the packet table lists only complete packets in fixed columns
-// (hex, then a left-aligned string), holds still while the message repeats,
+// decoding on; the packet table lists the packets of the capture shown in fixed columns
+// (hex, then a left-aligned string), its rows stay while the message repeats,
 // zooms onto a clicked packet; BUS again shows the eye with its figures.
 // TRLC-LINKS: REQ-SDS-214, REQ-SDS-215
 func TestBusBrowser(t *testing.T) {
