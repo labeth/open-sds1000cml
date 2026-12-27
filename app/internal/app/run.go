@@ -339,7 +339,6 @@ func (c *composition) options() scopeapp.Options {
 	}
 	return scopeapp.Options{
 		Logf: logf, Mark: startMark,
-		Name: "open-sds1000cml", // a setup names the scope that saved it (settings.Foreign)
 		// The default collector lets the heap reach twice the live set; near
 		// a soft limit it works harder instead.
 		MemoryLimit: appMemoryLimit,
