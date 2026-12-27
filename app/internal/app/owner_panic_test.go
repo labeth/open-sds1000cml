@@ -113,3 +113,12 @@ func TestAPanickedOwnerIsParkedForTheSupervisor(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The scope has a name: a setup another scope saved is known as one, and its trigger
+// level's code and record depth are not taken for this hardware's.
+// TRLC-LINKS: REQ-SDS-167
+func TestTheScopeHasAName(t *testing.T) {
+	if got := deviceComposition(t).options().Name; got != "open-sds1000cml" {
+		t.Errorf("name %q", got)
+	}
+}
