@@ -79,7 +79,7 @@ func TestNineBitUARTPlan(t *testing.T) {
 		{Pattern: []core.PatternElem{{Kind: core.PatternData, Value: 0x1ff, Mask: 0x1ff}}},
 	} {
 		p.Proto, p.Bits, p.Baud, p.HaveThr, p.Threshold = core.SerUART, 9, 1000000, true, 128
-		want := uint32(core.PatternOf(p)[0].Value) //nolint:gosec // G115: nine bits
+		want := uint32(core.PatternOf(p)[0].Value)
 		if c := PlanSequence(p); c.Length != 1 || c.Elements[0].Value != want || c.Elements[0].Mask != 0x1ff {
 			t.Errorf("%+v: planned %+v", p, c)
 		}

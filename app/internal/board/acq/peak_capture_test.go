@@ -422,7 +422,11 @@ func TestPeakNoteIsOfTheImageInUse(t *testing.T) {
 		b, m, _, _ := newPeakBoard(t)
 		m.extremes = extremes
 		stagePeak(t, b, 500e-6, hal.Rising)
-		note := func() string { return b.Acquirer().(hal.PeakNoter).PeakNote() }
+		pn, ok := b.Acquirer().(hal.PeakNoter)
+		if !ok {
+			t.Fatal("the board has no note on peak detect")
+		}
+		note := pn.PeakNote
 		if n := note(); n != "" {
 			t.Errorf("before the image is loaded: %q", n)
 		}
