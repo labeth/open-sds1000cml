@@ -489,3 +489,41 @@ func TestNumbersNoSettingHasAreRefused(t *testing.T) {
 		}
 	}
 }
+
+// dcAnalog is a front end of 25 codes a volt.
+type dcAnalog struct{ fakeAnalog }
+
+// TRLC-LINKS: REQ-SDS-164
+func (*dcAnalog) DCVolts(_ int, mean float64) float64 { return (mean - 128) / 25 }
+
+// The status's DC readings are of samples, not of minima and maxima, and of the signal
+// at the probe tip as its trace shows it.
+// TRLC-LINKS: REQ-SDS-164
+func TestTheStatusDCIsTheTraces(t *testing.T) {
+	codes := make([]uint8, 100)
+	for i := range codes {
+		codes[i] = 153
+	}
+	f := &sample.Frame{SampleS: 1e-6, WinPoints: 100, Traces: []sample.Trace{{Codes8: codes, Valid: 100}, {Ch: 1, Codes8: codes, Valid: 100}}}
+	fs := &fakeScope{frame: f}
+	fe := &dcAnalog{fakeAnalog{probe: [2]float64{1, 1}}}
+	inv := [2]bool{}
+	s := newServer(fs, fe, nil, nil)
+	s.SetInvertSource(func() [2]bool { return inv })
+	one := jsonAt[float64](t, getStatus(t, s), "dc1_v")
+	if one == 0 {
+		t.Fatal("no reading")
+	}
+	fe.SetProbe(0, 10)
+	if got := jsonAt[float64](t, getStatus(t, s), "dc1_v"); math.Abs(got-10*one) > 1e-9 {
+		t.Errorf("with a 10x probe %g, at 1x %g", got, one)
+	}
+	inv[0] = true
+	if got := jsonAt[float64](t, getStatus(t, s), "dc1_v"); math.Abs(got+10*one) > 1e-9 {
+		t.Errorf("inverted %g, upright %g", got, 10*one)
+	}
+	f.Content = sample.PeakPairs
+	if got := jsonAt[float64](t, getStatus(t, s), "dc1_v"); got != 0 {
+		t.Errorf("minima and maxima read %g V DC", got)
+	}
+}

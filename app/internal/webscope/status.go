@@ -188,7 +188,7 @@ func (s *Scope) status() any {
 		// half-scale, so skip the diagnostic on a roll frame rather than
 		// report double the true voltage.
 		s.sc.WithFrame(func(f *sample.Frame) {
-			if f == nil || f.Len() == 0 || f.Flags.Has(sample.Envelope) || engine.HalfScale(f) {
+			if f == nil || f.Len() == 0 || f.Flags.Has(sample.Envelope) || f.Content == sample.PeakPairs || engine.HalfScale(f) {
 				return
 			}
 			dc := func(ch int, v *float64) { // a channel off keeps no reading
@@ -200,7 +200,10 @@ func (s *Scope) status() any {
 				for _, c := range t.Codes8[:f.Len()] {
 					sum += int(c)
 				}
-				*v = s.fe.DCVolts(ch, float64(sum)/float64(f.Len()))
+				*v = s.fe.DCVolts(ch, float64(sum)/float64(f.Len())) * s.fe.ProbeFactor(ch)
+				if ch == 0 && rep.Inv1 || ch == 1 && rep.Inv2 {
+					*v = 0 - *v
+				}
 			}
 			dc(0, &rep.DC1V)
 			dc(1, &rep.DC2V)
