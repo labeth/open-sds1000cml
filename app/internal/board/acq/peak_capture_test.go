@@ -395,3 +395,20 @@ func TestAFreePeakCaptureIsNotTriggered(t *testing.T) {
 		t.Errorf("%+v, %v", st, err)
 	}
 }
+
+// A slow step's mark comes from the filtered words, up to three words late: the
+// trigger is the word that has the level in it.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
+func TestAMarkFindsItsWord(t *testing.T) {
+	k := peakMarks{level: 128}
+	for late := range uint64(4) {
+		if at := k.nearest(100+late, func(w uint64) []byte {
+			if w == 100 {
+				return []byte{90, 90, 160, 160}
+			}
+			return []byte{90, 90, 95, 95}
+		}); at != 100 {
+			t.Errorf("a mark %d words late: the trigger at word %d, want 100", late, at)
+		}
+	}
+}

@@ -468,10 +468,10 @@ func (b *Board) peakTrigger(from, end uint64, word func(uint64) []byte) error {
 func (k peakMarks) in(w []byte) bool { return w[k.ch] <= k.level && w[2+k.ch] >= k.level }
 
 // nearest is the word next to at that has the level in it: a mark and its word come
-// through the fabric apart, a word or two. at itself when none has.
+// through the fabric apart, up to three words (the marks are of the filtered words). at itself when none has.
 // TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
 func (k peakMarks) nearest(at uint64, word func(uint64) []byte) uint64 {
-	for _, d := range [...]int64{0, -1, 1, -2, 2} {
+	for _, d := range [...]int64{0, -1, 1, -2, 2, -3, 3} {
 		if w := uint64(int64(at) + d); k.in(word(w)) { //nolint:gosec // G115: a word or two about one in the ring
 			return w
 		}
