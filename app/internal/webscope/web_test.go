@@ -568,3 +568,18 @@ func levelsFor(sc Engine, fe Analog) Levels {
 	}
 	return board.New(be, nil)
 }
+
+// A trigger level never set has no volts in the status: the page shows a dash, where
+// it showed the comparator's end.
+// TRLC-LINKS: REQ-SDS-098, REQ-SDS-164
+func TestAnUnsetTriggerLevelHasNoVolts(t *testing.T) {
+	fs := &fakeScope{}
+	s := newServer(fs, nil, nil, nil)
+	if v, there := getStatus(t, s)["trig_volts"]; there {
+		t.Errorf("a level never set reads %v V", v)
+	}
+	fs.stats.TrigCode = 31437
+	if v := getStatus(t, s)["trig_volts"]; v != 0.0 {
+		t.Errorf("a level of 0 V reads %v", v)
+	}
+}

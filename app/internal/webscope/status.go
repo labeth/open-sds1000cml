@@ -22,11 +22,11 @@ type statusReply struct {
 	engine.Stats
 	ScaleGen      uint64        `json:"scale_gen,omitempty"` // the settings a reading is of (the frame's scale_gen)
 	Tdivs         []float64     `json:"tdivs"`
-	FullRateTdivS float64       `json:"full_rate_tdiv_s"` // the slowest timebase sampled at the full rate (BUS detection's retry)
-	FullRateS     float64       `json:"full_rate_s"`      // that rate's sample interval: a record at it needs no full-rate look again
-	TrigVolts     float64       `json:"trig_volts"`
-	TrigZero      float64       `json:"trig_zero"` // active source-detent trig cal: code = zero − cpv·V (BNC volts)
-	TrigCpv       float64       `json:"trig_cpv"`  // DAC codes per input-volt at the source detent
+	FullRateTdivS float64       `json:"full_rate_tdiv_s"`     // the slowest timebase sampled at the full rate (BUS detection's retry)
+	FullRateS     float64       `json:"full_rate_s"`          // that rate's sample interval: a record at it needs no full-rate look again
+	TrigVolts     *float64      `json:"trig_volts,omitempty"` // none while no level was ever set
+	TrigZero      float64       `json:"trig_zero"`            // active source-detent trig cal: code = zero − cpv·V (BNC volts)
+	TrigCpv       float64       `json:"trig_cpv"`             // DAC codes per input-volt at the source detent
 	TrigCodeMin   uint16        `json:"trig_code_min"`
 	TrigCodeMax   uint16        `json:"trig_code_max"`
 	Stream        *streamStatus `json:"stream,omitempty"`     // the BUS sheet's Stream mode
@@ -90,7 +90,6 @@ func (s *Scope) status() any {
 		Tdivs:         ladder.tdivs,
 		FullRateTdivS: ladder.fullRateTdiv,
 		FullRateS:     ladder.fullRateS,
-		TrigVolts:     engine.TrigLevelVolts(st.TrigCode),
 		TrigCodeMin:   engine.TrigCodeMin,
 		TrigCodeMax:   engine.TrigCodeMax,
 		Version:       buildinfo.String(),
@@ -134,7 +133,7 @@ func (s *Scope) status() any {
 	if rc, ok := s.panel.(interface{ RepeatCaption() (string, bool) }); ok {
 		rep.TrigRepeat, rep.TrigRepeatWarn = rc.RepeatCaption()
 	}
-	inverted := false
+	inverted, volts := false, engine.TrigLevelVolts(st.TrigCode)
 	if s.invSrc != nil {
 		inv := s.invSrc()
 		rep.Inv1, rep.Inv2 = inv[0], inv[1]
@@ -169,11 +168,14 @@ func (s *Scope) status() any {
 		// that channel's per-detent cal (slope + zero) AND its probe. Also
 		// publish the active {zero, cpv} so the browser converts drag→code with
 		// the same slope the server uses (measured global fit, 911 codes/V).
-		rep.TrigVolts = s.fe.TrigVolts(st.TrigCode, st.TrigSource)
+		volts = s.fe.TrigVolts(st.TrigCode, st.TrigSource)
 		rep.TrigZero, rep.TrigCpv = s.fe.TrigCalActive(st.TrigSource)
 	}
 	if inverted { // the level the inverted trace shows
-		rep.TrigVolts = 0 - rep.TrigVolts
+		volts = 0 - volts
+	}
+	if st.TrigCode != 0 {
+		rep.TrigVolts = &volts
 	}
 	if sw, ok := s.fe.(channelSwitch); ok {
 		on1, on2 := sw.ChannelOn(0), sw.ChannelOn(1)
