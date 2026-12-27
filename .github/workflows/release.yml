@@ -62,8 +62,12 @@ jobs:
 
       # The images' top-level simulations (*TopRTL) run minutes each: past go
       # test's ten-minute package limit (CI runs them in their own lane).
-      - name: Test + vet (both modules) — a red build must not ship
+      # The core and the board are tested at the commits this release pins: CI
+      # tests their main.
+      - name: Test + vet (every module) — a red build must not ship
         run: |
+          (cd ../open-dso-core && go vet ./... && go test -timeout 45m ./...)
+          (cd ../open-sds1000-board && go vet ./... && go test ./...)
           (cd app && go vet ./... && go test -timeout 45m ./...)
           (cd ota && go vet ./... && go test ./...)
 
