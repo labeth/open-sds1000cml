@@ -143,3 +143,31 @@ func TestAFabricThatRefusesEveryArmIsALoss(t *testing.T) {
 		t.Fatalf("%v: %d losses after %d arms", err, losses, starts)
 	}
 }
+
+// unqualifiedMem is a fabric whose image has no trigger qualifiers.
+type unqualifiedMem struct{ *drumMem }
+
+// TRLC-LINKS: REQ-SDS-011
+func (unqualifiedMem) Arm(context.Context, sramcapture.Config) error {
+	return sramcapture.ErrNoQualifiers
+}
+
+// An arm whose image was replaced since its plan, by a stream's without the
+// trigger's qualifiers, is refused as something that passes: the engine plans it
+// again and tells no fault.
+// TRLC-LINKS: REQ-SDS-008, REQ-SDS-011
+func TestAnArmOnAnotherImageIsPlannedAgain(t *testing.T) {
+	b, dm, _ := newDrumBoard(t)
+	b.mem = unqualifiedMem{dm}
+	p, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: 1e-3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := b.Acquirer()
+	if err := a.Configure(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Arm(); !hal.Passes(err) {
+		t.Errorf("the arm: %v, want a refusal that passes", err)
+	}
+}

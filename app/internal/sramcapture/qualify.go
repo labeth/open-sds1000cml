@@ -95,6 +95,10 @@ func (c *Capture) SupportsQualifier() (bool, error) {
 	return v == 0x5154 && err == nil, err
 }
 
+// ErrNoQualifiers is an arm with a qualifier on a fabric without the block: the
+// image it was planned for was replaced since (a stream's own).
+var ErrNoQualifiers = errors.New("sramcapture: fabric lacks hardware trigger qualifiers")
+
 // configureQualifier writes the qualifier block, or disables it; a fabric
 // without the block refuses an enabled qualifier.
 // TRLC-LINKS: REQ-SDS-011
@@ -109,7 +113,7 @@ func (c *Capture) configureQualifier(revision uint16, p QualifierConfig) error {
 	}
 	if capability != 0x5154 {
 		if p.Enabled {
-			return errors.New("sramcapture: fabric lacks hardware trigger qualifiers")
+			return ErrNoQualifiers
 		}
 		return nil
 	}
