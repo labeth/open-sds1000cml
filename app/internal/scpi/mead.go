@@ -30,7 +30,7 @@ func (h *Handler) mead(c *core.Call, a, b int, arg string) error {
 	}
 	value, ok := 0.0, false
 	core.WaitReading(c)
-	h.askSamples()
+	h.askSamples(c)
 	st := h.sc.Snapshot()
 	h.sc.WithFrame(func(f *sample.Frame) {
 		if f == nil || !f.Reads(st.Running, st.ScaleGen) || a >= len(f.Traces) || b >= len(f.Traces) || !measure.Resolves(f, a, b) {
@@ -74,9 +74,9 @@ const (
 
 // askSamples asks for sampled records, where the running scope publishes a live
 // picture's extremes, and waits for one. A scope that gave none is not waited
-// for again while it is asked.
+// for again while it is asked. Other sessions go on meanwhile.
 // TRLC-LINKS: REQ-SDS-024
-func (h *Handler) askSamples() {
+func (h *Handler) askSamples(c *core.Call) {
 	pairs := func() (is bool) {
 		h.sc.WithFrame(func(f *sample.Frame) { is = f != nil && f.Content == sample.PeakPairs })
 		return is && h.sc.Snapshot().Running
@@ -91,7 +91,8 @@ func (h *Handler) askSamples() {
 	if asked && h.noSamples.Load() {
 		return
 	}
-	for end := now.Add(samplesWait); pairs(); time.Sleep(5 * time.Millisecond) {
+	pause := func() { time.Sleep(5 * time.Millisecond) }
+	for end := now.Add(samplesWait); pairs(); c.Unlocked(pause) {
 		if time.Now().After(end) {
 			h.noSamples.Store(true)
 			return
