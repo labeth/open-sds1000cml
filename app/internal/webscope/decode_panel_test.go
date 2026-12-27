@@ -157,6 +157,7 @@ func (p *decodePanel) detect() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d := &p.d
+	d.DecFound = found
 	if found {
 		d.DecProto, d.DecChA, d.DecChB, d.DecAuto = res.Proto, res.ChA, res.ChB, true
 		if res.Baud > 0 {
