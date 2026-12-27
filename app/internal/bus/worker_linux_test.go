@@ -645,3 +645,13 @@ func TestLoseGivesUpAWorkerThatAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A worker whose end leaves no state to tell of is told as lost all the same.
+// TRLC-LINKS: REQ-SDS-001, REQ-SDS-013
+func TestAWorkersEndIsToldWithoutItsState(t *testing.T) {
+	c := &workerClient{done: make(chan error, 1), lost: make(chan error, 1), logf: t.Logf}
+	c.ended(1, nil, errors.New("no child process"))
+	if len(c.done) != 1 || len(c.lost) != 1 {
+		t.Errorf("told %d and %d times, want once each", len(c.done), len(c.lost))
+	}
+}
