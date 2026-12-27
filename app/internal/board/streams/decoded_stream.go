@@ -150,7 +150,7 @@ func (d *DecodedStreams) ReadDecodedLines(ctx context.Context, id sramcapture.Re
 	})
 	if err != nil && ctx.Err() != nil {
 		// gave up waiting: the job may still write into buf, which stays its own
-		return decodedlines.Batch{}, lines, err
+		return decodedlines.Batch{}, false, err // the job may still write lines too
 	}
 	defer lineBufs.Put(bp) // DecodeLines copies what it keeps
 	if err != nil || !lines {
@@ -233,8 +233,8 @@ func (d *DecodedStreams) FreezeDecodedStream(ctx context.Context, id sramcapture
 		}
 		return nil, nil
 	})
-	if err != nil {
-		return meta, false, err
+	if err != nil { // after a timeout the job may still write meta
+		return sramcapture.Metadata{}, false, err
 	}
 	return meta, adopted, nil
 }

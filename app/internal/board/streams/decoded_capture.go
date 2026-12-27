@@ -212,6 +212,11 @@ func (d *DecodedStreams) beginDecodedCapture(ctx context.Context, cfg sramcaptur
 		if cfg.Symbol.Enabled {
 			return nil, errors.New("the image that triggers this protocol cannot stream its decoded events")
 		}
+		if d.decodedSession != nil {
+			if err := d.endDecoded(ctx, true); err != nil {
+				return nil, err
+			}
+		}
 		d.h.soundYield()
 		// Only UART, I2C and SPI stream from the general image; a request for
 		// a receiver on the samples streams from the fast image: SPI framed

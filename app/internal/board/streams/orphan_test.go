@@ -153,3 +153,20 @@ func TestAStaleRawReadTakesNoMemory(t *testing.T) {
 		t.Errorf("%d bytes for a refused read", got)
 	}
 }
+
+// A second web capture that does not start leaves none behind: the first has ended, and
+// the status says no page has the acquisition.
+// TRLC-LINKS: REQ-SDS-013
+func TestAWebCaptureThatFailsToStartLeavesNone(t *testing.T) {
+	d, _ := webSession(t, true, 0)
+	d.stats.DecodedWeb = true
+	cfg := sramcapture.Config{Source: sramcapture.ADC, PreWords: 512, PostWords: 512, Normal: true, UART: sramcapture.UARTTriggerConfig{Enabled: true, BitTicks: 1085, Bits: 8}}
+	if err := served(d, func() error { _, err := d.BeginDecodedCapture(t.Context(), cfg); return err }); err == nil {
+		t.Fatal("it started")
+	} else {
+		t.Log(err)
+	}
+	if d.decodedSession != nil || d.decodedWeb || d.stats.DecodedWeb {
+		t.Errorf("session %v, web %v, status %v", d.decodedSession != nil, d.decodedWeb, d.stats.DecodedWeb)
+	}
+}
