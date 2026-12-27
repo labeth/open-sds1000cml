@@ -51,6 +51,7 @@ func run(t *testing.T, env map[string]string, wantMarker string, timeout time.Du
 		"OTA_AGENT_STABLE": "1",
 	}
 	maps.Copy(base, env)
+	bootLogPath = base["OTA_BOOT_LOG"]
 	// OTA_DIR must exist for pointer files unless the test overrides paths.
 	_ = os.MkdirAll(base["OTA_DIR"], 0o755)
 
@@ -440,5 +441,239 @@ mkdir "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo update > "`+otaDir+`/ag
 	}
 	if !strings.Contains(agentLog, "new agent") {
 		t.Errorf("the new agent never ran:\n%s", boot)
+	}
+}
+
+// The stick tree make dist lays out carries all four pointer files, as
+// mkstick.sh's does: without agent-slots/confirmed nothing says which app a
+// failing update goes back to.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheDistTreeHasItsPointers(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make")
+	}
+	dist := filepath.Join(t.TempDir(), "dist")
+	writeStub(t, filepath.Join(dist, "agent-arm"), "exit 0")
+	// -o: the programs are not built for this
+	cmd := exec.CommandContext(t.Context(), "make", "-C", "..", "-o", "agent", "-o", "otactl", "dist", "DIST="+dist)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make dist: %v\n%s", err, out)
+	}
+	for _, f := range []string{"ota/agent.active", "ota/agent.confirmed", "agent-slots/active", "agent-slots/confirmed"} {
+		if b, _ := os.ReadFile(filepath.Join(dist, "stick", f)); string(b) != "A\n" {
+			t.Errorf("%s holds %q, want A", f, b)
+		}
+	}
+}
+
+// started lists the slots a boot log says were started, in order.
+// TRLC-LINKS: REQ-SDS-176
+func started(boot string) []string {
+	var got []string
+	for line := range strings.Lines(boot) {
+		if _, slot, ok := strings.Cut(strings.TrimSpace(line), "agent-start slot="); ok {
+			got = append(got, slot)
+		}
+	}
+	return got
+}
+
+// The agent that took over from a bad one on a stick that takes no write
+// stays: when it ends the bad one is not started again, although the pointer
+// file still names it, and the pointer is put right as soon as the stick
+// takes it. A full stick is the hard case: it takes an empty file.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheRevertHoldsUntilThePointerIsStored(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	for _, c := range []struct{ name, block, free string }{
+		// every write of the pointer fails
+		{name: "read-only", block: `chmod 555 "$P"`, free: `chmod 755 "$P"`},
+		// the file can be made and not filled
+		{name: "full", block: `ln -sf /dev/full "$P/agent.active.tmp"; ln -sf /dev/full "$P/agent.confirmed.tmp"`, free: `rm -f "$P"/*.tmp`},
+	} {
+		for _, mended := range []bool{false, true} {
+			dir := t.TempDir()
+			otaDir, ptrs := filepath.Join(dir, "ota"), filepath.Join(dir, "ptrs")
+			if err := os.MkdirAll(ptrs, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(ptrs, 0o755) })
+			for f, v := range map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"} {
+				if err := os.WriteFile(filepath.Join(ptrs, f), []byte(v), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeStub(t, filepath.Join(otaDir, "agent.B"), `P="`+ptrs+`"; `+c.block+`; exit 1`)
+			// A is ended on purpose each time; in its second run the stick may be
+			// writable again.
+			then := c.block
+			if mended {
+				then = c.free
+			}
+			writeStub(t, filepath.Join(otaDir, "agent.A"), `P="`+ptrs+`"; echo x >> "`+dir+`/runs"
+if [ "$(wc -l < "`+dir+`/runs")" -ge 2 ]; then `+then+`; else `+c.block+`; fi
+echo restart > "`+otaDir+`/agent.intent"`)
+			boot, _ := run(t, map[string]string{
+				"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "6", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+				"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
+			}, "agent-loop-stop", 60*time.Second)
+			if got, want := started(boot), []string{"B", "B", "A", "A", "A", "A"}; !slices.Equal(got, want) {
+				t.Errorf("%s, mended %v: started %v, want %v", c.name, mended, got, want)
+			}
+			want := "B"
+			if mended {
+				want = "A"
+			}
+			if b, _ := os.ReadFile(filepath.Join(ptrs, "agent.active")); strings.TrimSpace(string(b)) != want {
+				t.Errorf("%s, mended %v: the pointer holds %q, want %s\n%s", c.name, mended, b, want, boot)
+			}
+		}
+	}
+}
+
+// An update from an agent that has run for a while leaves agent.updated and no
+// intent: after a revert that was not stored the new agent is started,
+// although the pointer reads the same as before.
+// TRLC-LINKS: REQ-SDS-176
+func TestAnUpdateMarkerEndsTheRevert(t *testing.T) {
+	dir := t.TempDir()
+	otaDir, ptrs := filepath.Join(dir, "ota"), filepath.Join(dir, "gone")
+	agentA := filepath.Join(otaDir, "agent.A")
+	writeStub(t, agentA, "exit 1")
+	writeStub(t, filepath.Join(otaDir, "agent.B"), `sleep 3
+printf '#!/bin/sh\necho new agent\n' > "`+agentA+`.new"; chmod 755 "`+agentA+`.new"; mv "`+agentA+`.new" "`+agentA+`"
+mkdir -p "`+ptrs+`"; echo A > "`+ptrs+`/agent.active"; echo A > "`+otaDir+`/agent.updated"`)
+	boot, agentLog := run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "4", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "2",
+		"OTA_AGENT_ACTIVE": filepath.Join(ptrs, "agent.active"), "OTA_AGENT_CONFIRMED": filepath.Join(ptrs, "agent.confirmed"),
+	}, "agent-loop-stop", 60*time.Second)
+	if !strings.Contains(agentLog, "new agent") || !strings.Contains(boot, "agent-confirmed slot=B") {
+		t.Errorf("the new agent did not run:\n%s", boot)
+	}
+}
+
+// On a read-only stick the logs cannot be opened: the commands file and the
+// agent run all the same, as the agent is the way to mend it.
+// TRLC-LINKS: REQ-SDS-030
+func TestAReadOnlyLogDoesNotStopTheAgent(t *testing.T) {
+	dir := t.TempDir()
+	otaDir := filepath.Join(dir, "ota")
+	writeStub(t, filepath.Join(otaDir, "agent.A"), `echo x >> "`+dir+`/agent-ran"; exit 0`)
+	writeStub(t, filepath.Join(dir, "commands"), `echo x >> "`+dir+`/commands-ran"`)
+	run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "1", "OTA_AGENT_LOG": filepath.Join(dir, "gone", "agent.log"),
+	}, "agent-loop-stop", 10*time.Second)
+	if _, err := os.Stat(filepath.Join(dir, "agent-ran")); err != nil {
+		t.Error("the agent was not started")
+	}
+	// The boot log itself out of reach: only what ran can tell.
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", scriptPath(t))
+	cmd.Env = append(os.Environ(), "OTA_USB="+dir, "OTA_DIR="+otaDir, "OTA_AGENT_RUNS=1", "OTA_BOOT_LOG=/dev/null/boot.log")
+	_ = cmd.Run() // its status is that of the last line, a log line that is lost
+	twice := func() bool {
+		a, _ := os.ReadFile(filepath.Join(dir, "agent-ran"))
+		c, _ := os.ReadFile(filepath.Join(dir, "commands-ran"))
+		return strings.Count(string(a), "x\n") == 2 && strings.Count(string(c), "x\n") == 2
+	}
+	for end := time.Now().Add(10 * time.Second); !twice() && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !twice() {
+		t.Error("without a boot log the commands file or the agent did not run")
+	}
+}
+
+// The intent marker counts for the run that left it: one that a read-only
+// stick keeps does not excuse a crash loop, and one that a full stick left
+// empty still says that the exit was meant.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheIntentMarkerOnABadStick(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	for _, c := range []struct {
+		name, agentB string
+		kept         bool
+		want         []string
+	}{
+		{name: "kept", agentB: "exit 1", kept: true, want: []string{"B", "B", "A", "A"}},
+		{name: "empty", agentB: `: > "$OTA_DIR/agent.intent"`, want: []string{"B", "B", "B", "B"}},
+	} {
+		dir := t.TempDir()
+		otaDir := filepath.Join(dir, "ota")
+		writeStub(t, filepath.Join(otaDir, "agent.A"), "exit 0")
+		writeStub(t, filepath.Join(otaDir, "agent.B"), c.agentB)
+		files := map[string]string{"agent.active": "B\n", "agent.confirmed": "A\n"}
+		if c.kept {
+			files["agent.intent"] = "restart\n"
+		}
+		for f, v := range files {
+			if err := os.WriteFile(filepath.Join(otaDir, f), []byte(v), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.kept {
+			if err := os.Chmod(otaDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(otaDir, 0o755) })
+		}
+		boot, _ := run(t, map[string]string{
+			"OTA_USB": dir, "OTA_DIR": otaDir, "OTA_AGENT_RUNS": "4", "OTA_AGENT_MAXFAILS": "2", "OTA_AGENT_STABLE": "3600",
+		}, "agent-loop-stop", 10*time.Second)
+		if got := started(boot); !slices.Equal(got, c.want) {
+			t.Errorf("%s: started %v, want %v\n%s", c.name, got, c.want, boot)
+		}
+	}
+}
+
+// The boot log is kept short like the agent's: a loop of short agent runs
+// writes several lines for each.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheBootLogStaysShort(t *testing.T) {
+	dir := t.TempDir()
+	agentA := filepath.Join(dir, "ota", "agent.A")
+	writeStub(t, agentA, "exit 0")
+	run(t, map[string]string{
+		"OTA_USB": dir, "OTA_DIR": filepath.Join(dir, "ota"), "OTA_AGENT_A": agentA,
+		"OTA_BOOT_LOG": filepath.Join(dir, "logs", "boot.log"), "OTA_LOG_MAX": "100",
+		"OTA_AGENT_RUNS": "8", "OTA_AGENT_STABLE": "3600",
+	}, "agent-loop-stop", 60*time.Second)
+	for _, f := range []string{"boot.log", "boot.log.1"} {
+		if fi, err := os.Stat(filepath.Join(dir, "logs", f)); err != nil || fi.Size() > 300 {
+			t.Errorf("%s: %v, %v", f, fi, err)
+		}
+	}
+}
+
+// The stick's files are written without their owner: FAT keeps none, and cp
+// fails over it as root. The cp of this test refuses to preserve anything.
+// TRLC-LINKS: REQ-SDS-176
+func TestTheStickIsWrittenWithoutOwners(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make")
+	}
+	dir := t.TempDir()
+	dist, bin, mnt := filepath.Join(dir, "dist"), filepath.Join(dir, "bin"), filepath.Join(dir, "mnt")
+	writeStub(t, filepath.Join(dist, "agent-arm"), "exit 0")
+	cmd := exec.CommandContext(t.Context(), "make", "-C", "..", "-o", "agent", "-o", "otactl", "dist", "DIST="+dist)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make dist: %v\n%s", err, out)
+	}
+	cp, err := exec.LookPath("cp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStub(t, filepath.Join(bin, "cp"), `case "$1" in -*[ap]*) echo "cp: failed to preserve ownership" >&2; exit 1 ;; esac; exec `+cp+` "$@"`)
+	if err := os.MkdirAll(mnt, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.CommandContext(t.Context(), "/bin/sh", "-c", `. ../mkstick.sh > /dev/null; tree=$1 appbin=$1/ota/agent.A; write_files "$2"; verify "$2"`,
+		"../mkstick.sh", filepath.Join(dist, "stick"), mnt)
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }

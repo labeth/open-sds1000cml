@@ -161,6 +161,37 @@ func TestPeakCaptureAboutAMark(t *testing.T) {
 	}
 }
 
+// A crossing from before the capture never triggers it, however long the wait: past
+// 2^31 words on (37 min at 500 us/div), where its 32-bit word is as near the stream's
+// end from the other side, and past 2^32, where it is the same word again.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
+func TestAnOldMarkNeverTriggersPeakDetect(t *testing.T) {
+	b, m, p, _ := newPeakBoard(t)
+	stagePeak(t, b, 500e-6, hal.Rising)
+	a, ctx := b.Acquirer(), context.Background()
+	if err := a.Arm(); err != nil {
+		t.Fatal(err)
+	}
+	p.add(40000, 100, 101)
+	mark := uint64(39000)
+	m.marks.RiseCount, m.marks.RiseWord = 1, uint32(mark)
+	look := func(end uint64) (hal.Status, error) { // the stream has run on to end
+		t.Helper()
+		p.first = end - uint64(len(p.words)/4)
+		return a.Wait(ctx, 0)
+	}
+	for _, end := range []uint64{40000, 80000, mark + 1<<31 - 1, mark + 1<<31 + 1, mark + 3<<30, mark + 1<<32 - 1, mark + 1<<32 + 100, mark + 1<<33} {
+		if st, err := look(end); !errors.Is(err, hal.ErrTimeout) || st.Triggered {
+			t.Fatalf("%d words on: %+v, %v", end-mark, st, err)
+		}
+	}
+	p.add(50000, 100, 101) // and a new one does
+	m.marks.RiseCount, m.marks.RiseWord = 2, uint32(mark+1<<33+40000)
+	if st, err := a.Wait(ctx, 0); err != nil || !st.Triggered || st.Forced {
+		t.Fatalf("a new crossing: %+v, %v", st, err)
+	}
+}
+
 // Peak detect says why it is not to be had, and is never another mode in silence: the
 // memory, the trigger.
 // TRLC-LINKS: REQ-SDS-010

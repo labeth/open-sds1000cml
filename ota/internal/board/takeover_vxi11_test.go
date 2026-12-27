@@ -676,6 +676,30 @@ func TestReclaimLeavesAnotherModelAlone(t *testing.T) {
 	}
 }
 
+// An agent that has not inherited the bus kills nothing on a scope that is
+// marked taken over: not even STOP is sent, and the log says why. A scope
+// without its factory app and without the descriptor is dead until power-on.
+// TRLC-LINKS: REQ-SDS-027
+func TestReclaimWithoutTheBusKillsNothing(t *testing.T) {
+	stopped := false
+	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
+		stopped = true
+		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
+	})
+	_, b, gpmcPath := takeoverAgent(t, &fakeGpmc{versionOK: true, idle: true})
+	pid := spawnGpmcHolder(t, b, gpmcPath)
+	b.gpmcFD = -1
+	res := &agent.TakeoverResult{Candidates: b.VendorHolders()}
+	b.Reclaim(res)
+	time.Sleep(200 * time.Millisecond)
+	if !res.Foreign || !fdinherit.Alive(pid) || stopped {
+		t.Errorf("foreign %v, factory app alive %v, STOP sent %v", res.Foreign, fdinherit.Alive(pid), stopped)
+	}
+	if !strings.Contains(res.Summary(), "no inherited /dev/Gpmc") {
+		t.Errorf("the reason is missing: %q", res.Summary())
+	}
+}
+
 // spawnSlotApp starts a program from slot A that holds path open and is no
 // child of this process, as an app that an earlier agent left running.
 // TRLC-LINKS: REQ-SDS-027
@@ -712,4 +736,34 @@ func spawnSlotApp(t *testing.T, b *Board, path string) int {
 		}
 	}
 	return pid
+}
+
+// A reclaim that kills the factory app looks after the network as a takeover
+// does; one that finds nothing to kill leaves it alone.
+// TRLC-LINKS: REQ-SDS-027
+func TestReclaimLooksAfterTheNetwork(t *testing.T) {
+	swapVxiDial(t, func(_ string, _ time.Duration) (*vxi11.Client, error) {
+		return nil, errors.New("vxi11: portmap dial: connection refused (test)")
+	})
+	ch := make(chan []string, 2)
+	old := reassertNetworkFn
+	reassertNetworkFn = func(_ *Board, ips []string) { ch <- ips }
+	t.Cleanup(func() { reassertNetworkFn = old })
+	for _, holder := range []bool{true, false} {
+		_, b, gpmcPath := takeoverAgent(t, &fakeGpmc{versionOK: true, idle: true})
+		if holder {
+			spawnGpmcHolder(t, b, gpmcPath)
+		}
+		b.Reclaim(&agent.TakeoverResult{Candidates: b.VendorHolders()})
+		select {
+		case <-ch:
+			if !holder {
+				t.Error("nothing was killed and the network is changed")
+			}
+		case <-time.After(time.Second):
+			if holder {
+				t.Error("the address is not looked after")
+			}
+		}
+	}
 }

@@ -289,12 +289,14 @@ requirements:
   appliesTo:
   - FU-APP-ENGINE
   notes: Source-derived contract; source presence is not evidence of a passing hardware qualification. A web page's
-    decoded capture ends on the scope's run-control keys, DEFAULT SETUP and a page's Run, Run/Stop and Single, and
+    decoded capture ends on the scope's run-control keys, DEFAULT SETUP, a page's Run, Run/Stop and Single and SCPI's TRMD, ARM and STOP, and
     by itself after 2 minutes without a client call; the LCD names it while it holds the acquisition. The registered
     matchers are the FPGA images' protocol matchers (ADR-SERIAL-HARDWARE-TRIGGER); the engine plans them from the
     request and the levels and rates it learns from the captures, and software decoding only places the trigger
     point on the match. SPI's and I2C's two lines are each sliced at the level learned on its own channel, at that
     channel's V/div and offset (ADR-LINE-LEVELS).
+    An ARINC 429 stream starts on the slicer levels of the decode it is started from, else on the ones the bus
+    trigger learned.
   verificationMethods:
   - inspection
   - test
@@ -1369,8 +1371,9 @@ requirements:
     require independently identified device evidence.
 - id: REQ-SDS-089
   title: Settings snapshot persistence
-  text: The instrument shall persist versioned setup snapshots and fall back to defaults when a snapshot cannot
-    be loaded.
+  text: The instrument shall persist versioned setup snapshots, take one saved by release 1.5.1 with the meaning
+    it had there, refuse one of a newer version in words and leave it unchanged, and fall back to defaults when
+    a snapshot cannot be loaded.
   status: implemented
   realizes:
   - CAP-SDS-SETTINGS
@@ -3210,7 +3213,8 @@ requirements:
   title: Decoded stream of the protocols beyond the first ten
   text: The instrument shall stream each protocol of REQ-SDS-232 to REQ-SDS-236 into the decoded-stream transcript,
     gap-free where its shortest feature spans three and a half buckets of the gap-free stream, and as back-to-back
-    records otherwise, and show which of the two it streams in.
+    records otherwise, show which of the two it streams in, and say in the transcript each stretch of the stream
+    that was not decoded, at its place and with its size.
   status: implemented
   realizes:
   - CAP-SDS-PROTOCOL-DECODE

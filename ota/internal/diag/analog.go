@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -483,11 +482,22 @@ func (bn *bench) frontEndTests(ch int) FrontEndResult {
 // each sweep's pattern for every ball that moved (0, 1, or ~ toggling), with
 // both channels centred, with C1 railed and with C2 railed. A ball toggling
 // on the square that stops when a channel is railed is that channel's
-// comparator.
+// comparator. The relay word gives the comparators one channel at a time
+// (spec 02): the sweeps run once with each as the source.
 type TriggerResult struct {
 	Comparator [2]string            `json:"comparator_ball"`
-	Patterns   map[string][3]string `json:"patterns,omitempty"`
+	Patterns   map[string][3]string `json:"patterns,omitempty"`    // C1 the trigger's source
+	PatternsC2 map[string][3]string `json:"patterns_c2,omitempty"` // C2 its source
 	Error      string               `json:"error,omitempty"`
+}
+
+// patterns is the sweeps' patterns with channel ch the trigger's source.
+// TRLC-LINKS: REQ-SDS-290
+func (r TriggerResult) patterns(ch int) map[string][3]string {
+	if ch == 1 {
+		return r.PatternsC2
+	}
+	return r.Patterns
 }
 
 // The trigger level DAC (spec 05 §2): lane A 0x14/0x34, its mirror lane B
@@ -508,15 +518,42 @@ func setTrigLevel(b regBus, code uint16) error {
 	return nil
 }
 
-// triggerTests sweeps the trigger level across its DAC with both channels
-// at their signal detents, centred, and again with C1 and with C2 railed,
-// recording each non-converter ball's level or toggling at every step.
+// triggerTests finds each channel's comparator: the ball that toggles on the
+// square at the levels within it with the channel the trigger's source, and
+// stops when that channel, but not the other, is railed.
 // TRLC-LINKS: REQ-SDS-290
 func (bn *bench) triggerTests(balls []Ball, det [2]int, centre [2]uint16) TriggerResult {
-	r := TriggerResult{Patterns: map[string][3]string{}}
-	if err := bn.apply(fe{det: det}); err != nil {
+	var r TriggerResult
+	var err error
+	if r.Patterns, err = bn.triggerSweeps(balls, det, centre, 0); err == nil {
+		r.PatternsC2, err = bn.triggerSweeps(balls, det, centre, 1)
+	}
+	if err != nil {
 		r.Error = err.Error()
 		return r
+	}
+	for ch := range 2 {
+		pat := r.patterns(ch)
+		for _, ball := range keysOf3(pat) {
+			if p := pat[ball]; r.Comparator[ch] == "" && band(p[0]) && !band(p[ch+1]) && band(p[2-ch]) {
+				r.Comparator[ch] = ball
+			}
+		}
+	}
+	if len(r.Patterns)+len(r.PatternsC2) == 0 {
+		r.Error = "no ball followed the trigger level"
+	}
+	return r
+}
+
+// triggerSweeps sweeps the trigger level across its DAC with channel src the
+// trigger's source and both channels at their signal detents, centred, and
+// again with C1 and with C2 railed, recording each non-converter ball's level
+// or toggling at every step. It returns the balls that moved.
+// TRLC-LINKS: REQ-SDS-290
+func (bn *bench) triggerSweeps(balls []Ball, det [2]int, centre [2]uint16, src int) (map[string][3]string, error) {
+	if err := bn.apply(fe{det: det, trgSrc: src}); err != nil {
+		return nil, err
 	}
 	pat := map[int]*[3][]byte{}
 	for run := range 3 {
@@ -532,18 +569,15 @@ func (bn *bench) triggerTests(balls []Ball, det [2]int, centre [2]uint16) Trigge
 		bn.sleep(dacSettle)
 		for step := range 33 {
 			if err := setTrigLevel(bn.b, uint16(min(step*2048, 0xffff))); err != nil {
-				r.Error = err.Error()
-				return r
+				return nil, err
 			}
 			bn.sleep(3 * time.Millisecond)
 			if err := bn.p.gate(probeClockHz / 50); err != nil {
-				r.Error = err.Error()
-				return r
+				return nil, err
 			}
 			e0, e1, live, err := bn.p.flags()
 			if err != nil {
-				r.Error = err.Error()
-				return r
+				return nil, err
 			}
 			for i, bl := range balls {
 				if bl.Group == "adc" || bl.Group == "clock" || bl.Group == "sram" {
@@ -565,30 +599,17 @@ func (bn *bench) triggerTests(balls []Ball, det [2]int, centre [2]uint16) Trigge
 	}
 	_ = setOffsetDAC(bn.b, 0, centre[0])
 	_ = setOffsetDAC(bn.b, 1, centre[1])
-	keys := make([]int, 0, len(pat))
-	for i := range pat {
-		keys = append(keys, i)
+	out := map[string][3]string{}
+	moved := func(s string) bool {
+		return strings.Contains(s, "~") || strings.Contains(s, "0") && strings.Contains(s, "1")
 	}
-	sort.Ints(keys)
-	for _, i := range keys {
-		p := [3]string{string(pat[i][0]), string(pat[i][1]), string(pat[i][2])}
-		moved := func(s string) bool {
-			return strings.Contains(s, "~") || strings.Contains(s, "0") && strings.Contains(s, "1")
-		}
-		if !moved(p[0]) && !moved(p[1]) && !moved(p[2]) {
-			continue
-		}
-		r.Patterns[balls[i].Ball] = p
-		for ch := range 2 {
-			if r.Comparator[ch] == "" && band(p[0]) && !band(p[ch+1]) && band(p[2-ch]) {
-				r.Comparator[ch] = balls[i].Ball
-			}
+	for i, runs := range pat {
+		p := [3]string{string(runs[0]), string(runs[1]), string(runs[2])}
+		if moved(p[0]) || moved(p[1]) || moved(p[2]) {
+			out[balls[i].Ball] = p
 		}
 	}
-	if len(r.Patterns) == 0 {
-		r.Error = "no ball followed the trigger level"
-	}
-	return r
+	return out, nil
 }
 
 // band reports whether a sweep pattern toggles at two or more consecutive
@@ -680,7 +701,7 @@ func (bn *bench) edgeTests(ch, ball, det int, centre, level uint16) EdgeResult {
 	const n = 80
 	r := EdgeResult{}
 	for i, on := range []bool{false, true} {
-		s := fe{det: [2]int{6, 6}}
+		s := fe{det: [2]int{6, 6}, trgSrc: ch}
 		s.det[ch] = det
 		s.bwl[ch] = on
 		if err := bn.apply(s); err != nil {

@@ -2,23 +2,23 @@
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87701
+header Content-Length: 87744
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "a04e603beacb0612"
+header Etag: "d2a486c23f15e34d"
 header Vary: Accept-Encoding
-body: 87701 bytes, sha256 6e26bf471048d93be6a6791b4d9918ec1311dbc3c042a384036a0ef6ae52322a
+body: 87744 bytes, sha256 dbc94e771e9d7de57fa4f959a3d4befecaa76ce8380a31e07eb6eab285a0fccf
 
 === GET /remote
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 1665
+header Content-Length: 1715
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "e79b1f88fa07ded9"
+header Etag: "b6a2d951d4a55cf6"
 header Vary: Accept-Encoding
-body: 1665 bytes, sha256 4420544df4b021906c8167e644d6fe7e02fdc86383dd96fbbb77e0e76c53f417
+body: 1715 bytes, sha256 2cc200ab7e877351b4ad8c980a7410fea6c9670d85fed9c35494f7a546188d1e
 00000000  3c 21 64 6f 63 74 79 70  65 20 68 74 6d 6c 3e 0a  |<!doctype html>.|
 00000010  3c 68 74 6d 6c 20 6c 61  6e 67 3d 22 65 6e 22 3e  |<html lang="en">|
 00000020  0a 3c 68 65 61 64 3e 0a  3c 6d 65 74 61 20 63 68  |.<head>.<meta ch|
@@ -94,36 +94,39 @@ body: 1665 bytes, sha256 4420544df4b021906c8167e644d6fe7e02fdc86383dd96fbbb77e0e
 00000480  22 3e 0a 3c 2f 68 65 61  64 3e 0a 3c 62 6f 64 79  |">.</head>.<body|
 00000490  3e 0a 3c 64 69 76 20 69  64 3d 22 61 70 70 22 3e  |>.<div id="app">|
 000004a0  3c 2f 64 69 76 3e 0a 3c  73 63 72 69 70 74 20 73  |</div>.<script s|
-000004b0  72 63 3d 22 72 65 6d 6f  74 65 5f 63 6f 72 65 2e  |rc="remote_core.|
-000004c0  6a 73 3f 76 3d 61 30 63  65 31 34 37 32 36 32 62  |js?v=a0ce147262b|
-000004d0  36 65 30 32 39 22 3e 3c  2f 73 63 72 69 70 74 3e  |6e029"></script>|
-000004e0  0a 3c 73 63 72 69 70 74  20 73 72 63 3d 22 72 65  |.<script src="re|
-000004f0  6d 6f 74 65 5f 75 69 2e  6a 73 3f 76 3d 34 61 37  |mote_ui.js?v=4a7|
-00000500  38 39 33 37 62 30 36 35  35 30 31 61 62 22 3e 3c  |8937b065501ab"><|
-00000510  2f 73 63 72 69 70 74 3e  0a 3c 73 63 72 69 70 74  |/script>.<script|
-00000520  20 73 72 63 3d 22 72 65  6d 6f 74 65 5f 6e 65 74  | src="remote_net|
-00000530  2e 6a 73 3f 76 3d 61 38  32 32 39 32 37 38 31 66  |.js?v=a82292781f|
-00000540  62 38 34 32 38 35 22 3e  3c 2f 73 63 72 69 70 74  |b84285"></script|
-00000550  3e 0a 3c 73 63 72 69 70  74 20 73 72 63 3d 22 73  |>.<script src="s|
-00000560  6f 75 6e 64 2e 6a 73 3f  76 3d 62 36 38 63 65 65  |ound.js?v=b68cee|
-00000570  65 65 39 33 61 33 31 33  35 34 22 3e 3c 2f 73 63  |ee93a31354"></sc|
-00000580  72 69 70 74 3e 0a 3c 73  63 72 69 70 74 20 73 72  |ript>.<script sr|
-00000590  63 3d 22 73 6f 75 6e 64  5f 77 6f 72 6b 6c 65 74  |c="sound_worklet|
-000005a0  2e 6a 73 3f 76 3d 64 61  61 35 64 30 34 63 36 39  |.js?v=daa5d04c69|
-000005b0  33 33 36 62 65 34 22 3e  3c 2f 73 63 72 69 70 74  |336be4"></script|
-000005c0  3e 0a 3c 73 63 72 69 70  74 20 73 72 63 3d 22 73  |>.<script src="s|
-000005d0  6f 75 6e 64 5f 63 6c 69  65 6e 74 2e 6a 73 3f 76  |ound_client.js?v|
-000005e0  3d 37 38 63 65 33 30 38  63 63 66 61 38 63 30 31  |=78ce308ccfa8c01|
-000005f0  35 22 3e 3c 2f 73 63 72  69 70 74 3e 0a 3c 73 63  |5"></script>.<sc|
-00000600  72 69 70 74 20 73 72 63  3d 22 72 65 6d 6f 74 65  |ript src="remote|
-00000610  5f 73 6f 75 6e 64 2e 6a  73 3f 76 3d 65 63 65 61  |_sound.js?v=ecea|
-00000620  33 32 38 64 65 36 62 64  38 34 35 63 22 3e 3c 2f  |328de6bd845c"></|
-00000630  73 63 72 69 70 74 3e 0a  3c 73 63 72 69 70 74 20  |script>.<script |
-00000640  73 72 63 3d 22 72 65 6d  6f 74 65 5f 61 70 70 2e  |src="remote_app.|
-00000650  6a 73 3f 76 3d 65 66 39  33 62 65 61 65 39 35 34  |js?v=ef93beae954|
-00000660  34 65 30 61 65 22 3e 3c  2f 73 63 72 69 70 74 3e  |4e0ae"></script>|
-00000670  0a 3c 2f 62 6f 64 79 3e  0a 3c 2f 68 74 6d 6c 3e  |.</body>.</html>|
-00000680  0a                                                |.|
+000004b0  72 63 3d 22 61 73 6b 2e  6a 73 3f 76 3d 38 64 39  |rc="ask.js?v=8d9|
+000004c0  30 34 34 64 66 62 65 34  36 32 35 39 61 22 3e 3c  |044dfbe46259a"><|
+000004d0  2f 73 63 72 69 70 74 3e  0a 3c 73 63 72 69 70 74  |/script>.<script|
+000004e0  20 73 72 63 3d 22 72 65  6d 6f 74 65 5f 63 6f 72  | src="remote_cor|
+000004f0  65 2e 6a 73 3f 76 3d 63  34 33 30 62 62 34 35 63  |e.js?v=c430bb45c|
+00000500  35 66 33 66 61 61 35 22  3e 3c 2f 73 63 72 69 70  |5f3faa5"></scrip|
+00000510  74 3e 0a 3c 73 63 72 69  70 74 20 73 72 63 3d 22  |t>.<script src="|
+00000520  72 65 6d 6f 74 65 5f 75  69 2e 6a 73 3f 76 3d 34  |remote_ui.js?v=4|
+00000530  61 37 38 39 33 37 62 30  36 35 35 30 31 61 62 22  |a78937b065501ab"|
+00000540  3e 3c 2f 73 63 72 69 70  74 3e 0a 3c 73 63 72 69  |></script>.<scri|
+00000550  70 74 20 73 72 63 3d 22  72 65 6d 6f 74 65 5f 6e  |pt src="remote_n|
+00000560  65 74 2e 6a 73 3f 76 3d  34 65 62 32 62 34 32 34  |et.js?v=4eb2b424|
+00000570  64 30 64 66 38 38 36 66  22 3e 3c 2f 73 63 72 69  |d0df886f"></scri|
+00000580  70 74 3e 0a 3c 73 63 72  69 70 74 20 73 72 63 3d  |pt>.<script src=|
+00000590  22 73 6f 75 6e 64 2e 6a  73 3f 76 3d 62 36 38 63  |"sound.js?v=b68c|
+000005a0  65 65 65 65 39 33 61 33  31 33 35 34 22 3e 3c 2f  |eeee93a31354"></|
+000005b0  73 63 72 69 70 74 3e 0a  3c 73 63 72 69 70 74 20  |script>.<script |
+000005c0  73 72 63 3d 22 73 6f 75  6e 64 5f 77 6f 72 6b 6c  |src="sound_workl|
+000005d0  65 74 2e 6a 73 3f 76 3d  64 61 61 35 64 30 34 63  |et.js?v=daa5d04c|
+000005e0  36 39 33 33 36 62 65 34  22 3e 3c 2f 73 63 72 69  |69336be4"></scri|
+000005f0  70 74 3e 0a 3c 73 63 72  69 70 74 20 73 72 63 3d  |pt>.<script src=|
+00000600  22 73 6f 75 6e 64 5f 63  6c 69 65 6e 74 2e 6a 73  |"sound_client.js|
+00000610  3f 76 3d 33 65 37 39 30  66 61 65 61 32 30 36 36  |?v=3e790faea2066|
+00000620  36 66 36 22 3e 3c 2f 73  63 72 69 70 74 3e 0a 3c  |6f6"></script>.<|
+00000630  73 63 72 69 70 74 20 73  72 63 3d 22 72 65 6d 6f  |script src="remo|
+00000640  74 65 5f 73 6f 75 6e 64  2e 6a 73 3f 76 3d 35 63  |te_sound.js?v=5c|
+00000650  39 61 62 34 36 33 39 65  33 39 39 33 66 37 22 3e  |9ab4639e3993f7">|
+00000660  3c 2f 73 63 72 69 70 74  3e 0a 3c 73 63 72 69 70  |</script>.<scrip|
+00000670  74 20 73 72 63 3d 22 72  65 6d 6f 74 65 5f 61 70  |t src="remote_ap|
+00000680  70 2e 6a 73 3f 76 3d 33  38 38 30 38 31 36 62 66  |p.js?v=3880816bf|
+00000690  37 65 31 38 35 39 31 22  3e 3c 2f 73 63 72 69 70  |7e18591"></scrip|
+000006a0  74 3e 0a 3c 2f 62 6f 64  79 3e 0a 3c 2f 68 74 6d  |t>.</body>.</htm|
+000006b0  6c 3e 0a                                          |l>.|
 
 === GET /r
 status 302
@@ -145,11 +148,11 @@ body: 30 bytes, sha256 b7419965e3b91642ef8efe43a592b3b4e0b6d4fb4c5eb416f8bc11ad4
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 64569
+header Content-Length: 67356
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "1761def5a1903f6a"
+header Etag: "d35c403a423e846f"
 header Vary: Accept-Encoding
-body: 64569 bytes, sha256 ff702f7f3fef853acb4d654c48fc25a318470ea0cd43b776f923a91dcdc81e6a
+body: 67356 bytes, sha256 0eb6e0209214539d115decb97cc45e294d344ce05cbb08cb7efc495e5f171334
 
 === GET /base.css
 status 200
@@ -497,9 +500,9 @@ header Accept-Ranges: bytes
 header Cache-Control: no-cache
 header Content-Encoding: gzip
 header Content-Type: text/javascript; charset=utf-8
-header Etag: "1761def5a1903f6a-gz"
+header Etag: "d35c403a423e846f-gz"
 header Vary: Accept-Encoding
-gzip body: 64569 bytes, sha256 ff702f7f3fef853acb4d654c48fc25a318470ea0cd43b776f923a91dcdc81e6a
+gzip body: 67356 bytes, sha256 0eb6e0209214539d115decb97cc45e294d344ce05cbb08cb7efc495e5f171334
 
 === GET /remote-awake.mp4
 request header Range: bytes=0-15
@@ -518,12 +521,12 @@ request header If-None-Match: "x"
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87701
+header Content-Length: 87744
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "a04e603beacb0612"
+header Etag: "d2a486c23f15e34d"
 header Vary: Accept-Encoding
-body: 87701 bytes, sha256 6e26bf471048d93be6a6791b4d9918ec1311dbc3c042a384036a0ef6ae52322a
+body: 87744 bytes, sha256 dbc94e771e9d7de57fa4f959a3d4befecaa76ce8380a31e07eb6eab285a0fccf
 
 === GET /debug/pprof/
 status 200

@@ -11,6 +11,7 @@ import (
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/scopeweb"
 	"github.com/labeth/open-dso-core/streamview"
+	"github.com/labeth/open-dso-core/uimodel"
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
@@ -28,6 +29,7 @@ type (
 		SincePublish() time.Duration
 		ForceTrigger()
 		LeaseMoments(time.Duration) bool
+		LeaseSamples(time.Duration)
 	}
 	webScopeParts interface {
 		scpiScopeParts
@@ -57,10 +59,10 @@ type (
 	}
 	panelParts interface {
 		InjectButtonWait(string, time.Duration) bool
-		CursorState() (bool, int, [2]float64, [2]float64)
+		CursorReadout(int) uimodel.CursorReadout
 		CursorsOn() bool
 		SetCursorsOn(bool)
-		SetMeasOn(bool)
+		AddMeas(string, int) bool
 		TraceOn(int) bool
 		SetTraceOn(int, bool)
 		ClearMask()
@@ -107,6 +109,7 @@ type (
 		LeaseViewWindow(engine.ViewSurface, float64, float64, int, time.Duration)
 		AskView(surface int)
 		LeaseMoments(time.Duration) bool
+		LeaseSamplesFor(string, time.Duration)
 	}
 )
 

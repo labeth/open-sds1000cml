@@ -157,8 +157,8 @@ func TestClientTapRing(t *testing.T) {
 		tp.append(raw, index, false, true)
 		index += 16 * 16384
 	}
-	if !bytes.Equal(first, cw.Chunks[0].Enc) || tp.dropped == 0 {
-		t.Fatalf("the owner wrote over a pinned read (%d dropped)", tp.dropped)
+	if !bytes.Equal(first, cw.Chunks[0].Enc) || tp.written == index {
+		t.Fatalf("the owner wrote over a pinned read (words to %d of %d in the ring)", tp.written, index)
 	}
 	release()
 	if len(tp.pins) != 0 {
@@ -213,10 +213,7 @@ func clientTestStream(t *testing.T, proto int, p SerialParams, pushN int) *softS
 	}
 	s.setTiming(plan)
 	s.newDecoder(int(quiet/s.sampleS), int((longest+quiet)/s.sampleS))
-	lead := int(decode.StreamLead(name, float64(p.Baud)) / s.sampleS)
-	s.setLead(lead)
-	s.leadWords = lead/16 + 2
-	s.keepWords = int(quiet/s.sampleS)/16 + s.leadWords + 2
+	s.setRest(name, float64(p.Baud), quiet)
 	s.pushN = pushN
 	return s
 }
@@ -509,6 +506,101 @@ func TestClientDecodeHandover(t *testing.T) {
 		e.ctap.mu.Unlock()
 		if !e.softClientMode(s3) || s3.phase != softDone || s3.err == nil {
 			t.Fatalf("an over-budget stream goes on without its page: phase %v err %v", s3.phase, s3.err)
+		}
+	})
+}
+
+// What is lost between the stream and its transcript is said there, with its
+// size: the frame a page's taking over cuts in two, the words the page did not
+// get, and those it had not decoded when the stream ended; a line at rest loses
+// nothing.
+// TRLC-LINKS: REQ-SDS-018, REQ-SDS-240
+func TestClientLossesAreSaid(t *testing.T) {
+	withBitsImage(t, func() {
+		p := SerialParams{Proto: core.SerLIN, Baud: 19200, Threshold: 90, HaveThr: true}
+		quiet, busy := make([]byte, 4*4096), make([]byte, 4*64)
+		for i := range quiet {
+			quiet[i] = 0xFF
+		}
+		for i := range busy {
+			busy[i] = 0xFF * uint8(i/32&1)
+		}
+		losses := func(s *softStream) (counts []uint32, at []uint64) {
+			for _, ev := range s.events {
+				if ev.Kind == sramcapture.EventLoss {
+					counts, at = append(counts, ev.Count), append(at, ev.Sample)
+				}
+			}
+			return counts, at
+		}
+		start := func(before ...[]byte) (*DecodedStreams, *softStream) {
+			e := testStreams(t.Logf, nil)
+			s := clientTestStream(t, core.SerLIN, p, 1<<20)
+			for _, w := range before {
+				e.softIn(s, w)
+			}
+			e.LeaseClientDecode()
+			if e.softClientMode(s); !s.client {
+				t.Fatal("the page does not take the decode")
+			}
+			return e, s
+		}
+		// taken over inside a frame, and on a line at rest
+		_, s := start(quiet, busy)
+		if n, at := losses(s); len(n) != 1 || n[0] < 40 || n[0] > 64 || at[0] >= s.ord(s.dec.Next()) {
+			t.Errorf("taken over inside a frame: lost %v at %v", n, at)
+		}
+		_, s = start(quiet, busy, quiet)
+		if n, _ := losses(s); len(n) != 0 {
+			t.Errorf("taken over at rest: lost %v", n)
+		}
+		// a stream that lost words: the page meets the gap and says it
+		e, s := start(quiet)
+		at := s.dec.Next()
+		e.softIn(s, busy)
+		s.lossDue, s.sessAt, s.sessBase = true, time.Now().Add(-time.Second), at
+		s.noteLost(time.Now(), true)
+		if n, _ := losses(s); len(n) != 0 {
+			t.Errorf("the scope says the loss beside the page: %v", n)
+		}
+		next := s.dec.Next()
+		e.softIn(s, busy)
+		cw, release := e.ReadClientWords(0, 1<<20, 0, nil)
+		release()
+		if len(cw.Chunks) != 2 || cw.Chunks[1].Index != next || next <= at+16*64 || cw.Decoded != at {
+			t.Fatalf("the page's words after a loss: %+v", cw)
+		}
+		gap := (next - at) / 16
+		// it ends with nothing of that decoded
+		e.softClientEnd(s, "ended")
+		if n, from := losses(s); len(n) != 1 || uint64(n[0]) != gap+64 || from[0] != s.ord(at) {
+			t.Errorf("ended with %d words unread: lost %v at %v, want at %d", gap+64, n, from, s.ord(at))
+		}
+		// the page's own loss keeps its size
+		e, s = start(quiet)
+		at = s.dec.Next()
+		e.softIn(s, busy)
+		f := []decode.StreamFrame{{I0: at + 31, I1: at + 40, Spans: []decode.StreamSpan{{I0: at + 31, Kind: "loss", Val: 7}}}}
+		if err := e.PostClientFrames(clientFramesBody(s.id.Epoch, at+16*64, f)); err != nil {
+			t.Fatal(err)
+		}
+		e.softIn(s, quiet)
+		e.softClientEnd(s, "ended")
+		if n, from := losses(s); !reflect.DeepEqual(n, []uint32{7}) || from[0] != s.ord(at+31) {
+			t.Errorf("the page lost 7 words, the line then at rest: %v at %v", n, from)
+		}
+		// the page goes away: what it had not decoded is lost where it lay
+		e, s = start(quiet)
+		at = s.dec.Next()
+		e.softIn(s, busy)
+		e.ctap.mu.Lock()
+		e.ctap.lease = time.Now().Add(-2 * core.ClientLease)
+		e.ctap.mu.Unlock()
+		if e.softClientMode(s); s.client {
+			t.Fatal("the scope does not take the decode back")
+		}
+		if n, from := losses(s); !reflect.DeepEqual(n, []uint32{64}) || from[0] != s.ord(at) {
+			t.Errorf("handed back with 64 words undecoded: lost %v at %v, want at %d", n, from, s.ord(at))
 		}
 	})
 }

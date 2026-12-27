@@ -5,12 +5,15 @@ package diag
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	core "github.com/labeth/open-dso-core/supervisor/diag"
 )
@@ -131,5 +134,27 @@ func TestRegisterMap(t *testing.T) {
 	}
 	if !strings.Contains(txt, "0x00ce,0x00d9  0(vdiv) 1(vdiv)") {
 		t.Fatalf("table:\n%s", txt)
+	}
+}
+
+// A step that the factory app answers before its register writes are seen is
+// over when the tracer ends: the answer is not waited for twice.
+// TRLC-LINKS: REQ-SDS-285
+func TestAnAnsweredStepIsNotWaitedFor(t *testing.T) {
+	tracer := filepath.Join(t.TempDir(), "tracer")
+	if err := os.WriteFile(tracer, []byte("#!/bin/sh\necho ready\nread _\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	app := exec.CommandContext(t.Context(), "sleep", "60")
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Process.Kill(); _ = app.Wait() }()
+	s := &stick{c: &core.Collection{Self: tracer}}
+	for _, want := range []error{nil, errors.New("refused")} {
+		start := time.Now()
+		if err := s.window(app.Process.Pid, "trace", func() error { return want }); !errors.Is(err, want) || time.Since(start) > 10*time.Second {
+			t.Errorf("answered %v: %v after %v", want, err, time.Since(start))
+		}
 	}
 }

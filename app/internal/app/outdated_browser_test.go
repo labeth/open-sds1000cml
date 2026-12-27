@@ -38,7 +38,7 @@ func TestNoPaintPairsASettingWithOldNumbersBrowser(t *testing.T) {
 	defer srv.Close()
 	r.c.scpi.HandleLine([]byte("C1:VDIV 1V\n"))
 	r.c.scpi.HandleLine([]byte("TDIV 2US\n"))
-	cmd := exec.CommandContext(t.Context(), "node", "outdated_browser.mjs", srv.URL) //nolint:gosec // G204: the test's own server
+	cmd := exec.CommandContext(t.Context(), "node", "outdated_browser.mjs", srv.URL)
 	cmd.Dir = testenv.WebDir(t)
 	out, err := cmd.CombinedOutput()
 	t.Logf("outdated_browser.mjs:\n%s", out)

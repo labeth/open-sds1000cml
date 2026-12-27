@@ -4,11 +4,10 @@ package scpi
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-dso-core/uimodel/panel"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
 
@@ -93,11 +92,15 @@ func TestSettingsNothingAppliesAreRefused(t *testing.T) {
 // transferred record keeps the acquired codes.
 // TRLC-LINKS: REQ-SDS-024
 func TestCursorsOfAnInvertedChannel(t *testing.T) {
-	h, fs := newH(t)
-	h.disp = &fakeCursors{on: true, x: [2]float64{.25, .75}, y: [2]float64{.25, .75}}
-	fs.stats = engine.Stats{TdivS: 1e-6, TrigPosFrac: .5}
-	c := slices.Concat(slices.Repeat([]uint8{128}, 500), slices.Repeat([]uint8{203}, 500)) // 0 V and 3 V
-	fs.frame = &sample.Frame{SampleS: 1e-9, TriggerAt: 500, WinPoints: 1000, Traces: []sample.Trace{{Codes8: c, Valid: 1000}, {Ch: 1, Codes8: c, Valid: 1000}}}
+	h, p := panelHandler(t, func(i int) uint8 { // three divisions apart
+		if i < 1000 {
+			return 128
+		}
+		return 203
+	})
+	p.SetInverter(panel.Inverter2(h))
+	do(t, h, "TDIV 2US;C1:VDIV 1V")
+	placeCursors(t, p, "-4us", "4us")
 	volts := func() (at [2]float64, low float64) {
 		f := strings.Split(strings.TrimSpace(do(t, h, "C1:CRVA? HREL")), ",")
 		if len(f) != 5 {

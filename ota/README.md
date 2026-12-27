@@ -47,12 +47,16 @@ The app needs no knowledge of takeover, the watchdog, slots, or rollback.
 `otactl update-app <app>` stages a new app into the inactive slot; a stable run
 (`OTA_STABLE`) confirms it, a crash-loop (`OTA_MAXFAILS` failures) rolls back to
 the confirmed slot. When the confirmed slot itself crash-loops the agent keeps
-retrying it and stays reachable for an update.
+retrying it and stays reachable for an update. Without `agent-slots/confirmed`
+nothing is confirmed: a crash-loop then goes to the other slot, and the first
+stable run writes the file.
 
 An update is refused, with the reason, when it could cost the good version or is not for this scope:
 
 - while the running app is not confirmed yet, as the other slot is then the only one known to be good: wait
   `OTA_STABLE` seconds, or `activate` the confirmed slot first;
+- while no app is confirmed at all and the other slot holds one that has not failed: wait until the running app is
+  confirmed, or has failed and given way;
 - when the file is not this scope's app (or agent) for its processor;
 - while another update runs, and without its SHA-256.
 

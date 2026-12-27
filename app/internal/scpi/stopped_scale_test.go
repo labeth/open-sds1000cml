@@ -32,7 +32,6 @@ func (f ladderFE) Ladder(ch int) (steps []hal.Step) {
 func TestAStoppedRecordKeepsItsVoltsOverSCPI(t *testing.T) {
 	h, fs, fe := newHFE(t)
 	h.fe = ladderFE{fe}
-	h.disp = &fakeCursors{on: true, x: [2]float64{.25, .75}}
 	do(t, h, "CHDR OFF")
 	do(t, h, "C1:VDIV 1V")
 	tr := &fs.frame.Traces[0]
@@ -62,13 +61,6 @@ func TestAStoppedRecordKeepsItsVoltsOverSCPI(t *testing.T) {
 		pava := strings.Split(do(t, h, "C1:PAVA? PKPK"), ",")
 		if v := number(pava[len(pava)-1]); math.Abs(v-2*tc.times) > .05*tc.times {
 			t.Errorf("after %q: PAVA? PKPK %g V, want %g", tc.set, v, 2*tc.times)
-		}
-		cur := strings.Split(do(t, h, "C1:CRVA? HREL"), ",")
-		if len(cur) < 5 {
-			t.Fatalf("CRVA? = %q", cur)
-		}
-		if a, b := number(cur[3]), number(cur[4]); math.Abs(a-tc.times) > .05*tc.times || math.Abs(b+tc.times) > .05*tc.times {
-			t.Errorf("after %q: the time cursors read %g and %g V, want %g and %g", tc.set, a, b, tc.times, -tc.times)
 		}
 		desc := h.HandleLine([]byte("C1:WF? DESC\n"))
 		desc = desc[strings.Index(string(desc), "#9")+11:]

@@ -3,6 +3,7 @@
 package streams
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/labeth/open-dso-core/decodedlines"
@@ -11,8 +12,8 @@ import (
 	"github.com/labeth/open-sds1000cml/app/internal/sramcapture"
 )
 
-// Every protocol that streams through the FPGA's decoded events stops "on
-// error" in hardware: its stream's capture carries the decoder and a
+// Every protocol that streams through the FPGA's decoded events and whose
+// receiver reports errors stops "on error" in hardware: its stream's capture carries the decoder and a
 // sequence whose one element is the error token, so the first error the
 // decoder publishes once the record's history is in fires the trigger.
 // TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
@@ -36,10 +37,9 @@ func TestDecodedStreamOnErrorPlansTheErrorToken(t *testing.T) {
 	}{
 		{"general", SerialParams{Proto: core.SerUART, Baud: 115200, Bits: 8, Parity: "none"}},
 		{"general", SerialParams{Proto: core.SerMIDI, Baud: 31250}},
-		{"general", SerialParams{Proto: core.SerI2C, ChA: 0, ChB: 1}},
 		{"general", SerialParams{Proto: core.SerSPI, ChA: 0, ChB: 1, SPIClockHz: 1000000}},
 		{"packet", SerialParams{Proto: core.SerCAN, Baud: 500000}},
-		{"packet", SerialParams{Proto: core.SerARINC, Baud: 100000}},
+		{"packet", SerialParams{Proto: core.SerARINC, Baud: 100000, ARINCCodes: 0x8d72a15c}},
 		{"packet", SerialParams{Proto: core.SerFlexRay, Baud: 10000000}},
 		{"packet", SerialParams{Proto: core.SerMIL1553, Baud: 1000000}},
 		{"packet", SerialParams{Proto: core.SerSENT, TickNs: 3000, Nibbles: 6}},
@@ -47,7 +47,6 @@ func TestDecodedStreamOnErrorPlansTheErrorToken(t *testing.T) {
 		{"line", SerialParams{Proto: core.SerUSB, Baud: 12000000}},
 	} {
 		e := images[c.image]
-		e.h = arincHost{e.h, 0x8d72a15c}
 		p := c.p
 		p.Threshold, p.HaveThr, p.ThresholdB, p.HaveThrB = 128, true, 128, true
 		p.Addr, p.RW = -1, 2
@@ -66,17 +65,46 @@ func TestDecodedStreamOnErrorPlansTheErrorToken(t *testing.T) {
 	}
 }
 
-// arincHost is a board host whose bus trigger learned ARINC 429's slicer
-// aux: the board plans the stream's packet block with it.
-type arincHost struct {
-	decodedHost
-	aux uint32
+// I2C's receiver reports no errors: a stream to stop on one is refused in
+// words, not started to run for ever.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestI2CStreamOnErrorIsRefused(t *testing.T) {
+	_, err := testStreams(nil, nil).BeginDecodedStream(t.Context(), SerialParams{Proto: core.SerI2C, ChB: 1}, StreamOnError, 0)
+	if err == nil || !strings.Contains(err.Error(), "reports no errors") {
+		t.Fatalf("a stream to stop on an I2C error: %v", err)
+	}
 }
 
-// TRLC-LINKS: REQ-SDS-013
-func (h arincHost) arincAux() uint32 { return h.aux }
-
-// TRLC-LINKS: REQ-SDS-013
-func (h arincHost) planSerial(c *sramcapture.Config, serial SerialParams, fallbackNormal bool) {
-	h.board().PlanSerial(c, serial, fallbackNormal, h.aux)
+// An ARINC 429 stream is planned on the scope's own board host, on the slicer
+// levels it brings from the decode it starts from, or on the ones the bus
+// trigger learned; with neither it is not planned.
+// TRLC-LINKS: REQ-SDS-013, REQ-SDS-018
+func TestARINCStreamPlansOnTheRealHost(t *testing.T) {
+	const brought, learned = 0x8d72a15c, 0x9070a55a
+	plan := func(codes uint32, note uint32) (sramcapture.Config, error) {
+		e := testStreams(nil, nil)
+		if _, ok := e.h.(*boardHost); !ok {
+			t.Fatalf("the streams' host is a %T, not the scope's", e.h)
+		}
+		e.h.board().SetImageCaps(acq.Caps{Sequence: true, SequenceOnly: true, Packet: 1 << core.SerARINC})
+		if note != 0 {
+			e.h.board().NoteARINCAux(note)
+		}
+		return e.decodedStreamConfig(SerialParams{
+			Proto: core.SerARINC, Baud: 100000, Threshold: 128, HaveThr: true, Addr: -1, RW: 2, ARINCCodes: codes,
+			Pattern: []PatternElem{{Kind: core.PatternError}},
+		}, StreamManual)
+	}
+	for _, c := range []struct {
+		name               string
+		codes, noted, want uint32
+	}{{"brought", brought, 0, brought}, {"brought over older ones", brought, learned, brought}, {"learned by the trigger", 0, learned, learned}} {
+		cfg, err := plan(c.codes, c.noted)
+		if err != nil || !cfg.Packet.Enabled || cfg.Packet.Aux != c.want {
+			t.Errorf("%s: %v, packet block %+v, want levels %#x", c.name, err, cfg.Packet, c.want)
+		}
+	}
+	if cfg, err := plan(0, 0); err == nil {
+		t.Errorf("planned without levels: %+v", cfg.Packet)
+	}
 }

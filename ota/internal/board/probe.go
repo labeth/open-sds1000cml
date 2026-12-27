@@ -67,7 +67,7 @@ func (b *Board) probe(readGpmc, takenOver bool) ProbeReport {
 		"watchdog": "ls -l /dev/watchdog* 2>/dev/null; cat /sys/class/watchdog/watchdog0/timeout 2>/dev/null; cat /sys/class/watchdog/watchdog0/nowayout 2>/dev/null",
 		"inittab":  "cat /etc/inittab 2>/dev/null | head -40",
 		"busybox":  "busybox 2>&1 | sed -n '1,3p'; echo ---; busybox --list 2>/dev/null | tr '\\n' ' '",
-		"devmem":   "cat /sys/kernel/security/lsm 2>/dev/null; grep -i strict /proc/config.gz 2>/dev/null; echo done",
+		"devmem":   "cat /sys/kernel/security/lsm 2>/dev/null; zcat /proc/config.gz 2>/dev/null | grep -i devmem; echo done",
 	} {
 		wg.Go(func() {
 			out, _ := agent.RunShell(script, 6*time.Second)

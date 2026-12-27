@@ -106,6 +106,10 @@ type Handler struct {
 
 	// noMoments: a wait for the live mean and RMS ended with none (askMoments).
 	noMoments atomic.Bool
+	// samplesAsked is when samples were asked for last (askSamples, unix ns),
+	// noSamples that the wait for them ended with none.
+	samplesAsked atomic.Int64
+	noSamples    atomic.Bool
 
 	wfSP int
 	wfNP int
@@ -121,7 +125,6 @@ type Handler struct {
 	tra    [2]bool
 	cpl    [2]string
 	attn   [2]float64
-	trmd   string
 	trlvV  float64
 	serial string
 }
@@ -145,7 +148,7 @@ type SetupFiles interface {
 type cursorMeasure interface {
 	CursorsOn() bool
 	SetCursorsOn(on bool)
-	SetMeasOn(on bool)
+	AddMeas(id string, ch int) bool
 }
 
 // SetSetupMemory wires *SAV/*RCL (and STPN/RCPN when the store keeps named
@@ -168,7 +171,6 @@ func New(sc Scope, fe Analog, lv Levels, disp Display, shot Screenshot, logf fun
 		tra:    [2]bool{true, true},
 		cpl:    [2]string{"D1M", "D1M"},
 		attn:   [2]float64{1, 1},
-		trmd:   "AUTO",
 		serial: scope.UnitSerial(),
 	}
 	h.eng = core.New(h.dialect(), instrument{h})

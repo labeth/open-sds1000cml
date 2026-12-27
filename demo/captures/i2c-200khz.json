@@ -30,6 +30,7 @@
   "redefined": [
     "duty",
     "neg_width_s",
+    "pairs_follow",
     "pos_width_s",
     "vmean",
     "vrms",

@@ -62,6 +62,8 @@ dist: agent otactl
 	cp $(DIST)/agent-arm $(DIST)/stick/ota/agent.B
 	printf 'A\n' > $(DIST)/stick/ota/agent.active
 	printf 'A\n' > $(DIST)/stick/ota/agent.confirmed
+	printf 'A\n' > $(DIST)/stick/agent-slots/active
+	printf 'A\n' > $(DIST)/stick/agent-slots/confirmed
 	@echo "stick tree ready under $(DIST)/stick — review ota/agent.env, then copy to the USB device"
 
 clean:
