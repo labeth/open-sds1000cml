@@ -2,6 +2,7 @@ package board_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"sync"
 	"testing"
@@ -88,30 +89,69 @@ func (f *fabric) Force(context.Context) error {
 func (f *fabric) Halt(context.Context) error { return nil }
 func (f *fabric) SetSpanHook(func(int, int)) {}
 
-// square writes n words of the signal: each word one sample of C1 and C2.
-func square(dst io.Writer, n uint32, bytesPerWord int) error {
-	buf := make([]byte, int(n)*bytesPerWord)
-	for i := range buf {
-		buf[i] = lowCode
-		if (i/bytesPerWord/64)%2 == 1 {
-			buf[i] = highCode
+// sampleOf is the code of channel ch's sample i of a record: a square of 64
+// samples a level, C2's the other way up, with a glitch of one sample above
+// it in every thousand.
+func sampleOf(ch, i int) uint8 {
+	switch {
+	case i%1000 == 500+ch:
+		return highCode + 20
+	case (i/64+ch)%2 == 1:
+		return highCode
+	default:
+		return lowCode
+	}
+}
+
+// read writes r as the fabric does: raw words, two 8-bit samples of each
+// channel or one Q8.8 sample, or a bucket's minima and then its maxima.
+func (f *fabric) read(r sramcapture.RecordRead) (int64, error) {
+	f.mu.Lock()
+	m := f.meta()
+	f.mu.Unlock()
+	per, buf := int(m.SamplesPerWord), []byte(nil)
+	pair := func(a, b uint8) {
+		if m.FractionBits == 8 {
+			buf = append(buf, 0, a, 0, b)
+			return
+		}
+		buf = append(buf, a, b)
+	}
+	if uint64(r.Offset)+uint64(r.Count)*uint64(max(r.Bucket, 1)) > uint64(m.Length) {
+		return 0, fmt.Errorf("a read of %d+%d /%d past the record's %d words", r.Offset, r.Count, r.Bucket, m.Length)
+	}
+	if r.Bucket == 0 {
+		for i := int(r.Offset) * per; i < int(r.Offset+r.Count)*per; i++ {
+			pair(sampleOf(0, i), sampleOf(1, i))
+		}
+	} else {
+		for b := range r.Count {
+			from := int(r.Offset+b*r.Bucket) * per
+			lo, hi := [2]uint8{255, 255}, [2]uint8{}
+			for i := from; i < from+int(r.Bucket)*per; i++ {
+				for ch := range 2 {
+					lo[ch], hi[ch] = min(lo[ch], sampleOf(ch, i)), max(hi[ch], sampleOf(ch, i))
+				}
+			}
+			pair(lo[0], lo[1])
+			pair(hi[0], hi[1])
 		}
 	}
-	_, err := dst.Write(buf)
-	return err
+	n, err := r.Dst.Write(buf)
+	return int64(n), err
 }
 
-func (f *fabric) Recall(_ context.Context, _, count uint32, dst io.Writer) (int64, error) {
-	return int64(4 * count), square(dst, count, 4)
+func (f *fabric) Recall(_ context.Context, offset, count uint32, dst io.Writer) (int64, error) {
+	return f.read(sramcapture.RecordRead{Offset: offset, Count: count, Dst: dst})
 }
 
-func (f *fabric) RecallForward(_ context.Context, _, count uint32, dst io.Writer) (int64, error) {
-	return int64(4 * count), square(dst, count, 4)
+func (f *fabric) RecallForward(_ context.Context, offset, count uint32, dst io.Writer) (int64, error) {
+	return f.read(sramcapture.RecordRead{Offset: offset, Count: count, Dst: dst})
 }
 
 func (f *fabric) RecallReadsOf(_ context.Context, _ sramcapture.Metadata, reads ...sramcapture.RecordRead) error {
 	for _, r := range reads {
-		if err := square(r.Dst, r.Count, 4); err != nil {
+		if _, err := f.read(r); err != nil {
 			return err
 		}
 	}
