@@ -173,7 +173,8 @@ type softStream struct {
 	ringLog  uint8
 	ringCfg  sramcapture.Config
 	ringErr  error
-	ringWhy  string // why a value stop has no ring
+	ringRan  time.Duration // the stream's time when the ring was seen frozen
+	ringWhy  string        // why a value stop has no ring
 	sessBase uint64
 	sessAt   time.Time // when this stream session started
 
