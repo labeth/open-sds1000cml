@@ -98,8 +98,9 @@ module stream_drum #(parameter AW=19,WF_AW=12,DESC_AW=8,BANK_AW=10,
  // before its address), and a burst starts only where its largest span
  // fits below the ring's end.
  localparam [AW-1:0] RING_BASE=2;
- localparam [AW-1:0] LAST_START=RING-(CHUNK_W+16+GAP);
  localparam CHUNK_W=2*(1<<BANK_AW);  // BANK_P's bound: no burst is larger
+ localparam GAP=4;                   // words between bursts (ring state below)
+ localparam [AW-1:0] LAST_START=RING-(CHUNK_W+16+GAP);
  localparam CHUNK=2*BANK_P;          // words in a bank
  localparam PW=WF_AW-1;              // FIFO address width, in pairs
 
@@ -225,7 +226,6 @@ module stream_drum #(parameter AW=19,WF_AW=12,DESC_AW=8,BANK_AW=10,
  //
  // Seeks go at most SEG pulses between decisions, so a bank freed meanwhile
  // is used at once.
- localparam GAP=4;
  reg [AW-1:0] whead=0;               // where the next burst's junk words go
  // The head burst's junk less the write head; its borrow says the head is
  // behind the write head (the ring's data does not wrap).

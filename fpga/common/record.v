@@ -21,6 +21,12 @@ module sram_record #(parameter AW=19,CONFIG_VALIDATED=0,DERIVED_CONFIG=0)(
  input wire [AW:0] pre_plus_one_config,post_minus_one_config
 );
  localparam LOW_BITS=AW<4 ? AW : 4;
+ localparam [AW:0] DEPTH={1'b1,{AW{1'b0}}};
+ reg [AW:0] pre_l=0, post_l=0, remaining=0;
+ reg [AW:0] pre_left=0,pre_plus_one=0,post_minus_one=0;
+ reg post_one=0,post_two=0,last_post=0,pre_last=0,pre_carry=0;
+ reg [AW-1:0] pre_start=0;
+ wire [AW+1:0] requested={1'b0,pre_count}+{1'b0,post_count};
  wire [AW-1:0] configured_pre_start=DERIVED_CONFIG ? pre_start_config : -pre_count[AW-1:0];
  wire [AW:0] configured_pre_plus_one=DERIVED_CONFIG ? pre_plus_one_config : pre_count+1'b1;
  wire [AW:0] configured_post_minus_one=DERIVED_CONFIG ? post_minus_one_config : post_count-1'b1;
@@ -54,18 +60,12 @@ module sram_record #(parameter AW=19,CONFIG_VALIDATED=0,DERIVED_CONFIG=0)(
    post_carry<=post_length[7:0]==8'hfe;
   end
  end
- localparam [AW:0] DEPTH={1'b1,{AW{1'b0}}};
- reg [AW:0] pre_l=0, post_l=0, remaining=0;
  reg pre_upper_zero=0,remaining_upper_zero=0;
  reg remaining_borrow=1;
  // This private look-ahead is only used by the countdown, which is loaded
  // afresh on trigger. Keep reset/arm priority off its arithmetic enable.
  always @(posedge clk)if(step)
   remaining_borrow<=(!triggered && trigger && history_ready) ? post_minus_one[7:0]==0 : remaining[7:0]==1;
- reg [AW:0] pre_left=0,pre_plus_one=0,post_minus_one=0;
- reg post_one=0,post_two=0,last_post=0,pre_last=0,pre_carry=0;
- reg [AW-1:0] pre_start=0;
- wire [AW+1:0] requested={1'b0,pre_count}+{1'b0,post_count};
  // This private countdown is reloaded on every trigger. Its idle/pretrigger
  // value is irrelevant; keep running/halt off its wide arithmetic enable.
  always @(posedge clk) begin
