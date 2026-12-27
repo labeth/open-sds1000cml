@@ -284,6 +284,10 @@ func (b *Board) arm(settled bool) error {
 	b.count(func(d *boardDiag) { d.Arms++ })
 	if err != nil {
 		b.state = hal.Idle
+		if errors.Is(err, sramcapture.ErrNoQualifiers) {
+			// a stream loaded its image between the plan and the arm
+			return hal.RefuseNow("the trigger", "the FPGA image loaded since it was planned has no qualifiers: it is planned again")
+		}
 		return err
 	}
 	if commit || b.stopped { // stopped: the image was loaded again

@@ -119,6 +119,8 @@ func trigCapsOf(c Caps) hal.TrigCaps {
 		Nodes:     map[hal.TrigNode]hal.NodeCaps{hal.NodeEdge: {Slopes: []hal.Slope{hal.Rising, hal.Falling}}},
 		MaxStages: 1,
 		Sources:   []hal.SourceKind{hal.Analog},
+		// the owner's clock paces it, not the FPGA: the vendor scope's range
+		MaxHoldoffS: 10,
 	}
 	if c.Qualifier {
 		ops := []hal.QualOp{hal.Shorter, hal.Longer, hal.Inside}
