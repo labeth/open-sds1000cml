@@ -13,13 +13,18 @@ import (
 // crossing falls in while a continuous stream runs. Register 19's bits 3
 // and 4 ask for rising and falling marks; the channel and level are the
 // trigger's (registers 6 and 7), latched live while the drum streams.
-// Reads: 54 the capability (0x4D01), 55 the rising marks' count (wrapping),
+// Reads: 54 the capability (0x4D01; 0x4D02: in a stream of bucket extremes the
+// comparator reads the extremes, and no averages), 55 the rising marks' count (wrapping),
 // 56/57 the newest rising mark's word ordinal, 58 the falling count, 59/60
 // the newest falling mark's word. A count read equal before and after its
 // word belongs to it.
 
 // streamMarkCapability is register 54 of an image with stream marks.
 const streamMarkCapability = 0x4D01
+
+// streamMarkExtremes is register 54 of an image whose marks in a stream of
+// extremes are the extremes' own.
+const streamMarkExtremes = 0x4D02
 
 // StreamMarkMode chooses the directions marked.
 type StreamMarkMode struct {
@@ -54,14 +59,29 @@ type StreamMarkRead struct {
 // StreamMarksSupported reports an image with stream marks.
 // TRLC-LINKS: REQ-SDS-272
 func (c *Capture) StreamMarksSupported() bool {
+	v := c.streamMarks()
+	return v == streamMarkCapability || v == streamMarkExtremes
+}
+
+// StreamMarksAverages reports an image whose marks are of averaged words even in
+// a stream of bucket extremes: a pulse shorter than a bucket is in the extremes and makes no mark.
+// TRLC-LINKS: REQ-SDS-010, REQ-SDS-272
+func (c *Capture) StreamMarksAverages() bool { return c.streamMarks() == streamMarkCapability }
+
+// streamMarks is the marks' capability register, 0 for an image without one.
+// TRLC-LINKS: REQ-SDS-272
+func (c *Capture) streamMarks() uint16 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	rev, err := c.read(13)
 	if err != nil || rev != 11 {
-		return false
+		return 0
 	}
 	v, err := c.read(54)
-	return err == nil && v == streamMarkCapability
+	if err != nil {
+		return 0
+	}
+	return v
 }
 
 // StartStreamMarked starts a continuous stream of decimated words (cfg's

@@ -43,6 +43,56 @@ find_usb() {
 }
 USB=$(find_usb)
 
+# --- 0. ONE AT A TIME -------------------------------------------------------
+# The firmware's hook, `otactl launch` or a stick put back can start this script
+# while an agent loop runs. Two loops would start two agents, and the one without
+# the control port would look like a bad slot. So before anything is touched: a
+# directory in RAM (mkdir makes it or fails, in one step) that holds who has it.
+LOCK="${OTA_LOCK:-/dev/open-sds-startup.lock}"
+ident() {   # $1 = pid: what tells it from a later process of that number; empty = it has ended
+    { read -r _st < "/proc/$1/stat"; } 2>/dev/null || return 0
+    set -- ${_st##*) }
+    [ "$1" = Z ] || echo "${20} $(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
+}
+hold_lock() {   # $1 = pid of the holder
+    { echo "$1 $(ident "$1")" > "$LOCK/holder.tmp"; } 2>/dev/null && mv -f "$LOCK/holder.tmp" "$LOCK/holder" 2>/dev/null
+}
+take_lock() {   # fails when another run holds it
+    _n=0
+    while ! mkdir "$LOCK" 2>/dev/null; do
+        if [ ! -d "$LOCK" ]; then
+            # No place for one: a second loop is the lesser evil than no agent.
+            mkdir "$LOCK.$$" 2>/dev/null || return 0
+            rmdir "$LOCK.$$"; continue   # it was given back just now
+        fi
+        _h=$(cat "$LOCK/holder" 2>/dev/null); _p=${_h%% *}
+        if [ -n "$_p" ]; then
+            _i=$(ident "$_p")
+            [ -n "$_i" ] && [ "$_h" = "$_p $_i" ] && return 1
+        elif [ "$_n" -lt 10 ]; then
+            _n=$((_n + 1)); sleep 1; continue   # its holder is about to write
+        fi
+        # Left by a loop that has ended. Moved aside first and looked at again: of
+        # two scripts that find it one must not take away the other's new one.
+        mv "$LOCK" "$LOCK.$$" 2>/dev/null || continue
+        if [ "$(cat "$LOCK.$$/holder" 2>/dev/null)" = "$_h" ]; then
+            rm -rf "$LOCK.$$"
+        else
+            mv "$LOCK.$$" "$LOCK"
+        fi
+    done
+    hold_lock $$
+    # Slow to write, this one may have been taken for a lock left behind.
+    _h=$(cat "$LOCK/holder" 2>/dev/null); _p=${_h%% *}
+    [ -z "$_p" ] || [ "$_p" = $$ ]
+}
+if ! take_lock; then
+    echo "startup.sh: an agent loop already runs (pid $_p): nothing started"
+    { echo "$(date +%s 2>/dev/null || echo 0) second-start refused: loop pid $_p runs" \
+        >> "${OTA_BOOT_LOG:-${OTA_DIR:-$USB/ota}/logs/boot.log}"; } 2>/dev/null
+    exit 1
+fi
+
 # The stick can come up (or flake to) read-only (vfat errors=remount-ro under
 # write load, or after a power-cut fsck). Remount it rw UP FRONT so the marker,
 # logging, and the agent's slot writes work at all — otherwise every write here
@@ -56,7 +106,7 @@ esac
 OTA_DIR="${OTA_DIR:-$USB/ota}"
 mkdir -p "$OTA_DIR/logs" 2>/dev/null
 
-# --- 0. EARLY EXECUTION MARKER ----------------------------------------------
+# --- EARLY EXECUTION MARKER ----------------------------------------------
 # Plain guarded appends proving the firmware ran us and how it invoked us, to
 # the stick root, the ota dir, and /tmp — so at least one survives however and
 # wherever the vendor runs the script. Guarded with [ -d ] so a missing dir is
@@ -218,12 +268,14 @@ agent_loop() {
         stale_intent=""; [ -f "$OTA_DIR/agent.intent" ] && stale_intent=1
         stale_updated=""; [ -f "$OTA_DIR/agent.updated" ] && stale_updated=1
         start=$(uptime_s)
+        rc=""
         if [ -x "$bin" ]; then
             # Captures agent + app logs. A log that cannot be opened (a
             # read-only stick) must not keep the agent from starting.
             out=$AGENTLOG
             ( : >>"$out" ) 2>/dev/null || out=/dev/null
             "$bin" >>"$out" 2>&1
+            rc=$?
         else
             log "agent-missing $bin"   # broken/absent agent:
         fi
@@ -247,7 +299,11 @@ agent_loop() {
         [ "$intent" = update ] && updated=1
         revert_over
 
-        if [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
+        if [ "$rc" = 75 ]; then
+            # Another program has the control port, as a rule an agent that this
+            # loop did not start. The slot is not to blame, nor proven good.
+            log "agent-port-taken slot=$active"
+        elif [ -x "$bin" ] && [ "$dur" -ge "$AGENT_STABLE" ]; then
             # ran long enough -> this agent slot is trustworthy, however the run
             # ended: a deliberate exit may be an update that has overwritten
             # the slot confirmed before. Persist the confirmed pointer whenever
@@ -287,6 +343,7 @@ agent_loop() {
 
         runs=$((runs + 1))
         if [ -n "$RUNS_LIMIT" ] && [ "$runs" -ge "$RUNS_LIMIT" ]; then
+            rm -rf "$LOCK"
             log "agent-loop-stop"
             break
         fi
@@ -294,5 +351,5 @@ agent_loop() {
     done
 }
 
-( agent_loop & )
+( agent_loop & hold_lock $! )   # from here on the loop holds the lock
 log "boot-done"

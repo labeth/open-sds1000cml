@@ -183,6 +183,7 @@ func (f *fabric) PickOnAsking() (bool, error)                 { return false, ni
 func (f *fabric) SymbolMatches() (uint16, error)              { return 0, nil }
 func (f *fabric) EnvelopeDiagnostics() (int, string)          { return 0, "" }
 func (f *fabric) StreamMarksSupported() bool                  { return false }
+func (f *fabric) StreamMarksAverages() bool                   { return false }
 func (f *fabric) StreamRingSupported() bool                   { return false }
 func (f *fabric) Locked(fn func())                            { fn() }
 func (f *fabric) Configure(load func() error) error           { return load() }

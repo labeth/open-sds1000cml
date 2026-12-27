@@ -28,6 +28,7 @@ type drumMem struct {
 	marks    sramcapture.StreamMarkRead
 	markErr  error // of a change of the marks
 	stopped  int
+	extremes bool // the image marks the extremes
 	snapshot func(context.Context) ([10]uint8, error)
 }
 
@@ -56,6 +57,7 @@ func (m *drumMem) DrainStream(_ context.Context, expected uint64, dst io.Writer)
 
 func (m *drumMem) StopStream(context.Context) error { m.stopped++; return nil }
 func (m *drumMem) StreamMarksSupported() bool       { return true }
+func (m *drumMem) StreamMarksAverages() bool        { return !m.extremes }
 func (m *drumMem) StreamRingSupported() bool        { return false }
 func (m *drumMem) SupportsPanel() (bool, error)     { return false, nil }
 func (m *drumMem) RestartEncode() error             { return nil }

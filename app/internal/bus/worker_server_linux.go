@@ -73,7 +73,13 @@ type acquisitionWorker struct {
 	// words drained until then.
 	sRateAt   time.Time
 	sRateFrom uint64
-	logf      func(string, ...any)
+	// sSure is the next ordinal at sSureAt, the last look that found no
+	// backlog; sMade is the words the stream makes a second (0: not asked yet,
+	// below 0: not known). streamExcess.
+	sSure   uint64
+	sSureAt time.Time
+	sMade   float64
+	logf    func(string, ...any)
 }
 
 // workerStreamBytes bounds the stream ring: two million words, two seconds
@@ -181,7 +187,11 @@ func (w *acquisitionWorker) streamPump() {
 	if d, ok := w.bus.(*Dev); ok && !w.spinning() && d.SetStreamYield(true) {
 		defer d.SetStreamYield(false)
 	}
-	defer func() { w.sBacklog = w.capture.StreamBacklog() }()
+	defer func() {
+		if w.sBacklog = w.capture.StreamBacklog(); !w.sBacklog {
+			w.sSure, w.sSureAt = w.sExpected, now
+		}
+	}()
 	// No deadline: a bank's drain never waits (the DMA's own poll bounds
 	// it), and a timer a pass cost a tenth of the worker at the fastest
 	// stream.
@@ -196,15 +206,73 @@ func (w *acquisitionWorker) streamPump() {
 		}
 		if err != nil {
 			st, _ := w.capture.StreamStatus()
-			w.sFault = fmt.Errorf("%w (after %d words; status %+v; longest pump gap %v, drain %v)", err, w.sExpected, st,
+			w.sFault = fmt.Errorf("%w (after %d words, %d of them in a backlog; status %+v; longest pump gap %v, drain %v)", err, w.sExpected, w.sExpected-w.sSure, st,
 				w.sMaxGap.Round(time.Microsecond), w.sMaxDrain.Round(time.Microsecond))
 			return
 		}
-		w.sMaxDrain = max(w.sMaxDrain, time.Since(t0))
+		took := time.Since(t0)
+		w.sMaxDrain = max(w.sMaxDrain, took)
 		w.sExpected = block.FirstWord + uint64(block.Words)
+		if more := w.streamExcess(t0.Add(took)); more > 0 {
+			w.sFault = fmt.Errorf("%w: %d more than were made; the %d words from %d on may be wrong, %d of them were not read yet and are left out",
+				errStreamExcess, more, w.sExpected-w.sSure, w.sSure, w.dropUnsure())
+			return
+		}
 		w.sBank = max(w.sBank, int(block.Words))
 		banks++
 	}
+}
+
+// errStreamExcess is a stream that gave more words than its converters can
+// have made: the drum reads its ring past a burst's end.
+var errStreamExcess = errors.New("the stream gave words that were never made")
+
+// streamHeld is more than the words the fabric holds outside its ring: the
+// drum's input FIFO, a burst on its way to the ring, and the two host banks.
+const streamHeld = 16384
+
+// streamExcess is how many words more than the stream can have made were
+// drained by at. The banks number the words that come out, so a drum that
+// reads on past a burst's end (a bank given back on the one clock of the 8 ns
+// in which it decides a partial read) numbers wrong words like good ones, for
+// a tenth of a second or more, until its ring overflows. While it does it
+// always shows a backlog, so the count starts at the last look without one.
+// A backlog drains faster than the stream comes, and the excess shows then
+// once more was read than the backlog held; a stream at the bus's own rate
+// shows it no sooner than the overflow does.
+// TRLC-LINKS: REQ-SDS-035
+func (w *acquisitionWorker) streamExcess(at time.Time) uint64 {
+	if w.sSureAt.IsZero() || !w.capture.StreamBacklog() || w.sExpected < w.sSure+streamHeld {
+		return 0
+	}
+	if w.sMade == 0 {
+		rate, err := w.capture.StreamWordRate()
+		if w.sMade = rate; err != nil || rate <= 0 {
+			w.sMade = -1
+		}
+	}
+	if w.sMade < 0 {
+		return 0
+	}
+	// The scope's clock and the converters' are far within a thousandth.
+	can := streamHeld + uint64(w.sMade*1.001*at.Sub(w.sSureAt).Seconds())
+	if got := w.sExpected - w.sSure; got > can {
+		return got - can
+	}
+	return 0
+}
+
+// dropUnsure takes the words drained since the last look without a backlog out
+// of the ring, but for those the reader was shown, and returns how many.
+// TRLC-LINKS: REQ-SDS-035
+func (w *acquisitionWorker) dropUnsure() uint64 {
+	have := w.sFirst + uint64(w.sCount/4) //nolint:gosec // G115: a count inside the ring
+	keep := max(w.sSure, w.sFirst, w.sTold)
+	if keep >= have {
+		return 0
+	}
+	w.sCount = int(keep-w.sFirst) * 4 //nolint:gosec // G115: a part of what the ring held
+	return have - keep
 }
 
 // streamSpinFor bounds how long the pump looks without pause while the
@@ -250,6 +318,7 @@ func (w *acquisitionWorker) streamPumpOn(on bool) error {
 	w.sLastPump, w.sMaxGap, w.sMaxDrain = time.Time{}, 0, 0
 	w.sRate, w.sEvery, w.sBank = 0, 0, 0
 	w.sBacklog, w.sSpin, w.sRateAt = false, time.Time{}, time.Time{}
+	w.sSure, w.sSureAt, w.sMade = 0, time.Time{}, 0
 	if on {
 		if d, ok := w.bus.(*Dev); ok {
 			d.forgetStreamTiming()

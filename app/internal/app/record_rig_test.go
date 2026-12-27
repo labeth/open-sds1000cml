@@ -100,6 +100,7 @@ func (m *sram) Configure(load func() error) error           { return load() }
 func (m *sram) SetSpanHook(fn func(done, total int))        { m.hook = fn }
 func (m *sram) EnvelopeDiagnostics() (int, string)          { return 0, "" }
 func (m *sram) StreamMarksSupported() bool                  { return false }
+func (m *sram) StreamMarksAverages() bool                   { return false }
 func (m *sram) StreamRingSupported() bool                   { return false }
 func (m *sram) SupportsUART() (bool, error)                 { return false, nil }
 func (m *sram) SupportsSampleUART() (bool, error)           { return false, nil }
