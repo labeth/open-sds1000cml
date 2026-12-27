@@ -83,11 +83,8 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 	case "triglevelcode":
 		// Validate in float space: an out-of-range float→uint16 conversion
 		// is implementation-defined (and differs between amd64 and ARMv7).
-		if req.Value < 0 || req.Value > 65535 {
-			ok, errStr = false, "triglevelcode out of range"
-			break
-		}
-		applied = float64(s.lv.SetTrigLevelCode(uint16(req.Value)))
+		// A level beyond the comparator's ends stops there.
+		applied = float64(s.lv.SetTrigLevelCode(uint16(min(max(req.Value, engine.TrigCodeMin), engine.TrigCodeMax))))
 	case "trigslope":
 		s.sc.SetTrigSlope(req.Value != 0)
 	case "single":

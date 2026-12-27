@@ -433,9 +433,10 @@ func (f *fakeScope) SetTrigSource(ch int) {
 func (f *fakeScope) SetTrigLevelCode(c uint16) uint16 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if c < engine.TrigCodeMin {
-		c = engine.TrigCodeMin
+	if c == 0 { // no level: nothing changes (board.ModelCodes)
+		return 0
 	}
+	c = min(max(c, engine.TrigCodeMin), engine.TrigCodeMax)
 	f.trigCode = &c
 	return c
 }

@@ -448,3 +448,16 @@ func TestChannelSwitchedFromThePage(t *testing.T) {
 		t.Errorf("its status says CH1 on %v", st["on1"])
 	}
 }
+
+// A trigger level dragged past the comparator's ends stops there, as with the knob and
+// over SCPI; the page sends the code it works out, which may be any number.
+// TRLC-LINKS: REQ-SDS-098, REQ-SDS-162
+func TestTheTriggerLevelStopsAtItsEnds(t *testing.T) {
+	fs := &fakeScope{}
+	s := newServer(fs, nil, nil, nil)
+	for v, want := range map[float64]float64{-1359: engine.TrigCodeMin, 0: engine.TrigCodeMin, 66055: engine.TrigCodeMax, 1e12: engine.TrigCodeMax, 30000: 30000} {
+		if out := post(t, s, "triglevelcode", v); out["ok"] != true || out["applied"] != want {
+			t.Errorf("%g: %v, want %g", v, out, want)
+		}
+	}
+}
