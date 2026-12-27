@@ -31,8 +31,12 @@ type fpgaStackBody struct {
 func (s *Scope) frameTemplate(cfg engine.FPGAStackRequest, points int, tolerance float64) (superres.FPGATemplate, error) {
 	var sig []float64
 	var sampleS, edgeX float64
+	pairs := false
 	s.sc.WithFrame(func(f *sample.Frame) {
 		if f == nil || f.Flags.Has(sample.Envelope) || f.Len() < 8 {
+			return
+		}
+		if pairs = f.Content == sample.PeakPairs; pairs {
 			return
 		}
 		t := acq.TraceOf(f, int(cfg.Stack.Channel))
@@ -53,6 +57,9 @@ func (s *Scope) frameTemplate(cfg engine.FPGAStackRequest, points int, tolerance
 		}
 		sampleS, edgeX = f.SampleS, at
 	})
+	if pairs {
+		return superres.FPGATemplate{}, errors.New("the picture is of minima and maxima, not of samples: a faster timebase is needed to match the waveform")
+	}
 	if sig == nil {
 		return superres.FPGATemplate{}, errors.New("no frame to take a template from")
 	}
