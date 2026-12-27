@@ -461,3 +461,31 @@ func TestTheTriggerLevelStopsAtItsEnds(t *testing.T) {
 		}
 	}
 }
+
+// A number no setting has is refused, where another setting was made and the number
+// answered as applied.
+// TRLC-LINKS: REQ-SDS-162
+func TestNumbersNoSettingHasAreRefused(t *testing.T) {
+	fs := &fakeScope{}
+	s := newServer(fs, nil, nil, nil)
+	for _, c := range []struct {
+		name string
+		bad  []float64
+		good []float64
+	}{
+		{"acqmode", []float64{-1, 1.5, 4, 99}, []float64{0, 3}},
+		{"trigsource", []float64{-1, .5, 2}, []float64{0, 1}},
+		{"trigpos", []float64{-.1, 5}, []float64{0, 1, .5}},
+	} {
+		for _, v := range c.bad {
+			if out := post(t, s, c.name, v); out["ok"] == true || out["err"] == "" {
+				t.Errorf("%s %g: %v", c.name, v, out)
+			}
+		}
+		for _, v := range c.good {
+			if out := post(t, s, c.name, v); out["ok"] != true {
+				t.Errorf("%s %g: %v", c.name, v, out)
+			}
+		}
+	}
+}

@@ -30,7 +30,7 @@ func (st controlSetter) Set(ctx context.Context, c webserver.Control) webserver.
 }
 
 // listedModes is how many values the controls have that pick one of a list.
-var listedModes = map[string]int{"trigtype": 4, "serialmode": 2, "zonemode": 2, "maskmode": 3}
+var listedModes = map[string]int{"trigtype": 4, "serialmode": 2, "zonemode": 2, "maskmode": 3, "acqmode": 4, "trigsource": 2}
 
 // set applies one control: logged for the acquisition checker, then staged
 // on the engine or the front end; a control the scope cannot take is
@@ -91,6 +91,9 @@ func (s *Scope) set(ctx context.Context, req webserver.Control) webserver.Applie
 		s.endWebCapture(ctx)
 		s.sc.SetSingle()
 	case "trigpos":
+		if !(req.Value >= 0 && req.Value <= 1) {
+			return webserver.Applied{Err: "trigpos is a screen fraction, 0 to 1"}
+		}
 		s.sc.SetTrigPosFrac(req.Value)
 	case "memdepth":
 		return webserver.Applied{OK: true, Value: s.sc.SetMemDepth(int(req.Value)), Brief: true}
