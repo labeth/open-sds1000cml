@@ -33,6 +33,7 @@ type statusReply struct {
 	Waiting       bool          `json:"waiting"`              // a trigger the FPGA decides armed, running, nothing published lately: WAIT, not the held frame's T'D
 	WaitS         float64       `json:"wait_s,omitempty"`     // seconds it has waited
 	SoundHeld     string        `json:"sound_held,omitempty"` // a page holds the audio stream: the LCD's notice
+	SlowReads     bool          `json:"slow_reads,omitempty"` // the records are read word by word: DMA did not start
 	Vdivs         []float64     `json:"vdivs,omitempty"`
 	Vdiv1         float64       `json:"vdiv1,omitempty"`
 	Vdiv2         float64       `json:"vdiv2,omitempty"`
@@ -104,6 +105,9 @@ func (s *Scope) status() any {
 		if rep.Waiting = st.Norm && st.TrigRejected || since > time.Duration(math.Max(1, 25*st.TdivS)*float64(time.Second)); rep.Waiting {
 			rep.WaitS = math.Round(since.Seconds())
 		}
+	}
+	if sr, ok := s.sc.(interface{ SlowReads() bool }); ok {
+		rep.SlowReads = sr.SlowReads()
 	}
 	if sr, ok := s.panel.(superresReporter); ok {
 		rep.SRActive, rep.SRReview, rep.SRBits, rep.SRFrames, rep.SRRejected, rep.SRStatus = sr.SuperresStatus()

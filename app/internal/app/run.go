@@ -327,6 +327,15 @@ func (c *composition) workerLost() <-chan error {
 	return c.bus.WorkerLost()
 }
 
+// noticeSlow tells at the start of a scope with slowReads; its status tells it
+// as long as it runs.
+const noticeSlow = "Captures are slow: the fast memory reads did not start"
+
+// slowReads reports that the records are read word by word, without DMA: the
+// acquisition worker's reads, once it owns the bus.
+// TRLC-LINKS: REQ-SDS-081
+func (c *composition) slowReads() bool { return c.bus != nil && !c.bus.FastDrain() }
+
 // options are the SDS1000CML+'s parts of the core's application over its
 // HAL cycle: its power-on state and the state kept beside the model, its
 // UI model's hardware facts, its LCD, its SCPI dialect on VXI-11, its web
@@ -414,6 +423,9 @@ func (c *composition) ui(env *scopeapp.Env) (*panel.Controller, error) {
 		}
 		return saveHardcopy(uDisk, env.ScreenPNG())
 	})
+	if c.slowReads() {
+		pc.Notice(noticeSlow)
+	}
 	c.pc = pc
 	if c.userCal != nil {
 		c.userCal.Busy = pc.SetBusy // a calibration's progress bar over the plot
@@ -460,7 +472,7 @@ func (c *composition) web(env *scopeapp.Env) (webserver.Scope, error) {
 		feIface = c.afe
 	}
 	eng := env.HALScope.Engine()
-	we := &webEngine{scopeSource: scopeSource{eng, env.Frames}, board: c.acq, quiet: c.quiet, ledLag: &c.ledLag, lcdFrames: &c.lcdFrames, mask: env.Mask}
+	we := &webEngine{scopeSource: scopeSource{eng, env.Frames}, board: c.acq, quiet: c.quiet, ledLag: &c.ledLag, lcdFrames: &c.lcdFrames, mask: env.Mask, slow: c.slowReads()}
 	opts := []webscope.Option{webscope.WithBoard(c.acq), webscope.WithParts(scopeapp.WebParts(env))}
 	if c.userCal != nil {
 		for _, r := range c.userCal.Routes() {
@@ -498,11 +510,7 @@ func bringUpFabric(b *bus.Dev, gpmcFD int) (*sramcapture.Capture, bool) {
 		logf("FATAL: the general image must report revision 9, 10 or 11, status=%+v error=%v", m, err)
 		return nil, false
 	}
-	if err := bus.EnsureDcinv(logf); err != nil {
-		logf("SRAM: coherent DMA unavailable: %v", err)
-	} else {
-		b.EnableEDMA(8192, logf)
-	}
+	startDMA(bus.EnsureDcinv, b)
 	if m.Revision == 10 && b.FastDrain() {
 		tp, err := bus.OpenTimingPort()
 		if err != nil {
@@ -532,6 +540,18 @@ func bringUpFabric(b *bus.Dev, gpmcFD int) (*sramcapture.Capture, bool) {
 		return nil, false
 	}
 	return sramBackend, true
+}
+
+// startDMA starts the DMA reads of the records on b, once ensure has the cache
+// driver they need. Without it the scope runs, and reads word by word
+// (slowReads).
+// TRLC-LINKS: REQ-SDS-081
+func startDMA(ensure func(func(string, ...any)) error, b *bus.Dev) {
+	if err := ensure(logf); err != nil {
+		logf("SRAM: coherent DMA unavailable: %v", err)
+		return
+	}
+	b.EnableEDMA(8192, logf)
 }
 
 // startFrontEnd brings up the SPI vertical front end, its offset DAC codes

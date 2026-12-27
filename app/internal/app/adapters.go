@@ -107,6 +107,7 @@ type webEngine struct {
 	ledLag    *atomic.Int64       // the lamp latch's last lag, ns
 	lcdFrames *atomic.Uint64      // the pictures the display put up
 	mask      maskFails           // nil: no software mask test
+	slow      bool                // the records are read without DMA
 
 	mu   sync.Mutex
 	cmds [cmdNotes]engine.CmdNote
@@ -135,6 +136,10 @@ func (w *webEngine) Snapshot() engine.Stats {
 	st.LCDFrames = w.lcdFrames.Load()
 	return st
 }
+
+// SlowReads reports that the records are read word by word, without DMA.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-081
+func (w *webEngine) SlowReads() bool { return w.slow }
 
 // QuietRLock holds off the cycle's load-sensitive windows while a reply is
 // serialised.
