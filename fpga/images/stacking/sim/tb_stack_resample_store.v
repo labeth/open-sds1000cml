@@ -7,8 +7,10 @@ module tb_stack_resample_store;
  reg reset=1,start=0,odd=0;reg [31:0] hit_position=0,bin_count=8,factor=1,record_samples=32;
  reg signed [24:0] delta=0;reg [1:0] channel_mask=3;
  wire sample_request_valid,sample_response_ready;wire [31:0] sample_index;
- wire sample_request_ready=!sample_pending && !sample_response_valid && tick%4!=0;
+ integer tick=0,pending=0,delay=0,operations=0,fail_at=0,address=0,i,j,cycles,expected_ops=0;
+ integer sample_pending=0,sample_delay=0,sample_address=0,sample_reads=0,sample_fail_at=0;
  reg sample_response_valid=0,sample_response_error=0;
+ wire sample_request_ready=!sample_pending && !sample_response_valid && tick%4!=0;
  reg [36:0] ch0_left=0,ch0_right=0,ch1_left=0,ch1_right=0;
  wire request_valid,request_write,request_channel;wire [31:0] request_bin;
  reg request_ready=0,response_valid=0,response_error=0;wire response_ready;
@@ -26,7 +28,6 @@ module tb_stack_resample_store;
  .read_sum(read_sum),.read_sum2(read_sum2),.read_sum_a(read_sum_a),.read_count(read_count),.read_count_a(read_count_a),
  .busy(busy),.done(done),.invalid(invalid));
  reg [68:0] sums[0:15],sums_a[0:15];reg [105:0] squares[0:15];reg [31:0] counts[0:15],counts_a[0:15];
- integer tick=0,pending=0,delay=0,operations=0,fail_at=0,address=0,i,j,cycles,expected_ops=0;
  reg wr=0,err=0;reg [68:0] ws=0,wa=0;reg [105:0] wq=0;reg [31:0] wc=0,wca=0;
  reg held=0;reg [341:0] held_request;
  always @(posedge clk)begin
@@ -57,7 +58,6 @@ module tb_stack_resample_store;
   end
  end
 
- integer sample_pending=0,sample_delay=0,sample_address=0,sample_reads=0,sample_fail_at=0;
  always @(posedge clk)begin
   if(reset)begin sample_pending<=0;sample_response_valid<=0;sample_reads<=0;end
   else begin
