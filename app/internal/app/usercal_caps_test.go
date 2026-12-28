@@ -38,7 +38,7 @@ func TestDescribeUserCal(t *testing.T) {
 		t.Fatalf("without responses: %q", got)
 	}
 
-	h := []float64{1, 1.01, 1.02, 0.98, 0.90, 0.80, 0.72, 0.65}
+	h := []float64{1, 1.01, 1.02, 0.98, 0.90, 0.80, 0.72, 0.65, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
 	u1, err := u.WithResponse(analog.ChannelResponse{Ch: 1, Probe: 10, DfHz: analog.ResponseDfHz, H: h, F3Hz: 72.8e6})
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestDescribeUserCal(t *testing.T) {
 	if strings.Contains(got2, "\n") {
 		t.Fatalf("two responses not one line: %q", got2)
 	}
-	for _, want := range []string{"responses CH1", "CH2", "1x", "0..28 MHz"} {
+	for _, want := range []string{"responses CH1", "CH2", "1x", "0..76 MHz"} {
 		if !strings.Contains(got2, want) {
 			t.Errorf("two responses %q missing %q", got2, want)
 		}
@@ -192,7 +192,7 @@ func TestCapsFollowUserCalRoutes(t *testing.T) {
 
 	otaDir := t.TempDir()
 	// Pre-populate a response on CH1 so startUserCal loads it at start.
-	h1 := []float64{1, 1.01, 1.03, 1.05, 0.99, 0.88, 0.76, 0.64}
+	h1 := []float64{1, 1.01, 1.03, 1.05, 0.99, 0.88, 0.76, 0.64, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
 	initial, err := (*analog.UserCal)(nil).WithResponse(analog.ChannelResponse{
 		Ch: 1, Probe: 10, DfHz: analog.ResponseDfHz, H: h1, F3Hz: 74.0e6, SourceHz: 1e6,
 	})
