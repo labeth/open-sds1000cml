@@ -115,7 +115,7 @@ func TestCapsChainResponses(t *testing.T) {
 	}
 
 	// 2. One channel (CH1): published with its table and f3_hz; caps_gen moves.
-	h1 := []float64{1, 1.01, 1.05, 1.12, 1.08, 0.92, 0.78, 0.65}
+	h1 := []float64{1, 1.01, 1.05, 1.12, 1.08, 0.92, 0.78, 0.65, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
 	u1, err := uGainOnly.WithResponse(testChainResp(1, 10, 72.8e6, h1))
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestCapsChainResponses(t *testing.T) {
 	gen1 := c.Gen
 
 	// 3. Two channels (CH1 and CH2): ordered CH1 then CH2, ChainF3Hz is the lowest > 0.
-	h2 := []float64{1, 0.99, 0.96, 0.91, 0.85, 0.77, 0.69, 0.60}
+	h2 := []float64{1, 0.99, 0.96, 0.91, 0.85, 0.77, 0.69, 0.60, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
 	u2, err := u1.WithResponse(testChainResp(2, 1, 54.2e6, h2))
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestCapsChainResponses(t *testing.T) {
 	gen2 := c.Gen
 
 	// 4. F3Hz == 0 on one channel does not pull ChainF3Hz down to 0; both == 0 omits chain_f3_hz.
-	hFlat := []float64{1, 0.99, 0.98, 0.97, 0.96, 0.95, 0.94, 0.93}
+	hFlat := []float64{1, 0.99, 0.98, 0.97, 0.96, 0.95, 0.94, 0.93, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
 	uZeroOne, err := u2.WithResponse(testChainResp(1, 10, 0, hFlat))
 	if err != nil {
 		t.Fatal(err)
@@ -221,8 +221,8 @@ func TestCapsChainConcurrentChanges(t *testing.T) {
 	sc := New(g, fe, levelsFor(g, fe), nil, nil, WithBoard(cmlBoard(t, fe))).WithCaps()
 	h := webserver.New(sc).Handler()
 
-	h1 := []float64{1, 1.02, 1.04, 1.01, 0.95, 0.85, 0.72, 0.60}
-	h2 := []float64{1, 0.98, 0.95, 0.90, 0.82, 0.74, 0.65, 0.55}
+	h1 := []float64{1, 1.02, 1.04, 1.01, 0.95, 0.85, 0.72, 0.60, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
+	h2 := []float64{1, 0.98, 0.95, 0.90, 0.82, 0.74, 0.65, 0.55, 0.40, 0.38, 0.36, 0.34, 0.32, 0.30, 0.28, 0.26, 0.24, 0.22, 0.20, 0.18}
 	u1, err := (*analog.UserCal)(nil).WithResponse(testChainResp(1, 10, 70e6, h1))
 	if err != nil {
 		t.Fatal(err)
