@@ -17,19 +17,22 @@ its known limitations are in the release notes ([2.0.0](docs/release-notes-2.0.0
 
 ## In action
 
-![The scope's LCD in the BUS workspace: a stopped single record of a 200 kHz SPI bus (mode 0, clock on CH2, data on CH1) at 50 µs/div, serial trigger on any byte, with the packet list of 48 69 20 55 AA 0F F0 0A above the traces](docs/images/scope-bus.png)
+![The scope's LCD in the BUS workspace: a stopped single record of a 104 MHz SPI flash read (mode 0, clock on CH2, data on CH1) at 100 ns/div, serial trigger on any byte, with the packet list of 0B 00 10 00 00 48 69 20 55 AA 0F F0 0A above the traces: 277 packets in the record](docs/images/scope-bus.png)
 
 **Trigger on the data of a bus, directly on the scope.** The BUS workspace lists each decoded packet in a
 fixed hex column with its text beside it, above the traces it was read from, and the serial trigger fires on
-any byte (as here) or on the bytes you name. This stopped single record shows a 200 kHz SPI bus (mode 0,
-clock on CH2, data on CH1) at 50 µs/div carrying `48 69 20 55 AA 0F F0 0A` ("Hi U" and test bytes). On the
-scope the FPGA decodes the bus from the converters' samples, to 104 MHz for SPI
-([bench results](#full-speed-protocol-decoding-in-the-fpga)). A SINGLE capture holds 1,048,576 samples a
+any byte (as here) or on the bytes you name. This stopped single record shows a **104 MHz SPI
+flash read** (mode 0, clock on CH2, data on CH1) at 100 ns/div: the fast-read command `0B`, the address
+`00 10 00`, a dummy byte and the data `48 69 20 55 AA 0F F0 0A` ("Hi U" and test bytes), 277 times in the
+record. AUTO found the bus, its 104 MHz clock and the data delay by itself. The clock is above the scope's
+100 MHz bandwidth and reaches the screen as a sine; on the scope the FPGA decodes the bus from the
+converters' samples, to 104 MHz for SPI ([bench results](#full-speed-protocol-decoding-in-the-fpga)). A SINGLE capture holds 1,048,576 samples a
 channel, 2.1 ms at the full 500 MS/s, and every packet in it is listed.
 
 <sub>The pictures were taken on a real SDS1102CML+ with ×10 passive probes on a 3.3 V logic signal source
-(an FPGA board). The SPI bus in the BUS and SCOPE pictures is 200 kHz, mode 0, data on CH1 and clock on CH2,
-carrying `48 69 20 55 AA 0F F0 0A` ("Hi U" and test bytes). LCD images are the 800 × 480 screen in the look
+(an FPGA board). The picture above and the web page's BUS picture show the 104 MHz SPI flash read; the SPI bus in the
+other BUS and SCOPE pictures is 200 kHz, mode 0, data on CH1 and clock on CH2, carrying
+`48 69 20 55 AA 0F F0 0A` ("Hi U" and test bytes). LCD images are the 800 × 480 screen in the look
 the scope starts with.</sub>
 
 ### On the scope
@@ -70,7 +73,7 @@ key pressed again gives its other views, as on the scope: BUS and SPECTRUM list 
 |---|---|
 | ![Web SCOPE workspace: the 200 kHz SPI bus, measurements and trigger panel with the serial trigger armed](docs/images/web-scope.png) | ![Web SCOPE in X-Y: the 1 kHz sine on CH1 against the 1 kHz triangle on CH2](docs/images/web-xy.png) |
 | **SCOPE:** the SPI bus, measurements and trigger panel (serial trigger armed) | **SCOPE again:** X-Y of the 1 kHz sine and triangle |
-| ![Web BUS workspace: the stopped SPI record with the packet table](docs/images/web-bus.png) | ![Web BUS eye diagram of the 921,600-baud UART with its histogram](docs/images/web-bus-eye.png) |
+| ![Web BUS workspace: the stopped record of the 104 MHz SPI flash read with the packet table](docs/images/web-bus.png) | ![Web BUS eye diagram of the 921,600-baud UART with its histogram](docs/images/web-bus-eye.png) |
 | **BUS:** the stopped SPI record with the packet table | **BUS, Eye:** the 921,600-baud UART eye diagram and histogram |
 | ![Web BUS Visual view: MIDI piano roll following the song (271 messages)](docs/images/web-bus-visual-midi.png) | ![Web SOUND workspace: tuner, meters and two cycles of the 1 kHz sine](docs/images/web-sound.png) |
 | **BUS, Visual:** MIDI piano roll following the song (271 messages) | **SOUND:** tuner, meters and two cycles of the 1 kHz sine |
