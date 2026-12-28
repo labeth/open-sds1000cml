@@ -116,8 +116,8 @@ the compensation row is not offered.
 * Each table belongs to that probe, its ground lead and that channel, and a ringing source is measured as
   part of the chain. See [How to calibrate your scope](calibration.md) for the procedure.
 * On the SDS1102CML+ this firmware is developed on, with its x10 passive probe and ground lead, the chain
-  measured flat to 10 MHz, +3.9 dB at 52 MHz and -3 dB at 72 MHz; a 50 MHz 3.3 V square wave stacked to
-  32 GS/s went from a 5.8 V peak-to-peak sine to 3.8 V peak to peak with a flat top and bottom (200 MHz
+  measured flat to 10 MHz, +4.0 dB at 52 MHz and -3 dB at 73 MHz; a 50 MHz 3.3 V square wave stacked to
+  32 GS/s went from a 6.0 V peak-to-peak sine to 4.0 V peak to peak with the shoulders of a square wave (200 MHz
   target).
 
 ## Known limitations
@@ -131,10 +131,10 @@ Those of auto-detect are above.
   signal" even though the signal crosses it. Use trigger mode Auto, Normal acquisition, or a faster time/div.
 * A FlexRay stream at 10 Mb/s loses about 40 units in a million.
 * Average and enhanced resolution use a coarser record above 5 us/div; the header shows the bandwidth that is left.
-* Pulse, video and serial triggers may fire a few tenths of a division off the level. [not checked]
+* Pulse, video and serial triggers may fire a few tenths of a division off the level.
 * Within a tenth of a division of a square's top or bottom the trigger may follow its overshoot.
-* The frequency shown while running can be about 0.1 % high at some time/div settings. [not checked]
-* After a V/div change made by a script, the page may show the old readings for a moment. [not checked]
+* The frequency shown while running can be about 0.1 % high at some time/div settings.
+* After a V/div change made by a script, the page may show the old readings for a moment.
 * With little memory left, long records, streams or a second page can be refused.
 * If an app that has been running well starts to fail later, the scope keeps restarting it and does not go back to the other version by
   itself: `otactl activate` does.

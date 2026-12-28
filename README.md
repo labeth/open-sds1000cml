@@ -82,14 +82,14 @@ key pressed again gives its other views, as on the scope: BUS and SPECTRUM list 
 | **MEASURE:** statistics of the 1 MHz square | **MEASURE again:** all values of both channels on the 1 MHz square |
 | ![Web COMPARE: REF A, the mask test counting (pass 1773, fail 0) and the difference figures](docs/images/web-compare.png) | |
 | **COMPARE:** REF A, mask test counting (pass 1773, fail 0) and the difference figures | |
-| ![Web SCOPE, super-resolution raw stack: a 50 MHz 3.3 V square wave on CH1 alone at 1 GS/s stacked to a 32 GS/s grid, shown as a 5.8 V peak-to-peak sine](docs/images/web-stack-raw.png) | ![Web SCOPE, super-resolution stack compensated with the measured probe response (200 MHz target): the same 50 MHz 3.3 V square wave, 3.8 V peak to peak with a flat top and bottom](docs/images/web-stack-comp.png) |
-| **Super-resolution, raw:** 50 MHz 3.3 V square wave on CH1 at 1 GS/s stacked to 32 GS/s, shown as a 5.8 V peak-to-peak sine | **Super-resolution, compensated:** with the measured probe response (200 MHz target), 3.8 V peak to peak with a flat top and bottom |
+| ![Web SCOPE, super-resolution raw stack: a 50 MHz 3.3 V square wave on CH1 alone at 1 GS/s stacked to a 32 GS/s grid, shown as a 6.0 V peak-to-peak sine](docs/images/web-stack-raw.png) | ![Web SCOPE, super-resolution stack compensated with the measured probe response (200 MHz target): the same 50 MHz 3.3 V square wave, 4.0 V peak to peak with the shoulders of a square wave](docs/images/web-stack-comp.png) |
+| **Super-resolution, raw:** 50 MHz 3.3 V square wave on CH1 at 1 GS/s stacked to 32 GS/s, shown as a 6.0 V peak-to-peak sine | **Super-resolution, compensated:** with the measured probe response (200 MHz target), 4.0 V peak to peak with the shoulders of a square wave |
 
 The last two pictures show a 50 MHz 3.3 V square wave on CH1 alone at 1 GS/s, stacked in the page onto a
-32 GS/s grid. Raw, the scope and ×10 probe show it as a 5.8 V peak-to-peak sine: the probe's ground lead
-resonates near 52 MHz (+3.9 dB), and the third harmonic at 150 MHz is 7.5 dB down. Compensated with the probe
-response the scope measured itself during user calibration (200 MHz target), the same stack reads 3.8 V peak
-to peak with a flat top and bottom.
+32 GS/s grid. Raw, the scope and ×10 probe show it as a 6.0 V peak-to-peak sine: the probe's ground lead
+resonates near 52 MHz (+4.0 dB), and the third harmonic at 150 MHz is 7.5 dB down. Compensated with the probe
+response the scope measured itself during user calibration (200 MHz target), the same stack reads 4.0 V peak
+to peak with the shoulders of a square wave: its first and third harmonic in their right proportion.
 
 ### On a phone
 
@@ -113,7 +113,7 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
 | **Sample rate** | **500 MS/s per channel**, real time, on both channels at once; **1 GS/s** with one channel on, at timebases that record every sample and with the trigger on that channel |
 | **Record length** | **1,048,576 samples per channel** at full rate (2,097,152 with one channel at 1 GS/s), captured on every acquisition; the full record is read on STOP or SINGLE |
 | **Live display** | **40–48 pictures/s** on the LCD from 200 ns/div to 50 µs/div, about 40 with an SPI bus decoded, 26 at 500 µs/div and 11 at 5 ms/div; an open web page leaves the LCD about nine tenths of that and gets about 13 pictures/s itself |
-| **Precision mode** | 16-bit filtered samples at slow timebases; decimation ×16 to ×1,048,576 for long records. Choosing Precision as the mode does not yet change the record |
+| **Precision mode** | 16-bit filtered samples at slow timebases; decimation ×16 to ×1,048,576 for long records |
 | **Super-resolution** | up to a **×64 time grid** (31.25 ps), in software or stacked in the FPGA, with per-channel probe response compensation from user calibration |
 | **Timebase** | 1 ns/div to 50 s/div |
 | **Roll mode** | AUTO at 10 ms/div and slower scrolls continuously, from captures or as a gap-free stream buffered in the scope's SRAM |
@@ -158,8 +158,8 @@ anything on the scope's screen (see [Phone remote](#phone-remote)).
   It keeps 16-bit samples, so a slow record gains resolution instead of aliasing. The UI shows the
   resulting bandwidth and bit gain, and spectra are corrected for the filter's droop. The rounding to codes, the extremes of a record and of each drawn
   column and the interleave correction run on the CPU's NEON unit.
-* **Modes:** normal. Average, enhanced resolution (ERES) and precision can be chosen too, but in this
-  version they do not yet change the record: it is the one normal mode takes.
+* **Modes:** normal, peak detect, average, enhanced resolution (ERES) and precision. The status line
+  names the mode only as what is recorded, and a mode that a setting rules out says so.
 * **Live min/max envelope:** the FPGA reduces the screen to 4,096 min/max points, so narrow events
   stay visible at any zoom. Zoomed in until fewer of those points than pixels are shown (the LCD
   from 10×, the web page alike), the zoomed stretch of the same capture is read again at full
@@ -351,7 +351,7 @@ and the timing margin left on each side.
   the scope publishes that table to the page, which compensates each channel's stack with its own
   table (without a measured table the compensation row is not offered). The table belongs to that
   probe, its ground lead and that channel, and a ringing source is measured as part of the chain; on
-  this unit's ×10 probe the chain measures flat to 10 MHz, +3.9 dB at 52 MHz and −3 dB at 72 MHz.
+  this unit's ×10 probe the chain measures flat to 10 MHz, +4.0 dB at 52 MHz and −3 dB at 73 MHz.
 * **SOUND** (SPECTRUM's Sound view on the LCD, its own workspace on the web page, the Sound tab on
   the phone): both channels streamed gap-free at 61 kSa/s; level meters against dBu, dBV or a preset
   reference (Eurorack, line levels, guitar); a tuner with cents, strobe and pitch over time, V/oct
@@ -457,8 +457,7 @@ the scope on a LAN for the web UI, the phone remote and SCPI, and a browser with
 Nothing is written to the scope's own flash: the firmware runs from the stick, and its settings are
 kept on the stick.
 
-**Install** from a [release](https://github.com/labeth/open-sds1000cml/releases), no build needed
-(release 1.5.1 still has the earlier interface, not the one in the pictures above):
+**Install** from a [release](https://github.com/labeth/open-sds1000cml/releases), no build needed:
 
 1. Download `open-sds1000cml-<version>-usb.zip` (and `SHA256SUMS` to check it:
    `sha256sum -c SHA256SUMS --ignore-missing`).

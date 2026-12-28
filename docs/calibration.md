@@ -166,7 +166,7 @@ magnitude response onto a 4 MHz grid from 0 Hz up to at most 200 MHz (stopping w
 drop below 4× the noise floor), finds the first −3 dB frequency, and restores all of your settings.
 The screen and `GET /api/usercal/progress` show progress and the summary when done. On the
 SDS1102CML+ the project is developed on, a 10x passive probe with its ground lead measured flat to
-10 MHz, +3.9 dB at 52 MHz and −3 dB at 72 MHz.
+10 MHz, +4.0 dB at 52 MHz and −3 dB at 73 MHz.
 
 If the signal clips, is not at the full sample rate, has no steady square in 0.4–6 MHz, is smaller
 than 2 divisions, is not close to 50 % duty, or does not have enough high-frequency level for at
