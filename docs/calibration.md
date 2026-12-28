@@ -3,8 +3,10 @@
 The factory calibration of every scope is in the vendor's calibration file, and this firmware uses
 all of it. You can add a calibration of your own on top of it, measured on your own scope: it
 corrects each V/div step's **zero** (where 0 V sits), its **offset** (how far the position knob's
-offset really moves the trace) and its **gain** (how many volts a division really is). The factory
-file is never changed; yours is a separate file you can delete at any time.
+offset really moves the trace) and its **gain** (how many volts a division really is), and it can
+also store each channel's **probe frequency response** (used by the web page's super-resolution
+bandwidth compensation). The factory file is never changed; yours is a separate file you can delete
+at any time.
 
 On the SDS1102CML+ the project is developed on, the factory values were:
 
@@ -17,12 +19,15 @@ The file is `ota/user-cal-cml.json` on the stick. The DL+ firmware uses its own 
 
 ## What you need
 
-* The two probes that came with the scope (or any probes), **switched to 1x**. The jobs set the
-  scope's probe menu to 1x themselves and put your settings back when they finish, but the switch
-  on the probe itself is yours to set.
+* For zero, offset and gain: the two probes that came with the scope (or any probes), **switched to
+  1x**. Those jobs set the scope's probe menu to 1x themselves and put your settings back when they
+  finish, but the switch on the probe itself is yours to set. (For the optional probe response
+  measurement below, use the probe at the attenuation setting — usually 10x — you want to measure.)
 * For the gain: a steady DC voltage (a bench supply or a battery) and a multimeter better than
   0.1 % on DC (most 4½-digit meters are). The scope reads to about 0.05 % after averaging, so the
   meter sets how good the gain gets.
+* For the probe frequency response (optional): a clean, fast-edged square wave around 1 MHz (50 %
+  duty cycle) with a short ground connection.
 * A computer on the same network, with `curl` (Linux and macOS have it; on Windows type `curl.exe`
   in PowerShell, not `curl`). The scope's address is at the top of its screen; below it is written
   `<scope-ip>`.
@@ -69,7 +74,8 @@ The file is `ota/user-cal-cml.json` on the stick. The DL+ firmware uses its own 
 If it stops with "is the input shorted to ground? Nothing was changed", an input did not read
 close to 0 V or was noisy: check the clips and run it again. A stopped job changes nothing.
 
-Running the zero job again replaces the zeros and offsets from before and keeps the gain points.
+Running the zero job again replaces the zeros and offsets from before and keeps the gain points and
+probe responses.
 
 ## Step 2: gain points (a minute or two each)
 
@@ -115,10 +121,92 @@ about 32 mV (10 mV/div) and 1 kΩ over 47 Ω about 67 mV (20 mV/div). The 2 and
 A point is refused if the source is not steady DC, if no step fits the voltage, or if it reads
 more than 20 % off the factory reading (usually a probe switched to 10x or a mistyped voltage).
 
+## Step 3: probe frequency response (optional)
+
+Super-resolution **BW comp** in the web UI can flatten the high-frequency roll-off and peaking of
+your front end and probe, but only after you measure that channel's response. Without a measured
+table, BW comp stays hidden (the panel shows a **Measure** button instead) and the channel is left
+uncompensated. This step is independent of steps 1 and 2 and can be run on CH1, CH2, or both.
+
+### What to connect
+
+* A **clean, fast-edged square wave of about 1 MHz** (the procedure accepts 0.4–6 MHz; 1 MHz puts
+  odd harmonics every 2 MHz across the band) with **50 % duty cycle** (the 2nd and 4th harmonics
+  must stay at or below 5 % of the fundamental). The scope's own 1 kHz probe-compensation output is
+  far too slow; use a fast logic clock, oscillator or pulse generator with sub-nanosecond to ~1 ns
+  edges.
+* Keep the **ground connection as short as possible** (a probe ground spring if you have one, or
+  the short ground lead you will actually measure with).
+* Set the probe switch and the scope's **Probe** menu (for example 10x) to match what you are
+  measuring, and adjust **V/div** and **offset** beforehand so the square covers **at least 2
+  divisions** peak-to-peak (4–6 divisions centred on screen gives the best high-frequency SNR) and
+  **does not clip** at the top or bottom of the screen.
+
+> **Source quality matters:** the procedure assumes an ideal square wave whose odd harmonics fall
+> as 1/*m*. Any ringing, overshoot or slow edge on the source itself is measured as part of the
+> scope-and-probe chain, so BW comp would later try to cancel the source's flaws on other signals.
+
+### What it does
+
+Start it from the web page's **Super-res** panel (**Measure** / **Measure again**), or from the
+command line for channel 1 (`ch=2` for channel 2):
+
+```
+curl -X POST 'http://<scope-ip>:8080/api/usercal/response?ch=1&comment=10x+ground+spring'
+```
+
+The optional `comment` is saved with the table.
+
+While the job runs, it saves your settings, switches the measured channel **On** and the **other
+channel Off** (so the scope runs at its full 1 GS/s sample rate), sets **Normal** acquisition,
+**Edge** rising trigger on that channel in **Auto** mode, and **5 µs/div** (keeping your V/div,
+offset, coupling and probe setting). After a short settle it takes 60 full-rate raw records,
+measures the odd harmonics against the noise floor between them, resamples the normalized
+magnitude response onto a 4 MHz grid from 0 Hz up to at most 200 MHz (stopping where the harmonics
+drop below 4× the noise floor), finds the first −3 dB frequency, and restores all of your settings.
+The screen and `GET /api/usercal/progress` show progress and the summary when done.
+
+If the signal clips, is not at the full sample rate, has no steady square in 0.4–6 MHz, is smaller
+than 2 divisions, is not close to 50 % duty, or does not have enough high-frequency level for at
+least 8 grid points (0–28 MHz), the job stops with HTTP 409 and changes nothing (and still restores
+your settings).
+
+### What it stores and what it belongs to
+
+The measurement adds (or replaces) one entry for that channel under `"response"` in
+`ota/user-cal-cml.json`, keeping your zeros, offsets, gain points and the other channel's response:
+
+* `ch` (1 or 2) and `probe` (the probe factor set on the channel);
+* `df_hz` (grid spacing, 4 MHz) and `h` (normalized magnitude response `|H(k·df_hz)|`, starting at
+  `1` at DC, 8 to 64 points);
+* `f3_hz` (first −3 dB frequency, or `0` if the table stays above −3 dB) and `source_hz` (measured
+  fundamental frequency);
+* `comment` (if given).
+
+The scope publishes the stored tables in `GET /api/caps` (`vertical.chain` and
+`vertical.chain_f3_hz`) immediately, without a restart, so an open web page picks them up right
+away.
+
+**Each table belongs to that exact probe, its attenuation switch, its ground lead and that
+channel.** Switching probes, flipping between 1x and 10x, changing between a ground spring and a
+long ground clip, or moving the probe to the other channel changes the response — run the
+measurement again when any of those change.
+
+### Removing a probe response
+
+* **Remove the entire user calibration** (zeros, offsets, gain points and probe responses):
+  `curl -X DELETE http://<scope-ip>:8080/api/usercal` (or delete `ota/user-cal-cml.json` from the
+  stick).
+* **Remove only the probe response (or one channel's response) while keeping zeros and gain
+  points:** save `curl -s http://<scope-ip>:8080/api/usercal`, extract its `user_cal` object,
+  delete `"response"` (or the single channel's entry inside it), and upload it back with
+  `curl -X PUT --data-binary @my-calibration.json http://<scope-ip>:8080/api/usercal`. The
+  capabilities update immediately and BW comp hides again if no channel table remains.
+
 ## Check it
 
 * `curl http://<scope-ip>:8080/api/usercal` shows what is in use: the zeros, the offset scales, the
-  gain factors and every point with its comment.
+  gain factors, every point with its comment, and any measured probe responses.
 * `curl http://<scope-ip>:8080/api/status` reports `"cal_source": "file + user-cal-cml.json"` while yours is in
   use (just `"file"` without it).
 * Measure one of your voltages again with the Mean measurement at the step it was taken on: it
@@ -136,6 +224,8 @@ more than 20 % off the factory reading (usually a probe switched to 10x or a mis
 ## When to calibrate again
 
 * After the scope has moved to a very different room temperature, or every few months.
+* For the probe response: whenever you switch probes, change 1x/10x, swap the ground lead for a
+  ground spring (or vice versa), or move the probe to the other channel.
 * When a release's notes say so. A change to the converters' clock would be one.
 
 ## What it does not fix

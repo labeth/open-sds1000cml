@@ -13,6 +13,7 @@ import (
 	"github.com/labeth/open-dso-core/streamview"
 	"github.com/labeth/open-dso-core/uimodel"
 	"github.com/labeth/open-dso-core/uimodel/panel"
+	"github.com/labeth/open-sds1000-board/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/board/acq"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 	"github.com/labeth/open-sds1000cml/app/internal/scpi"
@@ -56,6 +57,7 @@ type (
 		Ladder(int) []hal.Step
 		ChannelOn(int) bool
 		SetChannelOn(int, bool)
+		UserCal() *analog.UserCal
 	}
 	panelParts interface {
 		InjectButtonWait(string, time.Duration) bool

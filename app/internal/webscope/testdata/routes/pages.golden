@@ -2,12 +2,12 @@
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87748
+header Content-Length: 88791
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "9862b0bb2ac8a0c8"
+header Etag: "7b9c8dbe6442ca17"
 header Vary: Accept-Encoding
-body: 87748 bytes, sha256 25ee5835974db976974e5314891a0501b0a8960a2e6dc63913a9c9c1c5ca549d
+body: 88791 bytes, sha256 b17406594645a23ab9beed01d346b199f405f76cb9759676ace588e5cbfa0c15
 
 === GET /remote
 status 200
@@ -158,11 +158,11 @@ body: 70755 bytes, sha256 c3c21b439e4534e9283b398df09d19c57b67e29debef50c48c19b2
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 45510
+header Content-Length: 45549
 header Content-Type: text/css; charset=utf-8
-header Etag: "d9041563bafef676"
+header Etag: "200ad277cf146473"
 header Vary: Accept-Encoding
-body: 45510 bytes, sha256 aa2fe6bd6ae5c2bedb6ef65d0819bc0bd4b4b56cc41380b6843d9f69e8778590
+body: 45549 bytes, sha256 d387a520a82ec86c0dbd9b2489be4653ce9421b7078b42b8f80f35ad2c665a2e
 
 === GET /remote.webmanifest
 status 200
@@ -521,12 +521,12 @@ request header If-None-Match: "x"
 status 200
 header Accept-Ranges: bytes
 header Cache-Control: no-cache
-header Content-Length: 87748
+header Content-Length: 88791
 header Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'
 header Content-Type: text/html; charset=utf-8
-header Etag: "9862b0bb2ac8a0c8"
+header Etag: "7b9c8dbe6442ca17"
 header Vary: Accept-Encoding
-body: 87748 bytes, sha256 25ee5835974db976974e5314891a0501b0a8960a2e6dc63913a9c9c1c5ca549d
+body: 88791 bytes, sha256 b17406594645a23ab9beed01d346b199f405f76cb9759676ace588e5cbfa0c15
 
 === GET /debug/pprof/
 status 200

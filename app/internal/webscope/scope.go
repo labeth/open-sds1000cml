@@ -19,6 +19,7 @@ import (
 	"github.com/labeth/open-dso-core/uimodel/panel"
 	"github.com/labeth/open-dso-core/webserver"
 	"github.com/labeth/open-dso-core/webserver/wire"
+	"github.com/labeth/open-sds1000-board/analog"
 	"github.com/labeth/open-sds1000cml/app/internal/buildinfo"
 	engine "github.com/labeth/open-sds1000cml/app/internal/scopeapi"
 )
@@ -98,6 +99,14 @@ type Analog interface {
 type channelSwitch interface {
 	ChannelOn(ch int) bool
 	SetChannelOn(ch int, on bool)
+}
+
+// userCalSource is a front end that exposes the user calibration in force
+// (*analog.FrontEnd): capsOfThisScope reads its measured channel responses on
+// every capabilities build so /api/caps reflects changes without a restart.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-294
+type userCalSource interface {
+	UserCal() *analog.UserCal
 }
 
 // Levels is the board's trigger level and offsets: offsets in volts at the
@@ -221,19 +230,58 @@ type FPGAStacker interface {
 	FPGAStack(context.Context, engine.FPGAStackRequest) (engine.FPGAStackResult, error)
 }
 
+// userCal is the front end's active user calibration (nil without one).
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-294
+func (s *Scope) userCal() *analog.UserCal {
+	if src, ok := s.fe.(userCalSource); ok {
+		return src.UserCal()
+	}
+	return nil
+}
+
+// chainFromUserCal projects the active user calibration's measured channel
+// magnitude responses (in channel order) onto the capabilities' vertical chain
+// tables and returns the lowest positive -3 dB frequency among them (0 if
+// none).
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-294
+func chainFromUserCal(u *analog.UserCal) ([]wire.ChainResponse, float64) {
+	if u == nil {
+		return nil, 0
+	}
+	var chain []wire.ChainResponse
+	var minF3 float64
+	for _, ch := range []int{1, 2} {
+		r, ok := u.ResponseFor(ch)
+		if !ok || len(r.H) < 2 || !(r.DfHz > 0) {
+			continue
+		}
+		chain = append(chain, wire.ChainResponse{
+			Ch:    r.Ch,
+			Probe: r.Probe,
+			DfHz:  r.DfHz,
+			H:     r.H,
+			F3Hz:  r.F3Hz,
+		})
+		if r.F3Hz > 0 && (minF3 == 0 || r.F3Hz < minF3) {
+			minF3 = r.F3Hz
+		}
+	}
+	return chain, minF3
+}
+
 // capsOfThisScope completes the HAL's projection with what this engine
 // serves: the four trigger types it programs, 25 codes a division, its five
-// acquisition modes, its record depths, the 20 MHz limit, the 1 MΩ input
-// and the five F-keys (the page's own assumptions of a scope without caps,
-// so its page is the same with them), and the setup memory this adapter
-// holds.
-// TRLC-LINKS: REQ-SDS-164
+// acquisition modes, its record depths, the 20 MHz limit, the 1 MΩ input,
+// the measured channel magnitude responses from the user calibration in force,
+// the five F-keys (the page's own assumptions of a scope without caps, so its
+// page is the same with them), and the setup memory this adapter holds.
+// TRLC-LINKS: REQ-SDS-164, REQ-SDS-294
 func (s *Scope) capsOfThisScope(c *wire.Caps) {
 	if s.setups != nil {
 		c.Features["setups"] = wire.Feature{OK: true, Slots: panel.SetupSlots}
 	}
 	c.Vertical.BWLimits = []string{"full", "20M"}
-	c.Vertical.ChainF3Hz = 16.4e6 // the page's superres_comp.js holds the curve
+	c.Vertical.Chain, c.Vertical.ChainF3Hz = chainFromUserCal(s.userCal())
 	c.Trigger.Types = []string{"edge", "pulse", "slope", "video"}
 	c.Codes.CodesPerDiv = 25
 	c.Acquisition.Modes = []string{"normal", "average", "eres", "peak", "precision"}

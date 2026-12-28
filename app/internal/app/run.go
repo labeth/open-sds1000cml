@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -640,7 +641,7 @@ func startUserCal(fe *analog.FrontEnd, otaDir string) *usercal.Service {
 	return &usercal.Service{Path: path, Front: fe, Scope: usercal.HTTPScope{Base: "http://127.0.0.1:8080"}, Apply: apply}
 }
 
-// describeUserCal is what u applies, for the log.
+// describeUserCal is what u applies, for the log (one line).
 // TRLC-LINKS: REQ-SDS-294
 func describeUserCal(u *analog.UserCal, file string) string {
 	if u == nil {
@@ -653,5 +654,33 @@ func describeUserCal(u *analog.UserCal, file string) string {
 	if u.Gain != nil {
 		g = len(u.Gain.VdivV)
 	}
-	return fmt.Sprintf("%s: zeros at %d V/div steps, gain factors at %d", file, z, g)
+	base := fmt.Sprintf("%s: zeros at %d V/div steps, gain factors at %d", file, z, g)
+	var resps []string
+	for _, ch := range []int{1, 2} {
+		r, ok := u.ResponseFor(ch)
+		if !ok {
+			continue
+		}
+		var parts []string
+		if r.Probe > 0 {
+			parts = append(parts, fmt.Sprintf("%gx", r.Probe))
+		}
+		if r.F3Hz > 0 {
+			parts = append(parts, fmt.Sprintf("-3 dB %.1f MHz", r.F3Hz/1e6))
+		} else if len(r.H) > 1 && r.DfHz > 0 {
+			parts = append(parts, fmt.Sprintf("0..%.0f MHz", float64(len(r.H)-1)*r.DfHz/1e6))
+		}
+		if len(parts) > 0 {
+			resps = append(resps, fmt.Sprintf("CH%d (%s)", r.Ch, strings.Join(parts, ", ")))
+		} else {
+			resps = append(resps, fmt.Sprintf("CH%d", r.Ch))
+		}
+	}
+	if len(resps) == 1 {
+		return base + ", response " + resps[0]
+	}
+	if len(resps) > 1 {
+		return base + ", responses " + strings.Join(resps, ", ")
+	}
+	return base
 }
